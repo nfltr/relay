@@ -112,6 +112,39 @@ admit() {
 }
 # --- end admit
 
+# --- meta (the same block in every repository with a check-meta target)
+# meta <ref> <sha> <remote sha>: make check-meta at <sha> (in a temporary
+# worktree unless it is this clean checkout's HEAD), its spec drift range
+# the remote's old main (main) or the merge base with origin/main (a tag, a
+# land/* branch; a branch stacked on another land/* branch starts at the
+# head of the nearest such branch below it): the checks of seconds that were
+# a third of the red trains.
+meta() {
+	grep '^check-meta:' "$root/Makefile" >/dev/null 2>&1 || return 0
+	local base="" wt rc=0 r n best=-1 stack=""
+	if [ "$1" = refs/heads/main ] && git cat-file -e "$3^{commit}" 2>/dev/null; then base=$3
+	else
+		base="$(git merge-base refs/remotes/origin/main "$2" 2>/dev/null)"
+		[ -z "$base" ] || for r in $(git for-each-ref --format='%(refname)' refs/remotes/origin/land/); do
+			[ "$r" != "refs/remotes/origin/${1#refs/heads/}" ] && [ "$(git rev-parse "$r^{commit}")" != "$2" ] || continue
+			git merge-base --is-ancestor "$r" "$2" 2>/dev/null || continue
+			n="$(git rev-list --count "$base..$r")"
+			[ "$n" -gt "$best" ] && { best=$n; stack="$r"; }
+		done
+		[ "$best" -lt 1 ] || base="$(git rev-parse "$stack^{commit}")"
+	fi
+	if [ "$(git rev-parse HEAD)" = "$2" ] && [ -z "$(git status --porcelain)" ]; then
+		make -s -C "$root" check-meta META_RANGE="${base:+$base..$2}" </dev/null >&2 || rc=1
+	else
+		wt="$(mktemp -d)/meta"
+		git worktree add -q --detach "$wt" "$2" >&2 || return 1
+		make -s -C "$wt" check-meta META_RANGE="${base:+$base..$2}" </dev/null >&2 || rc=1
+		git worktree remove --force "$wt" && rmdir "$(dirname "$wt")"
+	fi
+	return $rc
+}
+# --- end meta
+
 rc=0
 while read -r _lref lsha rref rsha; do
 	# Public: every ref's new commits and tags are nfltr's (no bypass).
@@ -119,18 +152,14 @@ while read -r _lref lsha rref rsha; do
 		"$root/scripts/check-identity.sh" "$lsha" "$rsha" ||
 			{ echo "pre-push: $rref: a commit or tag not by nfltr <oss@nfltr.xyz> (public repository): push refused" >&2; exit 1; } ;;
 	esac
-	case "$rref" in refs/heads/main | refs/tags/*) ;; *) continue ;; esac
+	case "$rref" in refs/heads/main | refs/tags/* | refs/heads/land/*) ;; *) continue ;; esac
 	case "$lsha" in *[!0]*) ;; *) continue ;; esac # a delete
 	sha="$(git rev-parse -q --verify "$lsha^{commit}")" || continue
 	short="$(git rev-parse --short "$sha")"
-	# Spec drift: code a spec's code map lists changes only with its spec
-	# or a Spec-Reviewed trailer (scripts/check-spec-drift.sh; not bypassed).
-	if [ "$rref" = refs/heads/main ] && [ -x "$root/scripts/check-spec-drift.sh" ] &&
-		git cat-file -e "$rsha^{commit}" 2>/dev/null &&
-		! "$root/scripts/check-spec-drift.sh" "$rsha..$sha" >&2; then
-		echo "pre-push: $rref $(git rev-parse --short "$sha"): spec drift (above): push refused" >&2
-		exit 1
-	fi
+	# Not bypassed: spec drift (code a spec's code map lists changes only
+	# with its spec or a Spec-Reviewed trailer): the checks of seconds.
+	meta "$rref" "$sha" "$rsha" || { echo "pre-push: $rref $short: make check-meta failed (above): push refused" >&2; exit 1; }
+	case "$rref" in refs/heads/land/*) echo "pre-push: $rref $short: check-meta passed" >&2; continue ;; esac
 	if [ -n "${NFLTR_CI_BYPASS:-}" ]; then
 		line="$(date -u +%Y-%m-%dT%H:%M:%SZ) bypass $remote $rref $sha user=$(git config user.email || id -un) reason=$NFLTR_CI_BYPASS"
 		echo "$line" >>"$common/ci-bypass.log"

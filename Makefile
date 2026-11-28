@@ -406,6 +406,15 @@ check-spec-drift:
 	./scripts/check-spec-drift.sh maps
 	./scripts/check-spec-drift.sh ci
 
+# check-meta: what scripts/pre-push runs on every push of main, a tag or a
+# land/* branch, at the pushed commit (lane SHIFTLEFT2): spec drift over
+# META_RANGE=A..B (empty: only the code maps), so a drift finding is a
+# push's, never first the train's.
+.PHONY: check-meta
+check-meta:
+	@./scripts/check-spec-drift.sh maps
+	@[ -z "$(META_RANGE)" ] || ./scripts/check-spec-drift.sh "$(META_RANGE)"
+
 # spec-people-ci (in make ci, about two minutes): the people layer
 # (spec/people/README.md): persons, roles, invites, offboarding and its
 # reach bound: the invariants with -coverage 1, every mutant, the
