@@ -64,12 +64,7 @@ func rogueAnswer(t *testing.T, cert func(o *testOrg) tls.Certificate) {
 		t.Fatal(err)
 	}
 	rogue.ep.loopback = true
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = rogue.node.Drain(ctx)
-		_ = rogue.ep.Close()
-	})
+	t.Cleanup(func() { closeTestDirect(rogue) })
 	r.l.targets.qad = tunnelQAD(lyingQAD(t, fmt.Sprintf("127.0.0.1:%d", rogue.ep.pc.LocalAddr().(*net.UDPAddr).Port)))
 	_, tc, events := r.session(t)
 	if e := waitPath(t, events, PathRelayed); e.Reason != ReasonRefusedCert {

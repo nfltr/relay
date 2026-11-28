@@ -44,12 +44,7 @@ func newNF1AnonRig(t *testing.T) (*nf1Rig, *SessionQueue) {
 	}
 	d := table.direct
 	d.ep.loopback, d.detach = true, time.Second
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = d.node.Drain(ctx)
-		_ = d.ep.Close()
-	})
+	t.Cleanup(func() { closeTestDirect(d) })
 	r := &nf1Rig{l: &linkSessions{ctx: t.Context(), targets: sessionTargets{services: table, agent: "web", qad: tunnelQAD(qadServer(t))},
 		logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}, lis: l, mode: DirectOn, t: t}
 	r.d, err = NewDirectClient(DirectClientConfig{QADTLS: func(string) *tls.Config { return &tls.Config{InsecureSkipVerify: true} }}) // #nosec G402 -- a test's relay

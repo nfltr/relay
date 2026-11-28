@@ -8,7 +8,6 @@ package agent
 // TestDirectModelBindings), on direct_nf1_test.go's rig.
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"net"
@@ -16,7 +15,6 @@ import (
 	"regexp"
 	"slices"
 	"testing"
-	"time"
 
 	"github.com/nfltr/relay/client/internal/modelbind"
 	"github.com/nfltr/relay/client/nf1"
@@ -40,12 +38,7 @@ var nf1DirectBindings = map[string]func(t *testing.T){
 			t.Fatal(err)
 		}
 		rogue.ep.loopback = true
-		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			_ = rogue.node.Drain(ctx)
-			_ = rogue.ep.Close()
-		})
+		t.Cleanup(func() { closeTestDirect(rogue) })
 		r.l.targets.qad = tunnelQAD(lyingQAD(t, fmt.Sprintf("127.0.0.1:%d", rogue.ep.pc.LocalAddr().(*net.UDPAddr).Port)))
 		ds, tc := r.handshake(t)
 		key, err := sessionKey(tc.ConnectionState())

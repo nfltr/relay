@@ -52,12 +52,7 @@ func nf1Table(t *testing.T, l *nf1.Listener, target string, mode DirectMode) *Se
 	if d := table.direct; d != nil {
 		d.ep.loopback = true
 		d.ep.noHost = noHost
-		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			_ = d.node.Drain(ctx)
-			_ = d.ep.Close()
-		})
+		t.Cleanup(func() { closeTestDirect(d) })
 	}
 	return table
 }
