@@ -11,6 +11,10 @@
 (*           other (a signature, the CSR: outside the model); why enrolled:  *)
 (*           an enrolment by token tok for key k (Join.tla Issue)            *)
 (*   revoke  the owner revoked name n (Revoke)                               *)
+(*   regroup the root's move order (org/orgpki order.go, OrgMove's group     *)
+(*           move) took name n into new groups: every serial of n so far is  *)
+(*           listed on the next CRL as a rebind's are, but not barred from   *)
+(*           renewal: the machine renews its old serial into the new groups  *)
 (*   rebind  the issue line before it rebound name n to a new machine id:    *)
 (*           every earlier serial of n is retired, s the new one (Rebind);   *)
 (*           same: to n's own machine id (a reissue: none of n's current     *)
@@ -34,9 +38,9 @@ CONSTANT TraceFile
 
 Log == ndJsonDeserialize(TraceFile)
 
-VARIABLES l, certs, revoked, last, held, bad, tokkey, lastTok, retired, newest
+VARIABLES l, certs, revoked, last, held, bad, tokkey, lastTok, retired, newest, regrouped
 
-vars == <<l, certs, revoked, last, held, bad, tokkey, lastTok, retired, newest>>
+vars == <<l, certs, revoked, last, held, bad, tokkey, lastTok, retired, newest, regrouped>>
 
 Init ==
     /\ l = 1
@@ -47,6 +51,7 @@ Init ==
     /\ bad = {}
     /\ tokkey = [x \in {} |-> ""]  \* <<org, token>> -> the key it enrolled
     /\ lastTok = [x \in {} |-> ""] \* <<org, name>> -> its newest certificate's token, "" a renewal
+    /\ regrouped = {}              \* <<org, serial>>: listed by a move order (renewable once, into the new groups)
     /\ retired = {}                \* <<org, serial>>: retired by a rebind
     /\ newest = [x \in {} |-> ""]  \* <<org, name>> -> its newest serial
 
@@ -104,7 +109,7 @@ RefuseBad ==
 \* crl: every unexpired serial of every revoked name (Enrol.tla Revoke)
 \* and every unexpired serial a rebind retired (Rebind).
 Listable == {x[2] : x \in {c \in DOMAIN certs : c[1] = E.o /\ IsRevoked(E.o, certs[c].n) /\ certs[c].exp > E.t}}
-ListRetired == {x[2] : x \in {c \in retired : c[1] = E.o /\ certs[c].exp > E.t}}
+ListRetired == {x[2] : x \in {c \in retired \cup regrouped : c[1] = E.o /\ certs[c].exp > E.t}}
 \* An expired serial listed is no act (a restore from a backup lists the
 \* serials of the CRL it took for MachineLife: OrgMove.tla Revive).
 Rev == {s \in Set(E.rev) : ~(<<E.o, s>> \in DOMAIN certs /\ certs[<<E.o, s>>].exp <= E.t)}
@@ -134,7 +139,7 @@ CheckBad ==
 
 \* itake (the root's CRL of issuers taken) is spec/orgmove/TraceOrgHosted.tla's;
 \* jroot, jstart and jend (a join's steps) are TraceJoin.tla's.
-Kinds == {"issue", "refuse", "revoke", "rebind", "crl", "take", "rotate", "check", "itake", "jroot", "jstart", "jend"}
+Kinds == {"issue", "refuse", "revoke", "rebind", "regroup", "crl", "take", "rotate", "check", "itake", "jroot", "jstart", "jend"}
 
 \* rebind: the name's serials the trace knows, but the new one.
 Retires == {c \in DOMAIN certs : c[1] = E.o /\ certs[c].n = E.n /\ c[2] # E.s}
@@ -145,6 +150,10 @@ RebindBad ==
     ELSE IF "same" \in DOMAIN E /\ E.same /\ \E c \in Retires \ retired : certs[c].exp > E.t THEN {"reissue-while-valid"}
     ELSE {}
 
+\* regroup: the name must be one the trace knows, and not revoked.
+RegroupBad ==
+    IF \E c \in DOMAIN certs : c[1] = E.o /\ certs[c].n = E.n THEN {} ELSE {"diverged"}
+
 Next ==
     /\ l <= Len(Log) /\ l' = l + 1
     /\ certs' = IF E.ev = "issue" THEN (<<E.o, E.s>> :> [n |-> E.n, exp |-> E.exp, k |-> E.k, from |-> E.from]) @@ certs ELSE certs
@@ -152,7 +161,9 @@ Next ==
     /\ last' = IF E.ev = "crl" THEN (E.o :> E.num) @@ last ELSE last
     /\ tokkey' = IF E.ev = "issue" /\ E.from = "" /\ E.tok # "" /\ ~Redeemed THEN (TK :> E.k) @@ tokkey ELSE tokkey
     /\ lastTok' = IF E.ev = "issue" THEN (NK :> E.tok) @@ lastTok ELSE lastTok
-    /\ retired' = IF E.ev = "rebind" THEN retired \cup Retires ELSE retired
+    /\ retired' = IF E.ev = "rebind" THEN retired \cup Retires
+               ELSE retired
+    /\ regrouped' = IF E.ev = "regroup" THEN regrouped \cup {c \in DOMAIN certs : c[1] = E.o /\ certs[c].n = E.n} ELSE regrouped
     /\ newest' = IF E.ev = "issue" THEN (NK :> E.s) @@ newest ELSE newest
     /\ held' = CASE E.ev = "take" /\ E.ok -> (HK :> [num |-> E.num, next |-> E.next, rev |-> Set(E.rev)]) @@ held
                  [] E.ev = "rotate" -> [x \in {y \in DOMAIN held : y[1] # E.v} |-> held[x]]
@@ -162,6 +173,7 @@ Next ==
                   [] E.ev = "issue" -> IssueBad
                   [] E.ev = "refuse" -> RefuseBad
                   [] E.ev = "rebind" -> RebindBad
+                  [] E.ev = "regroup" -> RegroupBad
                   [] E.ev = "revoke" -> IF \E c \in DOMAIN certs : c[1] = E.o /\ certs[c].n = E.n THEN {} ELSE {"diverged"}
                   [] E.ev = "crl" -> CrlBad
                   [] E.ev = "take" -> TakeBad

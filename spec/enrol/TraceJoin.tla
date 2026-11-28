@@ -33,7 +33,7 @@ E == Log[l]
 JK == <<E.o, E.m, E.tok>>
 
 \* Lines TraceEnrol.tla and TraceOrgHosted.tla read: no step of the join.
-Others == {"issue", "refuse", "revoke", "rebind", "crl", "take", "rotate", "check", "itake"}
+Others == {"issue", "refuse", "revoke", "rebind", "regroup", "crl", "take", "rotate", "check", "itake"}
 
 \* Start's Trusts: the owner's roots not older than the token's, and only those, are taken.
 RootBad ==

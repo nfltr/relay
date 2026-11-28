@@ -149,6 +149,7 @@ func (i *Issuer) applyMove(o Order, n *nameRec, now time.Time) error {
 	if err := i.commit(Entry{Time: now, Act: ActRegrouped, Name: o.Name, Groups: slices.Clone(o.Groups), Serial: o.Serial}); err != nil {
 		return err
 	}
+	traceLine(map[string]any{"ev": "regroup", "o": i.orgID, "n": o.Name, "t": now.Unix()})
 	groupLine(map[string]any{"ev": "move", "o": i.orgID, "n": o.Name, "s": o.Serial, "gs": o.Groups, "t": now.Unix()})
 	return nil
 }

@@ -1017,7 +1017,8 @@ func (i *Issuer) CRL(now time.Time) ([]byte, error) {
 	for _, e := range listed {
 		rev = append(rev, hex.EncodeToString(e.SerialNumber.Bytes()))
 	}
-	traceLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "rev": rev})
+	// Enrol.tla's CRL is its machines' certificates; a revoked grant's serial is Grant.tla's (grantLine).
+	traceLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "rev": slices.DeleteFunc(slices.Clone(rev), func(sn string) bool { return slices.Contains(grantSNs, sn) })})
 	grantLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "rev": append([]string{}, grantSNs...)})
 	groupLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "t": now.Unix(), "rev": rev})
 	return der, nil
