@@ -16,6 +16,7 @@ import (
 	"os"
 	"regexp"
 	"runtime"
+	"runtime/pprof"
 	"strings"
 	"testing"
 	"time"
@@ -109,5 +110,22 @@ func RunFunc(run func() int, ignore ...string) int {
 		return 0
 	}
 	fmt.Fprintf(os.Stderr, "leakcheck: %d goroutine(s) left after the tests:\n\n%s\n", len(l), strings.Join(l, "\n\n"))
+	writeLeakProfile()
 	return 1
+}
+
+// writeLeakProfile prints the runtime's goroutine leak profile (debug=2:
+// every goroutine with the stack that created it, the ones blocked on a
+// primitive no live goroutine can reach marked "(leaked)"). A leftover
+// marked so can never end (a real leak); one not marked is still reachable
+// (a teardown that had not finished). Go 1.27 has the profile in every binary; Go
+// 1.26 only with GOEXPERIMENT=goroutineleakprofile.
+func writeLeakProfile() {
+	p := pprof.Lookup("goroutineleak")
+	if p == nil {
+		fmt.Fprintln(os.Stderr, "leakcheck: no goroutineleak profile in this binary (Go 1.27, or 1.26 with GOEXPERIMENT=goroutineleakprofile, has it; it tells a leak from a slow teardown)")
+		return
+	}
+	fmt.Fprintln(os.Stderr, "leakcheck: goroutineleak profile (a goroutine marked (leaked) is unreachable: a real leak; unmarked: a teardown not finished):")
+	_ = p.WriteTo(os.Stderr, 2)
 }

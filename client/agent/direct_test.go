@@ -123,12 +123,7 @@ func newDirectRigOf(t *testing.T, mode DirectMode, kind agentservices.Kind, targ
 			table.direct.ep.loopback = true
 			table.direct.ep.noHost = noHost
 			d := table.direct
-			t.Cleanup(func() {
-				ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-				defer cancel()
-				_ = d.node.Drain(ctx)
-				_ = d.ep.Close()
-			})
+			t.Cleanup(func() { closeTestDirect(d) })
 		}
 		return table
 	}
@@ -754,12 +749,7 @@ func rebindDirectAgain(t *testing.T, lag bool) {
 		t.Fatal(err)
 	}
 	table.direct = d
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = d.node.Drain(ctx)
-		_ = ep.Close()
-	})
+	t.Cleanup(func() { closeTestDirect(d) })
 	_, tc, events := r.session(t)
 	within := func(path string, bound time.Duration) (PathEvent, time.Duration) {
 		t.Helper()

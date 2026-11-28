@@ -4,7 +4,6 @@
 package agent
 
 import (
-	"context"
 	"net"
 	"sync"
 	"sync/atomic"
@@ -56,12 +55,7 @@ func dropRig(t *testing.T, bound time.Duration) (*directRig, *dropConn, func() [
 		t.Fatal(err)
 	}
 	table.direct = d
-	t.Cleanup(func() {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		defer cancel()
-		_ = d.node.Drain(ctx)
-		_ = ep.Close()
-	})
+	t.Cleanup(func() { closeTestDirect(d) })
 	var mu sync.Mutex
 	var got []punchAttempt
 	r.d.attempted = func(a punchAttempt) {

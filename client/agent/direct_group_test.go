@@ -50,12 +50,7 @@ func newGroupRig(t *testing.T) *groupRig {
 		}
 		d := table.direct
 		d.ep.loopback = true
-		t.Cleanup(func() {
-			ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-			defer cancel()
-			_ = d.node.Drain(ctx)
-			_ = d.ep.Close()
-		})
+		t.Cleanup(func() { closeTestDirect(d) })
 		g.inst[m] = &linkSessions{ctx: t.Context(), targets: sessionTargets{services: table, agent: "web", qad: tunnelQAD(qad)},
 			logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}
 	}
