@@ -347,7 +347,7 @@ spec-orgmove-repeat:
 spec-pair-ci:
 	./scripts/spec-pair.sh ci
 
-# spec-appenrol-ci (in make ci, about a minute): an app's device enrolled
+# spec-appenrol-ci (in make ci, about a minute, +7 s of unit traces): an app's device enrolled
 # for a person, by sign-in or an admin code, its renewal bounded by the
 # sign-in, revocation by person and by app (spec/appenrol/README.md): the
 # invariants, every mutant, the witnesses, -coverage 1 and the trace

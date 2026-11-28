@@ -11,8 +11,9 @@
 (*   renew   name n renewed, the certificate for u, a, key k (Renew)        *)
 (*   refuse  why: token (the ID token's check: go-oidc, outside the model), *)
 (*           nonce, denied, revoked, code (a code-enrolled key), other      *)
-(*           (another person's or app's key): a sign-in; auth: a renewal    *)
-(*           past the sign-in's end                                         *)
+(*           (another person's or app's key): a sign-in; invite: a new key  *)
+(*           with no invite (People.tla's guard); auth: a renewal past the  *)
+(*           sign-in's end                                                  *)
 (*   revoke  names revoked: one name, or every name of person u (app a)     *)
 (*           (RevokeUser, RevokeApp)                                        *)
 (* Times are Unix seconds. Each line must be what AppEnrol.tla's rules      *)
@@ -77,6 +78,8 @@ RefuseBad ==
       [] E.why = "revoked" -> IF Known /\ NK \in revoked THEN {} ELSE {"diverged"}
       [] E.why = "code" -> IF Known /\ Cur.via = "code" THEN {} ELSE {"diverged"}
       [] E.why = "other" -> IF Known /\ ~SameAttrs THEN {} ELSE {"diverged"}
+      [] E.why = "invite" -> \* a NEW key without its person's invite (People.tla JoinNeedsInvite: a guard this model does not state)
+             IF \E x \in DOMAIN enr : x[1] = E.o /\ enr[x].k = E.k THEN {"diverged"} ELSE {}
       [] E.why = "auth" -> IF Known /\ Cur.via = "sso" /\ E.t > Cur.au THEN {} ELSE {"diverged"}
       [] OTHER -> {"diverged"}
 

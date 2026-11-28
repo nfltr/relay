@@ -12,6 +12,8 @@
 #   traces    the tests of org/orgpki and org/orgenrol built -tags
 #             enroltrace (APPENROLTRACE), each trace checked by
 #             TraceAppEnrol.tla, then the fixtures (make spec-appenrol-traces).
+#   quick     the traces of the sign-in and invite tests only (make spec-appenrol-ci
+#             runs it: the refusals a model change must keep taking).
 #   trace F   one trace file.
 #   ci        check, mutants, witnesses, coverage, fixtures (make spec-appenrol-ci).
 # TLC_WORKERS (default 2) caps TLC's threads. Java (its heap capped) and
@@ -157,7 +159,7 @@ traces() {
 	for pkg in org/orgpki org/orgenrol; do
 		b=$(basename $pkg)
 		(cd org && go test -tags enroltrace -c -o "$work/$b.test" ./${pkg#org/}/)
-		"$work/$b.test" -test.list '^Test' >"$work/$b.tests"
+		"$work/$b.test" -test.list "${TRACE_RUN:-^Test}" >"$work/$b.tests"
 		while read -r name; do
 			mkdir -p "$work/unit/$b-$name"
 			(cd $pkg && APPENROLTRACE=$work/unit/$b-$name "$work/$b.test" -test.run "^$name\$" -test.count 1 -test.timeout 10m >"$work/unit/$b-$name.out" 2>&1) ||
@@ -173,7 +175,7 @@ traces() {
 	echo "events: $(cat "$work"/unit/*/*.ndjson 2>/dev/null | sed -E 's/.*"ev":"([a-z]+)".*/\1/' | sort | uniq -c | tr -s ' ' | tr '\n' ' ')"
 	echo "refusals: $(cat "$work"/unit/*/*.ndjson 2>/dev/null | grep '"ev":"refuse"' | sed -E 's/.*"why":"([a-z]*)".*/\1/' | sort | uniq -c | tr -s ' ' | tr '\n' ' ')"
 	echo "$n traces, $(wc -l <"$work/fails" | tr -d ' ') failed"
-	fixtures || echo x >>"$work/fails"
+	[ -n "${TRACE_RUN:-}" ] || fixtures || echo x >>"$work/fails"
 	[ ! -s "$work/fails" ]
 }
 
@@ -182,9 +184,10 @@ check) run AppEnrol.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
 coverage) coverage ;;
-ci) run AppEnrol.cfg && mutants && witnesses && coverage && fixtures ;;
+ci) run AppEnrol.cfg && mutants && witnesses && coverage && fixtures && "$0" quick ;;
 fixtures) fixtures ;;
 traces) traces ;;
+quick) TRACE_RUN='^Test(SignInEnrolsPersonAndApp|InviteJoinsAPerson|SignInThroughMailboxes)$'; traces ;;
 trace) trace "$2" ;;
 *) sed -n '4,19p' "$0" >&2; exit 2 ;;
 esac
