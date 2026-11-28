@@ -431,7 +431,8 @@ var peopleBindings = map[string]func(t *testing.T){
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.iss.ApplyPeople(other, s.now); !errors.Is(err, ErrRefused) {
+		// The reopened issuer is the restarted one: s.iss writes no more (two writers after one head are a fork, OrgMove.tla AtMostOneIssuer).
+		if _, err := reopened.ApplyPeople(other, s.now); !errors.Is(err, ErrRefused) {
 			t.Errorf("a head the log never had: %v, want refused", err)
 		}
 	},
