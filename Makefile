@@ -143,7 +143,7 @@ browser-e2e: browser-bundle
 # Fails when a _test.go file assigns a package-level variable of its package
 # (allow-list with reasons: scripts/testknobs-allow.txt). The tool lives in
 # proto (stdlib only) and runs from the repository root over both modules.
-.PHONY: check-testknobs stress-race
+.PHONY: check-testknobs stress-race stress-bindings stress-bindings-load
 check-testknobs:
 	@d=$$(mktemp -d) && (cd proto && GOWORK=off go build -o $$d/testknobs ./internal/tools/testknobs) && $$d/testknobs -allow scripts/testknobs-allow.txt client proto org; rc=$$?; rm -rf $$d; exit $$rc
 
@@ -409,3 +409,15 @@ check-spec-drift:
 .PHONY: spec-people-ci
 spec-people-ci:
 	./scripts/spec-people.sh ci
+
+# lane RELAYLEAK gate (wip only)
+stress-race-agent:
+	cd client && go test -race -count=25 -timeout 100m -run 'ModelBindings|TestDirectTableCleanupEndsItsSessions' ./agent/
+# stress-bindings-load: the same under a CPU load (go build -a std loops),
+# as a loaded make ci runs it.
+stress-bindings-load:
+	@w=$$(mktemp -d); for i in 1 2 3 4; do ( while :; do GOCACHE=$$w/c$$i go build -a std >/dev/null 2>&1; rm -rf $$w/c$$i; done ) & p="$$p $$!"; done; \
+	$(MAKE) stress-bindings COUNT=30; rc=$$?; kill $$p 2>/dev/null; rm -rf $$w; exit $$rc
+stress-bindings:
+	@cd client && go test -c -o $${TMPDIR:-/tmp}/agent.test ./agent/ && cd agent && n=0; f=0; while [ $$n -lt $(COUNT) ]; do n=$$((n+1)); $${TMPDIR:-/tmp}/agent.test -test.run ModelBindings >$${TMPDIR:-/tmp}/b.out 2>&1 || { f=$$((f+1)); sed -n '/^leakcheck:/,$$p;/^panic: test timed out/,+12p' $${TMPDIR:-/tmp}/b.out; }; done; echo "bindings runs $$n, failed $$f"
+
