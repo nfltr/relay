@@ -116,6 +116,36 @@ func (e *DirectEndpoint) edmOf() *bool {
 	return nil
 }
 
+// NAT kinds of an end, as path events' NAT pairs name them: easy (one
+// mapping for every destination), hard (a mapping per destination: the
+// two observers answered differently), unknown (no second answer yet).
+const (
+	NATEasy    = "easy"
+	NATHard    = "hard"
+	NATUnknown = "unknown"
+)
+
+func natKind(edm *bool) string {
+	switch {
+	case edm == nil:
+		return NATUnknown
+	case *edm:
+		return NATHard
+	}
+	return NATEasy
+}
+
+// natPair is the pair label of ends whose EDMs are a and b (edmOf),
+// unordered: "easy-hard" either way round, so at most six values
+// (TestNATPairSixValues).
+func natPair(a, b *bool) string {
+	x, y := natKind(a), natKind(b)
+	if x > y {
+		x, y = y, x
+	}
+	return x + "-" + y
+}
+
 // sprayRole is the role of a spray between ends whose EDMs are mine and
 // theirs (the client's and the agent's): only when both are known and
 // exactly one is hard (Birthday.tla SprayOnlyEasyHard); "" none.

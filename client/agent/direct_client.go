@@ -106,6 +106,11 @@ type PathEvent struct {
 	Path   string
 	Reason string
 	Peer   netip.AddrPort
+	// NAT is the pair's NAT kinds at its last punch, the client's and the
+	// agent's (NATEasy, NATHard, NATUnknown) in either order joined by
+	// "-": easy-easy, easy-hard, easy-unknown, hard-hard, hard-unknown,
+	// unknown-unknown; "" when the event followed no punch of the pair.
+	NAT string
 	// Attempts is the punch round's attempts that led to this event (at
 	// most three); 0 when the event followed none (a session that joined
 	// the pair's connection, a fallback, a backoff).
@@ -188,15 +193,24 @@ type directPair struct {
 	qk      []byte
 	fails   int
 	next    time.Time
-	punched time.Time // the last punch's start
-	nf1     *NF1Route // a capability address's pair (direct_nf1.go); nil: organisation mode
-	sni     string    // ... the server name of its last punch (the punching session's); mu
+	punched time.Time              // the last punch's start
+	nf1     *NF1Route              // a capability address's pair (direct_nf1.go); nil: organisation mode
+	sni     string                 // ... the server name of its last punch (the punching session's); mu
+	nat     atomic.Pointer[string] // natPair at its last punch
 	// live is q, its peer and the source address it left from, read
 	// without mu by a re-check after a network change (netChanged)
 	live atomic.Pointer[livePath]
 	// netAt: the last network change that ended q or came during a punch
 	// (UnixNano): the next punch after it is not the backoff's
 	netAt atomic.Int64
+}
+
+// natOf is p's NAT pair at its last punch; "" none.
+func (p *directPair) natOf() string {
+	if n := p.nat.Load(); n != nil {
+		return *n
+	}
+	return ""
 }
 
 // livePath is a pair's punched connection, as a network change re-checks it.
@@ -515,7 +529,7 @@ func (s *DirectSession) loop(proof uint64) {
 	s.c.WaitAcked(proof, e2eeHeaderTimeout) // past it the agent's handshake failed: the session ends
 	for {
 		if reason, n := s.tryDirect(); reason != "" && reason != "backoff" && !s.ended() {
-			s.emit(PathEvent{Path: PathRelayed, Reason: reason, Attempts: n})
+			s.emit(PathEvent{Path: PathRelayed, Reason: reason, NAT: s.pair.natOf(), Attempts: n})
 		}
 		s.pair.mu.Lock()
 		wait := max(time.Until(s.pair.next), 0) // a past (or no) backoff: try again, never wait for a move that will not come (a try that found the death before its notice: TestDirectPairDeathBacksOffWhateverItsNoticeOrder)
@@ -594,7 +608,7 @@ func (s *DirectSession) tryDirect() (string, int) {
 		heard.Store(true)
 		s.dg.bound(tc) // the agent attached before its token: datagrams go direct from now on
 		s.directOnce.Do(func() { close(s.direct) })
-		s.emit(PathEvent{Path: PathDirect, Peer: peer, Attempts: attempts})
+		s.emit(PathEvent{Path: PathDirect, Peer: peer, NAT: p.natOf(), Attempts: attempts})
 	}
 	qk := p.qk
 	if q, ok := st.(*quiclink.Session); ok {
@@ -662,6 +676,8 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 			f(acct)
 		}
 	}()
+	nat := natPair(s.d.ep.edmOf(), nil) // the agent's unknown until its offer
+	p.nat.Store(&nat)
 	ctx, cancel := context.WithTimeout(context.Background(), directControlBound)
 	defer cancel()
 	tc, err := s.d.control(ctx, p)
@@ -678,6 +694,8 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 		return ReasonWithheld
 	}
 	acct.rtt = time.Since(sent)
+	nat = natPair(s.d.ep.edmOf(), offer.EDM)
+	p.nat.Store(&nat)
 	if offer.Error != "" {
 		return offer.Error
 	}
