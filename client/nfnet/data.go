@@ -257,7 +257,11 @@ func (d *Dialer) dialRelay(ctx context.Context, addr string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	return dialThrough(ctx, p, addr)
+	c, err := dialThrough(ctx, p, addr)
+	if err == nil {
+		d.keepRelayConn(c)
+	}
+	return c, err
 }
 
 // dialThrough connects to addr directly (proxy nil) or through an http://

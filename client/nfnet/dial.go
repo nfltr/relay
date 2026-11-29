@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -38,6 +39,10 @@ type Dialer struct {
 	assocs  map[string]*dgram.Client       // DialDatagram's, per target
 	direct  map[string]*agent.DirectClient // by QAD relay: "" the organisation's, else an nf1 address's relay
 	nf1Muxs map[*dataplane.Mux]struct{}    // each nf1 session's own data connection
+
+	rmu        sync.Mutex
+	relayConns map[*net.TCPConn]struct{}    // dialRelay's, for relayChanged (netchange.go)
+	hostAddrs  func() ([]netip.Addr, error) // this host's addresses (a test's stand-in)
 }
 
 // NewDialer checks cfg and returns its Dialer; it connects nothing yet.
@@ -45,7 +50,8 @@ func NewDialer(cfg Config) (*Dialer, error) {
 	if err := cfg.check(); err != nil {
 		return nil, err
 	}
-	return &Dialer{cfg: cfg, direct: map[string]*agent.DirectClient{}, nf1Muxs: map[*dataplane.Mux]struct{}{}}, nil
+	return &Dialer{cfg: cfg, direct: map[string]*agent.DirectClient{}, nf1Muxs: map[*dataplane.Mux]struct{}{},
+		relayConns: map[*net.TCPConn]struct{}{}, hostAddrs: hostAddrs}, nil
 }
 
 // Dial is a one-shot Dialer's Dial: its Conn's Close closes the Dialer.

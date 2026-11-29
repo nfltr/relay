@@ -223,8 +223,10 @@ func (d *Dialer) nf1Direct(addr capaddr.Address) (*agent.DirectClient, error) {
 	hostport := d.nf1HostPort(addr)
 	return d.directClient(hostport, func() (*agent.DirectClient, error) {
 		return agent.NewDirectClient(agent.DirectClientConfig{
-			QADTLS: func(string) *tls.Config { return d.nf1TLS(hostport) },
-			OwnQAD: hostport,
+			QADTLS:     func(string) *tls.Config { return d.nf1TLS(hostport) },
+			OwnQAD:     hostport,
+			NetMonitor: netMonitor(),
+			NetChange:  d.relayChanged,
 		})
 	})
 }
