@@ -1,4 +1,15 @@
 Compatible changes:
+- ./mailboxclient.Client.ReportOrgWish: added
+- ./mailboxclient.OrgWish.By: added
+- ./mailboxclient.OrgWish.Email: added
+- ./mailboxclient.OrgWish.Role: added
+- ./mailboxclient.RequestLife: added
+- ./mailboxclient.ResultDone: added
+- ./mailboxclient.ResultFailed: added
+- ./agent.NATEasy: added
+- ./agent.NATHard: added
+- ./agent.NATUnknown: added
+- ./agent.PathEvent.NAT: added
 - ./machinecred.Reason: added
 - ./machinecred.ReasonExpired: added
 - ./machinecred.ReasonNamed: added
@@ -7,3 +18,4 @@ Compatible changes:
 - ./machinecred.ReasonRevoked: added
 - ./machinecred.ReasonUnknown: added
 - ./machinecred.RefusedError: added
+- ./nfnet.Event.NAT: added
