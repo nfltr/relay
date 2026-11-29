@@ -907,6 +907,27 @@ func serveTCPStream(ctx context.Context, stream tcpStream, targets sessionTarget
 					continue
 				}
 				go serveNF1Direct(ctx, newSessionConn(t, id, q), p, logger)
+			case sessionE2EETCP, sessionNF1:
+				// admitted before the target is dialled (linkSessions.accept's)
+				if answer && t.answerOpen(id, q) != nil {
+					continue
+				}
+				dial := func() net.Conn {
+					conn, _, dialErr := p.dial(ctx)
+					if dialErr != nil {
+						logger.Warn("tcp tunnel: dial target failed",
+							"session", id, "target", p.target, "error", dialErr)
+						t.closeSession(id, q)
+						_ = t.send(&pb.TCPData{SessionId: id, Close: true})
+						return nil
+					}
+					return conn
+				}
+				if p.kind == sessionE2EETCP {
+					go serveE2EETCP(newSessionConn(t, id, q), dial, p, logger)
+				} else {
+					go serveNF1(ctx, newSessionConn(t, id, q), dial, p, logger)
+				}
 			default:
 				go func() {
 					conn, reason, dialErr := p.dial(ctx)
@@ -923,14 +944,6 @@ func serveTCPStream(ctx context.Context, stream tcpStream, targets sessionTarget
 					}
 					if answer && t.answerOpen(id, q) != nil {
 						dropTarget(conn)
-						return
-					}
-					if p.kind == sessionE2EETCP {
-						serveE2EETCP(newSessionConn(t, id, q), conn, p, logger)
-						return
-					}
-					if p.kind == sessionNF1 {
-						serveNF1(ctx, newSessionConn(t, id, q), conn, p, logger)
 						return
 					}
 					t.pump(id, q, conn)

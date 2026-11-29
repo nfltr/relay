@@ -199,8 +199,8 @@ func checkIdentity(s Service) error {
 // close (tlsend; CLAIMS-A Q5, TestOrgSessionCutIsResetAtTarget); a
 // target's reset is one to the client, no close_notify (Join calls
 // tlsend's Reset; lane TCPRESET, TestOrgSessionTargetResetIsResetAtClient).
-// A refused client gets a TLS alert and the target only a connection that
-// closes: no byte of it is read or written.
+// A refused client gets a TLS alert and the target is never dialled
+// (dial runs once the handshake admitted the client: TestOrgRefusedSessionNeverDialsTarget).
 //
 // A session whose first byte is no TLS record asked for direct paths: its
 // stream is framed (pathswitch) under the TLS, and with Service.Direct on
@@ -209,17 +209,15 @@ func checkIdentity(s Service) error {
 //
 // On a service with direct paths, a stream whose first byte is
 // directControlMark is a control exchange (a group dial's first toward
-// this agent), never a session: target is closed unused.
-func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
+// this agent), never a session: the target is not dialled.
+func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logger) {
 	if p.direct != nil {
 		first, peeked, err := peekFirst(s, e2eeHeaderTimeout)
 		if err != nil {
-			dropTarget(target)
 			_ = s.Close()
 			return
 		}
 		if first == directControlMark {
-			dropTarget(target)
 			p.direct.controlSession(s, p.org, p.services, p.bind, p.relay, logger) // s: the mark read
 			return
 		}
@@ -227,7 +225,6 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 	}
 	ps, s, err := startDirect(s, p.direct)
 	if err != nil {
-		dropTarget(target)
 		return
 	}
 	handshook := func() {}
@@ -240,7 +237,6 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 	cfg, err := orgServerConfig(p.org, p.services, p.bind, &adm, logger)
 	if err != nil {
 		logger.Warn("e2ee tcp: this machine's certificate", "error", err)
-		dropTarget(target)
 		_ = s.Close()
 		return
 	}
@@ -248,11 +244,14 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 	_ = tc.SetDeadline(time.Now().Add(e2eeHeaderTimeout))
 	if err := tc.Handshake(); err != nil {
 		logger.Debug("e2ee tcp: handshake failed", "error", err)
-		dropTarget(target)
 		_ = s.Close()
 		return
 	}
 	_ = tc.SetDeadline(time.Time{})
+	target := dial() // admitted: only now is the service reached
+	if target == nil {
+		return
+	}
 	if ps != nil && p.direct != nil {
 		if key, err := sessionKey(tc.ConnectionState()); err == nil {
 			setDirect(target, p.direct.register(ps, key))
@@ -305,16 +304,19 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 
 // serveNF1 serves a session of a service under a capability address: the
 // listener's rendezvous answer, pinned TLS and proof on s (nf1.Listener),
-// then the plaintext bridged to target. A refused client's target gets
-// only a connection that closes: no byte of it is read or written.
-func serveNF1(ctx context.Context, s, target net.Conn, p sessionPlan, logger *slog.Logger) {
+// then the plaintext bridged to the target dial reaches. A refused
+// client's target is never dialled.
+func serveNF1(ctx context.Context, s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logger) {
 	hctx, cancel := context.WithTimeout(ctx, e2eeHeaderTimeout)
 	w, bind := tlsend.Wrap(s) // a target's reset reaches the client as one (TestNF1TargetResetIsResetAtClient)
 	tc, err := p.nf1.Accept(hctx, w)
 	cancel()
 	if err != nil {
 		logger.Debug("nf1: session refused", "error", err)
-		dropTarget(target)
+		return
+	}
+	target := dial()
+	if target == nil {
 		return
 	}
 	_ = joinTarget(bind(tc.(*tls.Conn)), ackerOf(s), target) // Admit's

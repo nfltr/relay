@@ -153,9 +153,9 @@ func serveNF1Direct(ctx context.Context, s net.Conn, p sessionPlan, logger *slog
 // framed only when the listener takes direct paths), then a plain session
 // bridged to its target, or a framed one (direct_once.pv epoch 0): link
 // pathswitch inside this TLS, movable by its exporter's tokens. The
-// target is dialled before the admission (as a plain session's always
-// was); for an address served with no account only once the session is
-// on its direct path (serveNF1Anon).
+// target is dialled only once the session is admitted (a refused one never
+// reaches the service); for an address served with no account only once
+// the session is on its direct path (serveNF1Anon).
 func serveNF1Session(ctx context.Context, s, ps net.Conn, p sessionPlan, logger *slog.Logger) {
 	l, d := p.nf1, p.direct
 	done := func() {}
@@ -165,25 +165,20 @@ func serveNF1Session(ctx context.Context, s, ps net.Conn, p sessionPlan, logger 
 		done = d.handshaking()
 		defer done()
 	}
-	var target net.Conn
-	if !l.Anonymous() {
-		if target = dialNF1Target(ctx, p, ps, logger); target == nil {
-			return
-		}
-	}
 	tc, kind, err := admitNF1Kind(ctx, l, ps, d != nil, logger)
 	switch {
 	case errors.Is(err, nf1.ErrDirectRequired):
 		// served with no account: a plain session, which could never
 		// leave the relay, refused before its verdict
 		_ = nf1.AbortDirectRequired(s)
-	case tc == nil:
-		if target != nil {
-			dropTarget(target)
-		}
-	case kind == nf1.KindPlain && target == nil: // AdmitKind refused it already: no target to serve
+	case tc == nil: // refused: the target was never dialled
+	case kind == nf1.KindPlain && l.Anonymous(): // AdmitKind refused it already: no target to serve
 		_ = nf1.AbortDirectRequired(s)
 	case kind == nf1.KindPlain:
+		target := dialNF1Target(ctx, p, ps, logger)
+		if target == nil {
+			return
+		}
 		done()
 		join(tc, nil, target)
 	case l.Anonymous():
@@ -192,7 +187,10 @@ func serveNF1Session(ctx context.Context, s, ps net.Conn, p sessionPlan, logger 
 		key, err := sessionKey(tc.ConnectionState())
 		if err != nil {
 			_ = tc.Reset()
-			dropTarget(target)
+			return
+		}
+		target := dialNF1Target(ctx, p, ps, logger)
+		if target == nil {
 			return
 		}
 		c := pathswitch.Server(pathStream{Conn: tc}, PathRelayed, pathswitch.Config{Detach: d.detach, Window: tcpDataWindow, MaxWindow: directMaxWindow})

@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"net"
+	"sync/atomic"
 	"testing"
 
 	"github.com/nfltr/relay/client/capaddr"
@@ -47,7 +48,7 @@ func TestNF1ServiceDeclaresAndServes(t *testing.T) {
 		t.Fatal(err)
 	}
 	c, s := net.Pipe()
-	go serveNF1(t.Context(), s, tc, p, slog.New(slog.DiscardHandler))
+	go serveNF1(t.Context(), s, func() net.Conn { return tc }, p, slog.New(slog.DiscardHandler))
 	conn, err := nf1.Handshake(t.Context(), c, l.Address())
 	if err != nil {
 		t.Fatal(err)
@@ -59,6 +60,27 @@ func TestNF1ServiceDeclaresAndServes(t *testing.T) {
 	b := make([]byte, 2)
 	if _, err := io.ReadFull(conn, b); err != nil || string(b) != "hi" {
 		t.Fatalf("echo %q, %v", b, err)
+	}
+	// A client that cannot prove the address (it holds another) is refused
+	// before the target is dialled (lane REVOKEMSG).
+	other, _, err := nf1.Mint("relay.example")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c2, s2 := net.Pipe()
+	var dialled atomic.Bool
+	served := make(chan struct{})
+	go func() {
+		defer close(served)
+		serveNF1(t.Context(), s2, func() net.Conn { dialled.Store(true); return nil }, p, slog.New(slog.DiscardHandler))
+	}()
+	if _, err := nf1.Handshake(t.Context(), c2, other.Address()); err == nil {
+		t.Fatal("a client of another address was admitted")
+	}
+	_ = c2.Close()
+	<-served
+	if dialled.Load() {
+		t.Fatal("a refused nf1 session dialled the target")
 	}
 	for _, bad := range []Service{
 		{Name: "a", Kind: agentservices.TCP, E2EE: agentservices.E2EEOff, Target: target, NF1: l},

@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/nfltr/link"
 	"github.com/nfltr/link/peerlink"
 	"github.com/nfltr/relay/client/dgram"
 	"github.com/nfltr/relay/client/nf1"
@@ -260,6 +261,38 @@ func (l *linkSessions) accept(_ string, header []byte, s peerlink.Session) {
 			return
 		}
 		serveNF1Direct(l.ctx, s, p, l.logger)
+	case sessionE2EETCP, sessionNF1:
+		// The client is admitted before the target is dialled: a refused
+		// one never reaches the service (TestOrgRefusedSessionNeverDialsTarget).
+		if err := l.ctx.Err(); err != nil {
+			if traceOn {
+				traceARefused(l, ts) // no context to serve it in (finding 42)
+			}
+			a.refuse(relayv1.ErrorReason_ERROR_REASON_TARGET_UNREACHABLE, err)
+			return
+		}
+		if a.accept() != nil {
+			_ = s.Close()
+			return
+		}
+		dial := func() net.Conn {
+			target, reason, err := p.dial(l.ctx)
+			if err != nil {
+				l.logger.Warn("tcp tunnel: dial target failed", "target", p.target, "error", err)
+				if cs := a.native(); cs != nil {
+					_ = cs.AbortWith(&link.Abort{Code: dataplane.AbortCode(reason), Msg: err.Error()})
+				} else {
+					_ = s.Reset()
+				}
+				return nil
+			}
+			return target
+		}
+		if p.kind == sessionE2EETCP {
+			serveE2EETCP(s, dial, p, l.logger)
+		} else {
+			serveNF1(l.ctx, s, dial, p, l.logger)
+		}
 	default:
 		target, reason, err := p.dial(l.ctx)
 		if err != nil {
@@ -273,14 +306,6 @@ func (l *linkSessions) accept(_ string, header []byte, s peerlink.Session) {
 		if a.accept() != nil {
 			dropTarget(target)
 			_ = s.Close()
-			return
-		}
-		if p.kind == sessionE2EETCP {
-			serveE2EETCP(s, target, p, l.logger)
-			return
-		}
-		if p.kind == sessionNF1 {
-			serveNF1(l.ctx, s, target, p, l.logger)
 			return
 		}
 		_ = joinTarget(s, nil, target)
@@ -341,6 +366,11 @@ var targetKeepAlive = net.KeepAliveConfig{Enable: true, Idle: 10 * time.Second, 
 func targetDialer() *net.Dialer {
 	return &net.Dialer{Timeout: targetDialTimeout, KeepAliveConfig: targetKeepAlive}
 }
+
+// targetDial reaches an admitted session's target (organisation, nf1):
+// nil when it failed, the session then ended with the failure's reason
+// where the link carries one.
+type targetDial func() net.Conn
 
 // dial reaches the session's target: its service's queue (Accept takes
 // it), else a dial of its address.

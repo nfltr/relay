@@ -66,7 +66,7 @@ func TestNF1TargetResetIsResetAtClient(t *testing.T) {
 			t.Fatal(err)
 		}
 		c, s := net.Pipe()
-		go serveNF1(t.Context(), s, target, p, slog.New(slog.DiscardHandler))
+		go serveNF1(t.Context(), s, func() net.Conn { return target }, p, slog.New(slog.DiscardHandler))
 		w, bind := tlsend.Wrap(c)
 		hc, err := nf1.Handshake(t.Context(), w, l.Address())
 		if err != nil {

@@ -34,6 +34,7 @@ func TestAgentLinkNativeAnswers(t *testing.T) {
 		{Name: "db", Kind: agentservices.TCP, Target: echo},
 		{Name: "down", Kind: agentservices.TCP, Target: closedAddr(t)},
 		{Name: "vault", Kind: agentservices.TCP, Target: echo, E2EE: agentservices.E2EEOn, Org: o.agentOrg(o.machine(t, "web", nil, time.Hour, false))},
+		{Name: "vault-down", Kind: agentservices.TCP, Target: closedAddr(t), E2EE: agentservices.E2EEOn, Org: o.agentOrg(o.machine(t, "web", nil, time.Hour, false))},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -44,7 +45,7 @@ func TestAgentLinkNativeAnswers(t *testing.T) {
 			offer := dataplane.AgentLinkOffer{TCP: true, QUIC: true, QUICPort: r.udpAddr.Port}
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
-			ls := &linkSessions{ctx: ctx, targets: sessionTargets{services: tab}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}
+			ls := &linkSessions{ctx: ctx, targets: sessionTargets{services: tab, agent: "web"}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}
 			go runAgentLink(ctx, r.dialer(transport), testLinkToken, offer, ls, slog.New(slog.DiscardHandler))
 			var node peerlink.Link = r.tcp
 			if transport == TransportQUIC {
@@ -74,6 +75,24 @@ func TestAgentLinkNativeAnswers(t *testing.T) {
 						t.Fatalf("%s (answer %v): reason %v, want %v", target, answer, r, want)
 					}
 				}
+			}
+			// An organisation session is admitted before its target is
+			// dialled (TestOrgRefusedSessionNeverDialsTarget): a target
+			// that is down ends the admitted session with its reason (its
+			// message only where the transport carries one after an accept).
+			vs, ok := r.open(t, node, &pb.TCPData{TargetAddr: "vault-down", E2Ee: true, Answer: true}).(peerlink.ChainSession)
+			if !ok {
+				t.Fatal("vault-down: the session does not answer link's own way")
+			}
+			tc := orgClient(vs, o, o.machine(t, "cli", []string{"db"}, time.Hour, false), "vault-down")
+			_ = tc.SetDeadline(time.Now().Add(10 * time.Second))
+			_, err = tc.Read(make([]byte, 1))
+			var va *link.Abort
+			if !errors.As(err, &va) {
+				t.Fatalf("vault-down: read %v, want the link's abort", err)
+			}
+			if r, ok := dataplane.AbortReason(va); !ok || r != relayv1.ErrorReason_ERROR_REASON_TARGET_REFUSED {
+				t.Fatalf("vault-down: reason %v, want %v", r, relayv1.ErrorReason_ERROR_REASON_TARGET_REFUSED)
 			}
 			s, err := answered("db", true)
 			if err != nil {

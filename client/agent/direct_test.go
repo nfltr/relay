@@ -110,6 +110,11 @@ func newDirectRigOf(t *testing.T, mode DirectMode, kind agentservices.Kind, targ
 	if noHost {
 		mode = DirectOn
 	}
+	// The agent's context ends after every cleanup (registered first), not
+	// with the test's body: a session's admitted dial may still run while
+	// a cleanup closes it.
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
 	o := newTestOrg(t)
 	web := o.agentOrg(o.machine(t, "web", nil, time.Hour, false))
 	qad := qadServer(t)
@@ -128,7 +133,7 @@ func newDirectRigOf(t *testing.T, mode DirectMode, kind agentservices.Kind, targ
 		return table
 	}
 	table := mk()
-	r := &directRig{l: &linkSessions{ctx: t.Context(), targets: sessionTargets{services: table, agent: "web", qad: tunnelQAD(qad)}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}},
+	r := &directRig{l: &linkSessions{ctx: ctx, targets: sessionTargets{services: table, agent: "web", qad: tunnelQAD(qad)}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}},
 		client: testMachine{o: o, cert: o.machine(t, "laptop", []string{"db"}, time.Hour, false)}, org: web, table: mk, relay: qad, mode: mode,
 		svc: "blob", alpn: MachineALPN("web", "blob")}
 	if kind == agentservices.UDP {
@@ -479,7 +484,7 @@ func TestDirectSessionReattachesOnANewConnection(t *testing.T) {
 			t.Fatal("Continue kept the new table's own direct paths")
 		}
 		r.mu.Lock()
-		r.l = &linkSessions{ctx: t.Context(), targets: sessionTargets{services: next, agent: "web", qad: r.l.targets.qad}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}
+		r.l = &linkSessions{ctx: r.l.ctx, targets: sessionTargets{services: next, agent: "web", qad: r.l.targets.qad}, logger: slog.New(slog.DiscardHandler), growth: &tcpStreamGrowth{}}
 		_ = r.conns[len(r.conns)-1].Close()
 		r.mu.Unlock()
 		if e := waitPath(t, events, PathRelayed); e.Reason != ReasonRelayLost {

@@ -12,6 +12,7 @@ import (
 	"crypto/sha256"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -19,6 +20,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -324,5 +326,82 @@ func TestOrgSessionTargetResetIsResetAtClient(t *testing.T) {
 			t.Errorf("clean end: the client read %q, %v; want hi and a clean end", got, err)
 		}
 		_ = tc.CloseWrite()
+	}
+}
+
+// countingTarget is a TCP target that counts the connections it accepts
+// and closes each.
+func countingTarget(t *testing.T) (string, *atomic.Int32) {
+	t.Helper()
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = ln.Close() })
+	var n atomic.Int32
+	go func() {
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			n.Add(1)
+			_ = c.Close()
+		}
+	}()
+	return ln.Addr().String(), &n
+}
+
+// A client the organisation refuses (outside the rule's groups, revoked,
+// not of the organisation) never reaches the service: the agent admits
+// before it dials, so the service accepts no connection at all, not even
+// an empty one (lane REVOKEMSG; MOATREC's Postgres log). An admitted
+// client's session then dials it once.
+func TestOrgRefusedSessionNeverDialsTarget(t *testing.T) {
+	target, accepted := countingTarget(t)
+	l, o, cli := orgTunnel(t, target)
+	org := l.targets.org.(*fakeOrg)
+	revoked := o.machine(t, "gone", []string{"db"}, time.Hour, false)
+	org.change(revoked.Leaf)
+	session := func(cert tls.Certificate) error {
+		s, c := sessionPair(t)
+		h, err := dataplane.OpenHeader(&pb.TCPData{TargetAddr: "localhost:1", E2Ee: true, Answer: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		done := make(chan struct{})
+		go func() { defer close(done); l.accept("", h, s) }()
+		defer func() { <-done }()
+		defer c.Close() //nolint:errcheck
+		if a, err := dataplane.ReadAnswer(c); err != nil || a.GetReason() != 0 {
+			return fmt.Errorf("answer %v, %v", a, err)
+		}
+		tc := orgClient(c, o, cert, "localhost:1")
+		if err := tc.HandshakeContext(context.Background()); err != nil {
+			return err
+		}
+		_, err = tc.Read(make([]byte, 1)) // TLS 1.3: the client's certificate is checked after the client's Finished
+		if errors.Is(err, io.EOF) {
+			err = nil
+		}
+		return err
+	}
+	for name, cert := range map[string]tls.Certificate{
+		"outside the rule's groups": o.machine(t, "other", []string{"web"}, time.Hour, false),
+		"revoked":                   revoked,
+		"self-signed":               o.machine(t, "cli", []string{"db"}, time.Hour, true),
+	} {
+		if err := session(cert); err == nil {
+			t.Errorf("%s: admitted", name)
+		}
+		if n := accepted.Load(); n != 0 {
+			t.Fatalf("%s: the service accepted %d connections for a refused session, want 0", name, n)
+		}
+	}
+	if err := session(cli); err != nil {
+		t.Fatalf("admitted client: %v", err)
+	}
+	if n := accepted.Load(); n != 1 {
+		t.Fatalf("admitted client: the service accepted %d connections, want 1", n)
 	}
 }
