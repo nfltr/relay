@@ -366,30 +366,29 @@ func peerKey(c any) string {
 }
 
 // sprayAux is the hard client's half of a spray: k auxiliary sockets,
-// opened before the client's candidates go (the agent sprays on reading
-// them), to probe the agent's reflexive address (the offer's: dst).
-func (d *DirectClient) sprayAux(reflexive string, tag []byte) (*auxSet, []netip.AddrPort, error) {
+// opened and probing the agent's reflexive address (the offer's)
+// before the client's candidates go, which the agent sprays on reading.
+func (d *DirectClient) sprayAux(reflexive string, tag []byte) (*auxSet, error) {
 	a, ok := d.ep.sprayTarget(reflexive)
 	if !ok {
-		return nil, nil, errors.New("direct path: birthday: no address to probe")
+		return nil, errors.New("direct path: birthday: no address to probe")
 	}
-	dst := []netip.AddrPort{a}
 	set, err := openAux(d.ep.sprayK(), d.ep.bk.auxBase, tag, traceBirthday(tag, sprayClientHard, netip.Addr{}))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	return set, dst, nil
+	set.probe([]netip.AddrPort{a}, tag)
+	return set, nil
 }
 
-// sprayDial runs the hard client's spray: set's sockets probe dst while
-// the agent sprays; the first socket that reads the agent's tagged probe
+// sprayDial runs the hard client's spray: set's sockets (which probed
+// the agent) wait while the agent sprays; the first socket that reads the agent's tagged probe
 // dials where it came from on its own transport (Birthday.tla Answer,
 // Win). It returns that connection, its socket closing with it; every
 // other socket closes at the return (AuxClosed).
-func (d *DirectClient) sprayDial(ctx context.Context, set *auxSet, dst []netip.AddrPort, tag []byte, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {
+func (d *DirectClient) sprayDial(ctx context.Context, set *auxSet, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {
 	defer set.tr.end()
 	defer set.closeOthers()
-	set.probe(dst, tag)
 	heard := map[*auxSock]bool{}
 	for {
 		select {
@@ -517,10 +516,10 @@ func (d *directServer) serveAux(set *auxSet, a *auxSock) {
 // sprayPair is a hard client's punch toward p: sprayDial on its
 // auxiliary sockets (opened before the candidates went), bounded as a
 // punch, and the connection's exporter kept for the tokens (dialPair's).
-func (d *DirectClient) sprayPair(ctx context.Context, p *directPair, set *auxSet, dst []netip.AddrPort, tag []byte) (*quic.Conn, error) {
+func (d *DirectClient) sprayPair(ctx context.Context, p *directPair, set *auxSet) (*quic.Conn, error) {
 	ctx, cancel := context.WithTimeout(ctx, d.punchBound)
 	defer cancel()
-	q, err := d.sprayDial(ctx, set, dst, tag, d.punchTLS(p), d.node.QUICConfig())
+	q, err := d.sprayDial(ctx, set, d.punchTLS(p), d.node.QUICConfig())
 	if err != nil {
 		return nil, err
 	}

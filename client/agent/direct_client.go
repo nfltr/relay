@@ -593,7 +593,6 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	// is hard, at most once per pair per birthdayEvery.
 	tag := probeTag(tc)
 	var aux *auxSet
-	var auxDst []netip.AddrPort
 	if n > 1 {
 		out.Spray = sprayRole(out.EDM, offer.EDM)
 	}
@@ -601,7 +600,7 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 		out.Spray = ""
 	}
 	if out.Spray == sprayClientHard {
-		if aux, auxDst, err = s.d.sprayAux(offer.Reflexive, tag); err != nil {
+		if aux, err = s.d.sprayAux(offer.Reflexive, tag); err != nil {
 			out.Spray = ""
 		}
 	}
@@ -641,7 +640,7 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	var q *quic.Conn
 	switch out.Spray {
 	case sprayClientHard:
-		q, err = s.d.sprayPair(ctx, p, aux, auxDst, tag)
+		q, err = s.d.sprayPair(ctx, p, aux)
 	case sprayAgentHard:
 		q, err = s.d.sprayToPair(ctx, p, offer.Reflexive, learned, auxReady, tag)
 	default:

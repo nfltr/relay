@@ -213,7 +213,7 @@ func TestBirthdayHardClientGoesDirectOnTheWonSocket(t *testing.T) {
 	for range 50 {
 		base = 20000 + rand.N(40000) // #nosec G404 -- a test's port range
 		clientEP.bk.auxBase = base
-		if set, _, err = d.sprayAux(agentAddr.String(), tag); err == nil {
+		if set, err = d.sprayAux(agentAddr.String(), tag); err == nil {
 			break
 		}
 	}
@@ -228,7 +228,7 @@ func TestBirthdayHardClientGoesDirectOnTheWonSocket(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	q, err := d.sprayDial(ctx, set, []netip.AddrPort{agentAddr}, tag, &tls.Config{InsecureSkipVerify: true}, nil) // #nosec G402 -- the test's agent
+	q, err := d.sprayDial(ctx, set, &tls.Config{InsecureSkipVerify: true}, nil) // #nosec G402 -- the test's agent
 	stop()
 	if err != nil {
 		t.Fatal(err)
