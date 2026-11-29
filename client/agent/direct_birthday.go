@@ -474,12 +474,12 @@ func (d *directServer) birthday(c net.Conn, role, reflexive string, tag []byte) 
 			case h := <-set.hits:
 				// The answer: the client learns this socket's address
 				// (peer-reflexive) and dials it; the socket serves it.
-				_, _ = h.s.tr.WriteTo(b, net.UDPAddrFromAddrPort(h.from))
-				if !served[h.s] {
+				if !served[h.s] { // listening before the answer: the client dials on reading it
 					served[h.s] = true
 					set.tr.learn(h.s.port)
 					d.serveAux(set, h.s)
 				}
+				_, _ = h.s.tr.WriteTo(b, net.UDPAddrFromAddrPort(h.from))
 			}
 		}
 	}()
