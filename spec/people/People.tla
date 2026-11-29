@@ -45,7 +45,7 @@ VARIABLES
     now,
     status,     \* status[p]: "none" (not a person yet), "active", "removed"
     role,       \* role[p]
-    invite,     \* invite[p]: [st: none|open|used, role]
+    invite,     \* invite[p]: [st: none|open|used|void (cancelled), role]
     code,       \* code[m]: the person a machine code for slot m was made for
     owner,      \* owner[m]: the person a machine belongs to
     cert,       \* cert[m]: "none", "live", "listed" (the issuer's CRL lists it)
@@ -64,11 +64,12 @@ Entry(a, ar, act, p, sr, m) == [actor |-> a, arole |-> ar, act |-> act, subj |->
 Log(e) == audit' = audit \cup {e}
 
 \* Who may do what: the owner anything; an admin invites and offboards
-\* members only; joining and adding one's own machine need no role.
+\* and cancels the invites of members only; joining and adding one's own
+\* machine need no role.
 Allowed(ar, act, sr) ==
     \/ act \in {"join", "add"}
     \/ ar = "owner"
-    \/ ar = "admin" /\ act \in {"invite", "offboard"} /\ sr = "member"
+    \/ ar = "admin" /\ act \in {"invite", "offboard", "cancel"} /\ sr = "member"
 
 TypeOK ==
     /\ now \in 0..MaxTime
@@ -106,20 +107,34 @@ Free(m) == owner[m] = NoOne /\ code[m] = NoOne
 Due(m) == revAt[m] # NoTime /\ now + 1 >= revAt[m] + Bound
 
 \* An owner or admin invites p with a role (the invite carries a secret
-\* the person's device proves at join: people.pv).
+\* the person's device proves at join: people.pv); again after a cancel
+\* (a new secret: the cancelled one stays void).
 Invite(a, p, r) ==
     /\ Active(a) /\ a # p
-    /\ status[p] = "none" /\ invite[p].st = "none"
+    /\ status[p] = "none" /\ invite[p].st \in {"none", "void"}
     /\ r \in {"admin", "member"}
     /\ (Mutant = "admin-invites-admin" \/ Allowed(role[a], "invite", r))
     /\ invite' = [invite EXCEPT ![p] = [st |-> "open", role |-> r]]
     /\ Log(Entry(a, role[a], "invite", p, r, NoOne))
     /\ UNCHANGED <<now, status, role, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
 
+\* The owner, or an admin for a member's invite, cancels p's open invite:
+\* it is void, never redeemed (a join presenting it is refused). One
+\* cancel a run is enough to redeem or re-invite after one here (the state
+\* stays small).
+Cancel(a, p) ==
+    /\ Active(a) /\ a # p
+    /\ ~\E e \in audit : e.act = "cancel"
+    /\ status[p] = "none" /\ invite[p].st = "open"
+    /\ (Mutant = "admin-cancels-admin" \/ Allowed(role[a], "cancel", invite[p].role))
+    /\ invite' = [invite EXCEPT ![p].st = "void"]
+    /\ Log(Entry(a, role[a], "cancel", p, invite[p].role, NoOne))
+    /\ UNCHANGED <<now, status, role, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
+
 \* p's device signs in and proves the invite: p becomes a person with the
 \* invite's role and m its first machine.
 Join(p, m) ==
-    /\ \/ status[p] = "none" /\ (Mutant = "idp-alone-enrols" \/ invite[p].st = "open")
+    /\ \/ status[p] = "none" /\ (Mutant = "idp-alone-enrols" \/ invite[p].st = "open" \/ (Mutant = "cancel-ignored" /\ invite[p].st = "void"))
        \/ Mutant = "rejoin-old-invite" /\ status[p] = "removed" /\ invite[p].st = "used"
     /\ Free(m)
     /\ LET r == IF Mutant = "role-from-request" THEN "admin" ELSE invite[p].role
@@ -265,7 +280,7 @@ Tick ==
 Next ==
     \/ Tick
     \/ \E a, p \in People, r \in {"admin", "member"} : Invite(a, p, r) \/ ChangeRole(a, p, r)
-    \/ \E a, p \in People : Offboard(a, p) \/ Approve(a, p)
+    \/ \E a, p \in People : Offboard(a, p) \/ Approve(a, p) \/ Cancel(a, p)
     \/ \E p \in People, m \in Machines : Join(p, m) \/ Mint(p, m)
     \/ \E m \in Machines : Redeem(m) \/ Serve(m) \/ Open(m) \/ Reach(m) \/ RevokeOne(m)
 
@@ -311,6 +326,10 @@ AuditComplete ==
     /\ \A p \in People : (status[p] # "none" /\ role[p] # "member" /\ p # Owner) =>
         \E e \in audit : e.subj = p /\ e.srole = role[p] /\ e.act \in {"invite", "role"}
 
+\* A cancelled invite is never redeemed: its person joins only by a new
+\* invite.
+CancelledNeverRedeemed == \A p \in People : invite[p].st = "void" => status[p] = "none"
+
 OwnerStays == status[Owner] = "active"
 
 \* A removed person stays removed (a new invite is a new person here).
@@ -326,6 +345,8 @@ WitnessWindow == ~\E m \in Machines : owner[m] # NoOne /\ status[owner[m]] = "re
 WitnessOffboardReached == ~\E m \in Machines : revAt[m] # NoTime /\ crl[m] /\ relay[m] = "revoked" /\ addr[m] = "ended"
 \* a lost laptop: one machine of an active person revoked at the relay, its address ended
 WitnessLostLaptop == ~\E m \in Machines : owner[m] # NoOne /\ Active(owner[m]) /\ relay[m] = "revoked" /\ addr[m] = "ended"
+\* an invite cancelled, the person invited again and joined
+WitnessReinvited == ~\E e \in audit : e.act = "cancel" /\ invite[e.subj].st = "used"
 \* a grant in force (its removal's cut is NoGrantOfRemoved's)
 WitnessGranted == grants = {}
 

@@ -18,3 +18,5 @@ removal-keeps-grants NoGrantOfRemoved
 removal-keeps-approvals NoGrantOfRemoved
 offboard-unlogged AuditComplete
 rejoin-old-invite RemovedStaysOut
+cancel-ignored CancelledNeverRedeemed
+admin-cancels-admin AuthorizedActs

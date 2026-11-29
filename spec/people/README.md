@@ -27,13 +27,14 @@ leaves every group, so groups add no state here.
 
 | property | means | mutant that breaks it |
 |---|---|---|
-| AuthorizedActs | every act in the log was one its actor's role allowed: the owner anything, an admin invites and offboards members only | `admin-invites-admin`, `admin-changes-role`, `admin-offboards-admin` |
+| AuthorizedActs | every act in the log was one its actor's role allowed: the owner anything, an admin invites, offboards and cancels the invites of members only | `admin-invites-admin`, `admin-changes-role`, `admin-offboards-admin`, `admin-cancels-admin` |
 | AdminsByOwner | every admin was made one by an owner's invite or role change | `role-from-request` (the join takes the role from the request), `role-unlogged` |
 | JoinNeedsInvite | no person without an open invite: a sign-in alone enrols no one | `idp-alone-enrols` |
 | NoOrphan | a machine of a removed person holds no live credential (certificate, relay credential, address) | `offboard-misses-machine`, `code-outlives-offboard` (a machine code made before the offboard redeemed after it) |
 | ReachBound | Bound after an offboard or a machine's revoke: no session of the machine, its relay credential revoked, its addresses ended | `relay-not-filed`, `no-fail-closed` (a verifier keeps admitting on a lapsed CRL), `relay-persons-only` (the relay applies only removed persons' person rows: a code's machine, or one machine revoked, keeps its relay credential; the relay before lane ONEREVOKE), `relay-ids-only` (a joined device revoked alone is missed), `revoke-no-cut` (the credential deleted, the open link left: its sessions and addresses stay) |
 | RevokedNoLive | a revoked machine's certificate and relay credential are both ended in the one act | `revoke-relay-only` (`nfltr machines revoke` before lane ONEREVOKE: the account machine deleted, the organisation certificate live) |
 | NoGrantOfRemoved | no grant in force is held or was approved by a removed person | `removal-keeps-grants`, `removal-keeps-approvals` |
+| CancelledNeverRedeemed | a cancelled invite is never redeemed: its person joins only by a new invite (lane PEOPLE7) | `cancel-ignored` (the join takes a cancelled invite) |
 | AuditComplete | the log names every join, machine, offboard and role | `offboard-unlogged` |
 | OwnerStays | the owner is never offboarded (the owner leaves by moving the root: `spec/orgmove`) | none: no action removes the owner |
 | RemovedStaysOut (action property) | a removed person stays removed: coming back is a new invite, a new person | `rejoin-old-invite` |
@@ -44,9 +45,12 @@ Witnesses (each must be violated, the state reachable): `WitnessJoined`,
 session still open before the CRL reaches its verifier),
 `WitnessOffboardReached`, `WitnessLostLaptop` (one machine of a person
 still in the organisation revoked at the relay, its address ended),
-`WitnessGranted`. `-coverage 1` shows every action taken.
+`WitnessGranted`, `WitnessReinvited` (an invite cancelled, the person
+invited again and joined; lane PEOPLE7). `-coverage 1` shows every action taken.
 
-Results (2026-11-28, lane ONEREVOKE, `People.cfg`: owner and two people,
+Results (2026-11-29, lane PEOPLE7, the cancel added): 1,682,148 distinct
+states, every invariant holds; all 20 mutants caught; all 9 witnesses
+reached; every action taken. (2026-11-28, lane ONEREVOKE, `People.cfg`: owner and two people,
 two machines, MaxTime 2, Bound 1): 211,326 distinct states, every
 invariant holds; all 18 mutants caught; all 8 witnesses reached; every
 action taken. (2026-11-25: 245,346 states, 12 mutants, before the relay's
@@ -57,6 +61,7 @@ apply, the one-machine revoke and the grants were modelled.)
 | action | who |
 |---|---|
 | Invite | an owner (any role) or an admin (member) invites a new person |
+| Cancel | the owner, or an admin for a member's invite, cancels a person's open invite: void, its join refused, the person can be invited again (one cancel a run, the state small) |
 | Join | the person's device signs in and proves the invite: a person with the invite's role, its first machine |
 | Mint, Redeem | a person makes a machine code; a new machine redeems it (the issuer checks the person's status when it answers) |
 | Serve, Open | a machine serves an nf1 address through the relay; a verifier admits a session of a machine |
@@ -96,7 +101,7 @@ seed the inviter made, the log holds its public key, the device signs its
 two keys with it (people.pv `BIND:people.invite`). The domain rules of
 APPID2 (a sign-in rule's email domains enrolling anyone of a domain) are
 gone (owner decision 2026-11-25: invites only). Go mutants per model
-mutant: `org/orgpki/testdata/mutants.txt` "The people layer" (17; the
+mutant: `org/orgpki/testdata/mutants.txt` "The people layer" (19; the
 unlogged mutants cannot be planted: an act takes effect only by its log
 line, `commit`).
 
@@ -117,4 +122,5 @@ other by `Conforms`. A rejected fixture per property in `traces/`
 | spec | code |
 |---|---|
 | People.tla, TracePeople.tla | org/orgpki/people.go, org/orgpki/signin.go, org/orgpki/trace_on.go |
+| People.tla Cancel, CancelledNeverRedeemed | org/orgpki/people.go (`PeopleCancel`, `cancelInvite`, the `invite-void` line `ActInviteVoid`, `checkInvite`'s void case), org/orgpki/issuer.go (its replay) |
 | People.tla Offboard (the grants) | org/orgpki/grant.go (`revokeOf`, `revokeApprovedBy`), org/orgpki/issuer.go (the removal's replay) |

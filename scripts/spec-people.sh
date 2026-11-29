@@ -34,7 +34,7 @@ spec=People
 temporal=""
 actprops="RemovedStaysOut"
 mfile=mutants.txt
-witnesses="WitnessJoined WitnessAdminActs WitnessSecondMachine WitnessRoleChanged WitnessWindow WitnessOffboardReached WitnessLostLaptop WitnessGranted"
+witnesses="WitnessJoined WitnessAdminActs WitnessSecondMachine WitnessRoleChanged WitnessWindow WitnessOffboardReached WitnessLostLaptop WitnessGranted WitnessReinvited"
 tlc() {
 	cfg_=$1
 	shift
