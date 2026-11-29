@@ -140,8 +140,10 @@ func (d *Dialer) orgDirect(org *orgid.Identity) (*agent.DirectClient, error) {
 				}
 				return d.openAnswered(ctx, &pb.TCPData{AgentId: name, TargetAddr: t.Service, E2Ee: true, Exclude: exclude})
 			},
-			QADTLS: func(string) *tls.Config { return d.relayTLS(d.cfg.Relay) },
-			OwnQAD: d.ownQAD(),
+			QADTLS:     func(string) *tls.Config { return d.relayTLS(d.cfg.Relay) },
+			OwnQAD:     d.ownQAD(),
+			NetMonitor: netMonitor(),
+			NetChange:  d.relayChanged,
 		})
 	})
 }

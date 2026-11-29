@@ -64,6 +64,19 @@ type DirectClientConfig struct {
 	// names and taken when that one gives no answer (the client cannot
 	// reach the agent's relay, the offer names none); "": none.
 	OwnQAD string
+	// NetMonitor, when set, is this host's own network changes
+	// (NewNetMonitor's, or an embedder's): on each, once its burst settled
+	// (netSettle), the client runs NetChange, then closes each direct
+	// connection whose route now leaves from another source address and
+	// punches that pair again at once from the new one (at most once per
+	// netRepunch); its sessions are relayed meanwhile. nil: the liveness
+	// timers notice a change, as before. Close closes it.
+	NetMonitor NetMonitor
+	// NetChange is the caller's re-check of its own link to the relay on
+	// each change (nfnet's closes the data connections whose local address
+	// is gone), run first: the fallbacks the direct re-check starts dial
+	// the relay anew.
+	NetChange func()
 }
 
 // Punch results and fallback reasons, as path events carry them.
@@ -138,6 +151,16 @@ type DirectClient struct {
 	sprays     sprayed // the birthday sprays, by pair (direct_birthday.go)
 	// attempted: tests see each punch attempt's account
 	attempted func(punchAttempt)
+	// source: the source address the host's routing picks toward a peer
+	// now (routeSource; a test's stand-in)
+	source func(netip.AddrPort) (netip.Addr, bool)
+	// netSettle: how long a change's burst (an address removed, one
+	// added, the routes after them) is coalesced into one re-check
+	netSettle time.Duration
+	// netRepunch: after a change, a pair punches again once its last punch
+	// is this old (a flapping interface punches no more often)
+	netRepunch time.Duration
+	watched    chan struct{} // closed once watch returned (NetMonitor)
 
 	directSent, directRecv, relayedSent, relayedRecv atomic.Uint64
 
@@ -167,7 +190,20 @@ type directPair struct {
 	next    time.Time
 	punched time.Time // the last punch's start
 	nf1     *NF1Route // a capability address's pair (direct_nf1.go); nil: organisation mode
+	// live is q, its peer and the source address it left from, read
+	// without mu by a re-check after a network change (netChanged)
+	live atomic.Pointer[livePath]
+	// netAt: the last network change that ended q or came during a punch
+	// (UnixNano): the next punch after it is not the backoff's
+	netAt atomic.Int64
 	sni     string    // ... the server name of its last punch (the punching session's); mu
+}
+
+// livePath is a pair's punched connection, as a network change re-checks it.
+type livePath struct {
+	q    *quic.Conn
+	peer netip.AddrPort
+	src  netip.Addr // invalid: no route was known
 }
 
 // directBackoff is the wait after the nth failed punch round toward a
@@ -182,13 +218,74 @@ func NewDirectClient(cfg DirectClientConfig) (*DirectClient, error) {
 		return nil, err
 	}
 	d := &DirectClient{cfg: cfg, ep: ep, detach: 30 * time.Second, anonBound: nf1AnonDirectBound, repunch: directBackoff[0], qadGrace: 250 * time.Millisecond, ended: connEnded, punchBound: 5 * time.Second, pairs: map[string]*directPair{}, punches: map[string]uint64{},
-		qad: map[string]uint64{}, sessions: map[*DirectSession]struct{}{}}
+		qad: map[string]uint64{}, sessions: map[*DirectSession]struct{}{}, source: routeSource, netSettle: netSettle, netRepunch: netRepunch, watched: make(chan struct{})}
 	d.node, err = quiclink.New(quiclink.Config{Dial: d.dial, Liveness: link.LivenessFast, Datagrams: true, Window: tcpDataWindow, MaxWindow: directMaxWindow})
 	if err != nil {
 		_ = ep.Close()
 		return nil, err
 	}
+	if cfg.NetMonitor != nil {
+		go d.watch(cfg.NetMonitor.Changes())
+	} else {
+		close(d.watched)
+	}
 	return d, nil
+}
+
+// The network change re-check's bounds (DirectClientConfig.NetMonitor).
+const (
+	netSettle  = 100 * time.Millisecond
+	netRepunch = 2 * time.Second
+)
+
+// watch re-checks the paths after each change ch reports, once its burst
+// settled: at most one re-check per netSettle, however the host flaps.
+func (d *DirectClient) watch(ch <-chan struct{}) {
+	defer close(d.watched)
+	for range ch {
+		t := time.NewTimer(d.netSettle)
+		for settled := false; !settled; {
+			select {
+			case _, ok := <-ch:
+				if !ok {
+					t.Stop()
+					return
+				}
+			case <-t.C:
+				settled = true
+			}
+		}
+		d.netChanged()
+	}
+}
+
+// netChanged re-checks the relay link (NetChange), then each pair's
+// direct connection: one whose route toward the agent now leaves from
+// another source address (or none) is dead, as the agent sees its
+// packets from a new address or router mapping (QUIC's server end does
+// not migrate), so it is closed now; its sessions fall back to the relay
+// and the pair punches again at once (noticeDeath). A connection whose
+// route is unchanged stays. (link spec/DirectPath.tla ReCheck.)
+func (d *DirectClient) netChanged() {
+	if f := d.cfg.NetChange; f != nil {
+		f()
+	}
+	now := time.Now().UnixNano()
+	d.mu.Lock()
+	pairs := slices.Collect(maps.Values(d.pairs))
+	d.mu.Unlock()
+	for _, p := range pairs {
+		lp := p.live.Load()
+		if lp == nil || d.ended(lp.q) {
+			p.netAt.Store(now) // none, or a punch in flight: the next is from the new network
+			continue
+		}
+		if src, ok := d.source(lp.peer); ok && src == lp.src {
+			continue
+		}
+		p.netAt.Store(now)
+		_ = lp.q.CloseWithError(quiclink.CodeDone, "network change")
+	}
 }
 
 // Stats are the client's counts now.
@@ -461,6 +558,9 @@ func (s *DirectSession) tryDirect() (string, int) {
 			if reason != "" {
 				p.fails++
 				p.next = time.Now().Add(directBackoff[min(p.fails, len(directBackoff))-1])
+				if p.netAt.Load() >= p.punched.UnixNano() {
+					p.next = p.punched.Add(s.d.netRepunch) // the network changed under the punch: once more from the new one
+				}
 				return reason, attempts
 			}
 			p.fails = 0
@@ -522,8 +622,20 @@ func (s *DirectSession) tryDirect() (string, int) {
 // saw the open fail on a connection not yet dead at the try's start).
 func (s *DirectSession) noticeDeath(p *directPair) {
 	if p.q != nil && s.d.ended(p.q) {
-		p.q, p.fails, p.next = nil, 1, p.punched.Add(s.d.repunch)
+		p.q, p.fails, p.next = nil, 1, p.punched.Add(s.d.repunchAfter(p))
+		p.live.Store(nil)
 	}
+}
+
+// repunchAfter is how long after p's last punch it punches again once
+// its connection died: netRepunch when a network change of this host's
+// came since that punch began (the death is the change's: punch from the
+// new address now), else repunch.
+func (d *DirectClient) repunchAfter(p *directPair) time.Duration {
+	if p.netAt.Load() >= p.punched.UnixNano() {
+		return d.netRepunch
+	}
+	return d.repunch
 }
 
 // moving makes the stream of epoch e (heard once its peer answered) the
@@ -653,6 +765,9 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 		return ReasonNoAnswer
 	}
 	p.q = q
+	peer, _ := netip.ParseAddrPort(q.RemoteAddr().String())
+	src, _ := s.d.source(peer)
+	p.live.Store(&livePath{q: q, peer: peer, src: src})
 	return ""
 }
 
@@ -940,6 +1055,10 @@ func (t *tokenCheck) Read(p []byte) (int, error) {
 // still on a direct path fall back to the relay or end. Its owner closes
 // it once it opens no more sessions.
 func (d *DirectClient) Close() error {
+	if m := d.cfg.NetMonitor; m != nil {
+		_ = m.Close()
+	}
+	<-d.watched
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
 	_ = d.node.Drain(ctx)
