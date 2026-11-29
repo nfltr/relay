@@ -37,7 +37,8 @@ type OrgWish struct {
 }
 
 // RequestLife is a person act's life from its At (owner decision 8: 5 min,
-// not queued; relay-server orgRequestLife).
+// not queued; the relay marks a request no result reached a minute after
+// it expired).
 const RequestLife = 5 * time.Minute
 
 // The results a machine reports (ReportOrgWish).
