@@ -14,6 +14,9 @@ t=$(mktemp -d)
 trap 'rm -rf "$t"' EXIT
 fail() { echo "check-api_test: $*" >&2; exit 1; }
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
+# The cases test the check, not its UPDATE=1 write: `UPDATE=1 make check-api`
+# runs this first, and an inherited UPDATE made the failing case pass.
+unset UPDATE
 export GOWORK=off GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL="$t/gitconfig"
 git config --global user.name check-api-test
 git config --global user.email test@invalid
