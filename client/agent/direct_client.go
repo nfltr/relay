@@ -66,10 +66,10 @@ type DirectClientConfig struct {
 	OwnQAD string
 	// NetMonitor, when set, is this host's own network changes
 	// (NewNetMonitor's, or an embedder's): on each, once its burst settled
-	// (netSettle), the client runs NetChange, then closes each direct
+	// (100 ms), the client runs NetChange, then closes each direct
 	// connection whose route now leaves from another source address and
 	// punches that pair again at once from the new one (at most once per
-	// netRepunch); its sessions are relayed meanwhile. nil: the liveness
+	// 2 s); its sessions are relayed meanwhile. nil: the liveness
 	// timers notice a change, as before. Close closes it.
 	NetMonitor NetMonitor
 	// NetChange is the caller's re-check of its own link to the relay on
@@ -190,13 +190,13 @@ type directPair struct {
 	next    time.Time
 	punched time.Time // the last punch's start
 	nf1     *NF1Route // a capability address's pair (direct_nf1.go); nil: organisation mode
+	sni     string    // ... the server name of its last punch (the punching session's); mu
 	// live is q, its peer and the source address it left from, read
 	// without mu by a re-check after a network change (netChanged)
 	live atomic.Pointer[livePath]
 	// netAt: the last network change that ended q or came during a punch
 	// (UnixNano): the next punch after it is not the backoff's
 	netAt atomic.Int64
-	sni     string    // ... the server name of its last punch (the punching session's); mu
 }
 
 // livePath is a pair's punched connection, as a network change re-checks it.
