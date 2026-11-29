@@ -28,7 +28,13 @@
    Below this module (assumed): the punch's certificate check and the
    session's switch onto the won connection (DirectPunch.tla, link
    spec/DirectPath.tla) are unchanged. Abstracted: the NAT's port choice
-   (any K ports), time (Tick), packet loss (a probe may never arrive). *)
+   (any K ports), time (Tick), packet loss (a probe may never arrive).
+
+   Code: relay client/agent/direct_birthday.go (lane BIRTHDAY); its
+   recorder's traces are checked by TraceBirthday.tla. The easy side
+   cannot see the hard side's win before its own dial or the exchange's
+   end: Spray and Tick run until the return, not only until a win (lane
+   BIRTHDAY: the first recorded trace had probes after the Win). *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS
@@ -69,22 +75,24 @@ Init ==
     /\ won = None /\ t = 0
     /\ state = "idle"
 
-\* The attempt starts: H opens its sockets and its NAT picks their ports
-\* (mutant spray-hard-hard: any pair; spray-first: before an attempt failed).
-Start ==
+\* The attempt starts: H opens its sockets and its NAT picks their ports,
+\* S (mutant spray-hard-hard: any pair; spray-first: before an attempt
+\* failed). StartWith(S): the trace's Start, S recorded.
+StartWith(S) ==
     /\ state = "idle"
     /\ \/ Allowed
        \/ Mutant = "spray-hard-hard" /\ FirstFailed
        \/ Mutant = "spray-first" /\ EdmE # EdmH
-    /\ \E S \in SUBSET Ports : Cardinality(S) = K /\ aux' = S /\ auxOpen' = S
+    /\ Cardinality(S) = K /\ aux' = S /\ auxOpen' = S
     /\ state' = "spraying"
     /\ UNCHANGED <<sent, tickSent, targets, arrived, learned, up, won, t>>
+Start == \E S \in SUBSET Ports : StartWith(S)
 
 \* E sends one probe to ip:p (mutant any-target: an address no offer
 \* named; no-cap: past N; no-pace: past Rate). It reaches H when p is one
 \* of H's open ports, or not at all (lost).
 Spray(ip, p) ==
-    /\ state = "spraying" /\ won = None /\ t < Bound
+    /\ state = "spraying" /\ t < Bound
     /\ (ip = "peer" \/ Mutant = "any-target")
     /\ (sent < N \/ Mutant = "no-cap")
     /\ (tickSent < Rate \/ Mutant = "no-pace")
@@ -121,7 +129,7 @@ CloseAux(p) ==
     /\ UNCHANGED <<aux, sent, tickSent, targets, arrived, learned, up, won, t, state>>
 
 Tick ==
-    /\ state = "spraying" /\ won = None /\ t < Bound
+    /\ state = "spraying" /\ t < Bound
     /\ t' = t + 1 /\ tickSent' = 0
     /\ UNCHANGED <<aux, auxOpen, sent, targets, arrived, learned, up, won, state>>
 

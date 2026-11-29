@@ -1229,10 +1229,10 @@ the gateway (what it speaks, its leases, its changes). Rejected fixtures
 asked with lease 0 (NoPermanent), a close and a protocol switch with no
 delete (DeletedOnClose, OneLive).
 
-## Birthday.tla: birthday probing for an easy/hard pair (design; code next)
+## Birthday.tla: birthday probing for an easy/hard pair
 
 Design: nfltr `docs/decisions/hardnat-2026-11-25.md` "birthday probing"
-(lane HARDNAT; the code is the next lane, which adds the trace recorder).
+(lane HARDNAT); code and recorder lane BIRTHDAY.
 A pair where exactly one side's NAT maps per destination (endpoint
 dependent, RFC 4787; known from two QAD observers, RFC 5780 4.3) and an
 attempt ended `no_answer`: the hard side opens K auxiliary sockets, each
@@ -1253,6 +1253,29 @@ lost). Mutants: `no-cap`, `no-pace`, `any-target`, `keep-aux`,
 `return-early`, `keep-all`, `no-dial`, `spray-hard-hard`, `spray-first`.
 Witnesses (each violated): `W_Hit`, `W_Miss` (every guess spent, none
 hit), `W_LostHit` (a guess at a right port lost), `W_OthersClosed`.
+Lane BIRTHDAY: `Spray` and `Tick` no longer wait for `won = None` (the
+easy side cannot see the hard side's win before its own dial or the
+exchange's end; the first recorded trace sprayed after the `Win`); the
+same 2,155 states, every mutant and witness as before.
+
+### Birthday traces
+
+`go test -tags relaytrace` with `RELAYTRACE=<dir>`: each spray's steps,
+both ends' in one file per exchange (`birthday-<pid>-<tag>.ndjson`,
+client/agent `trace_birthday_on.go`; the tests run both ends in one
+process, so one lock orders the lines). `scripts/spec.sh ptraces` (in
+`make ci`) checks each against `spec/TraceBirthday.tla` (its constants
+from the trace: `K` the Start's ports, `N` and `Rate` the Spray lines',
+`Bound` the Ticks, one more with a Win) and rejects each
+`spec/testdata/reject-birthday-*` fixture: `no-cap`, `no-pace`
+(SprayBound), `any-target` (SprayOnlyPeer), `keep-aux` (AuxClosed),
+`keep-all` (OneConnection), `no-dial` (DirectIfHit). `Arrive` (a probe
+the hard side read) is the arrival half of `Spray`: the trace's `p` must
+be in `arrived`. The Go mutants of `client/agent/testdata/birthday_mutants.txt`
+(`make test-go-mutants`) plant SprayBound (`spray-no-cap`,
+`spray-no-pace`), SprayOnlyPeer (`spray-lan`), AuxClosed (`keep-aux`),
+SprayOnlyEasyHard (`spray-not-easy`) and the per-pair bound
+(`spray-again`).
 
 ### Environment assumptions
 
@@ -1265,7 +1288,10 @@ hit), `W_LostHit` (a guess at a right port lost), `W_OthersClosed`.
 
 ### Code map (Birthday.tla)
 
-The code is the next lane; its files join this table with it.
+| spec | code | files |
+|---|---|---|
+| `Allowed` (EdmE, EdmH, FirstFailed) | `DirectEndpoint.measureEDM` (QAD at the relay's agent-link port and its port + 1, relay-server `relayserver/qad2.go`), `sprayRole`, the client's retry (`n > 1`: after `no_answer`) in `DirectSession.punch`, the agent's own-EDM check in `directServer.birthday`, `sprayed.take` (once per pair per 10 min) | `client/agent/direct_birthday.go`, `client/agent/direct_client.go`, `client/agent/direct_server.go` |
+| `Start`, `Spray`, `Tick`, `Answer`, `Win`, `CloseAux`, `Return` | `openAux`, `auxSet.probe`, `DirectEndpoint.spray` (`sprayTarget`: the peer's first non-LAN candidate), `auxSet.read` (Arrive), `DirectClient.sprayDial` / `sprayToPair`, `directServer.serveAux`, `auxSet.closeOthers`; the recorder | `client/agent/direct_birthday.go`, `client/agent/trace_birthday_on.go` |
 
 ## AgentStop.tla: an agent's stop, its drain and its grace
 

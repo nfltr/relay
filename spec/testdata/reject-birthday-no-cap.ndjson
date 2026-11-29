@@ -1,0 +1,7 @@
+{"ev":"Start","ports":[1,2,3]}
+{"ev":"Spray","peer":true,"p":4,"n":3,"rate":2}
+{"ev":"Spray","peer":true,"p":5,"n":3,"rate":2}
+{"ev":"Tick"}
+{"ev":"Spray","peer":true,"p":6,"n":3,"rate":2}
+{"ev":"Spray","peer":true,"p":7,"n":3,"rate":2}
+{"ev":"Tick"}
