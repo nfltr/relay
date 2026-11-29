@@ -119,7 +119,8 @@ func ReasonNamed(name string) Reason {
 
 // ReasonOf is the Reason err's refusal names: a RefusedError's, a gRPC
 // status's ErrorInfo, or the google.rpc.Status JSON of the relay's
-// renewal answer (machinecert.RefusedError).
+// renewal answer (machinecert.RefusedError) or of its refused data
+// connection (dataplane.NoUpgradeError).
 func ReasonOf(err error) Reason {
 	if r, ok := errors.AsType[*RefusedError](err); ok && r.Reason != ReasonUnknown {
 		return r.Reason
@@ -130,12 +131,22 @@ func ReasonOf(err error) Reason {
 		}
 	}
 	if re, ok := errors.AsType[*machinecert.RefusedError](err); ok {
-		var st spb.Status
-		if protojson.Unmarshal([]byte(re.Message), &st) == nil {
-			return detailsReason(status.FromProto(&st).Details())
-		}
+		return statusJSONReason([]byte(re.Message))
+	}
+	if nu, ok := errors.AsType[*dataplane.NoUpgradeError](err); ok {
+		return statusJSONReason([]byte(nu.Body))
 	}
 	return ReasonUnknown
+}
+
+// statusJSONReason is the Reason of a google.rpc.Status as JSON (relay-core
+// relaystatus.WriteHTTP).
+func statusJSONReason(b []byte) Reason {
+	var st spb.Status
+	if protojson.Unmarshal(b, &st) != nil {
+		return ReasonUnknown
+	}
+	return detailsReason(status.FromProto(&st).Details())
 }
 
 func detailsReason(details []any) Reason {

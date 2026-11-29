@@ -7,6 +7,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"strconv"
@@ -32,7 +33,13 @@ const (
 // NoUpgradeError is a server's answer to the upgrade other than 101: it
 // does not take data connections there (it predates them, a proxy in
 // between refuses upgrades) or refused the request.
-type NoUpgradeError struct{ Status int }
+type NoUpgradeError struct {
+	Status int
+	Body   string // the answer's first MaxRefusalBody bytes: a refusal's google.rpc.Status JSON (relay-core relaystatus.WriteHTTP) names its reason
+}
+
+// MaxRefusalBody bounds the NoUpgradeError.Body kept.
+const MaxRefusalBody = 1024
 
 func (e *NoUpgradeError) Error() string {
 	return fmt.Sprintf("dataplane: relay answered the upgrade with %d", e.Status)
@@ -101,10 +108,12 @@ func RequestUpgrade(nc net.Conn, host, token string) (http.Header, error) {
 	if err != nil {
 		return nil, err
 	}
-	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusSwitchingProtocols || !strings.EqualFold(resp.Header.Get("Upgrade"), UpgradeToken) {
-		return nil, &NoUpgradeError{Status: resp.StatusCode}
+		body, _ := io.ReadAll(io.LimitReader(resp.Body, MaxRefusalBody)) // nc's deadline bounds it
+		_ = resp.Body.Close()
+		return nil, &NoUpgradeError{Status: resp.StatusCode, Body: string(body)}
 	}
+	_ = resp.Body.Close()
 	if br.Buffered() > 0 { // the server waits for the hello
 		return nil, link.ErrFrame
 	}

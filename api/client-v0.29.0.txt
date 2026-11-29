@@ -1,5 +1,0 @@
-Compatible changes:
-- ./agent.DirectClientConfig.NetChange: added
-- ./agent.DirectClientConfig.NetMonitor: added
-- ./agent.NetMonitor: added
-- ./agent.NewNetMonitor: added

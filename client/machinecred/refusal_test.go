@@ -17,6 +17,7 @@ import (
 
 	"github.com/nfltr/relay/client/machinecert"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
+	"github.com/nfltr/relay/proto/wire/dataplane"
 )
 
 // TestRefusalOnlyForTheCertificate (pubcheck 2026-11-18): the relay's
@@ -72,7 +73,8 @@ func relayRefusal(t *testing.T, reason relayv1.ErrorReason) (grpcErr error, http
 
 // Each reason the relay names reaches the command's error, typed
 // (errors.As RefusedError) and in its words with the sign-in command, on
-// gRPC and in the renewal's answer, and survives a wrap; a refusal naming
+// gRPC, on the data connection's refused upgrade (lane REFUSALWHY2) and in
+// the renewal's answer, and survives a wrap; a refusal naming
 // none keeps today's words (lane REFUSALWHY).
 func TestRefusalNamesTheRelaysReason(t *testing.T) {
 	for _, tc := range []struct {
@@ -101,6 +103,7 @@ func TestRefusalNamesTheRelaysReason(t *testing.T) {
 		}
 		for name, err := range map[string]error{
 			"grpc":                    c.Refusal(fmt.Errorf("agent: %w", grpcErr)),
+			"data connection":         c.Refusal(fmt.Errorf("dial: %w", &dataplane.NoUpgradeError{Status: http.StatusUnauthorized, Body: body})),
 			"renewal, then the relay": renewal.Refusal(status.Error(codes.Unauthenticated, "invalid credential")),
 		} {
 			r, ok := errors.AsType[*RefusedError](fmt.Errorf("wrapped: %w", err))

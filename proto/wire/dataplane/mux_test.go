@@ -12,6 +12,8 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -224,6 +226,17 @@ func TestUpgrade(t *testing.T) {
 	var nu *NoUpgradeError
 	if _, _, err := Upgrade(context.Background(), nc, "relay:443", "key", testWindow); !errors.As(err, &nu) || nu.Status != 400 {
 		t.Fatalf("a relay that answers 400: %v, want NoUpgradeError", err)
+	}
+	// a refusal's typed answer (relay-core relaystatus.WriteHTTP) is kept
+	// for the client to read its reason, bounded (lane REFUSALWHY2)
+	nc, _ = serve("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 5\r\n\r\n{\"a\"}")
+	if _, _, err := Upgrade(context.Background(), nc, "relay:443", "key", testWindow); !errors.As(err, &nu) || nu.Status != 401 || nu.Body != `{"a"}` {
+		t.Fatalf("a relay that answers 401 with a body: %v, want NoUpgradeError with it", err)
+	}
+	long := strings.Repeat("x", 2*MaxRefusalBody)
+	nc, _ = serve("HTTP/1.1 401 Unauthorized\r\nContent-Length: " + strconv.Itoa(len(long)) + "\r\n\r\n" + long)
+	if _, _, err := Upgrade(context.Background(), nc, "relay:443", "key", testWindow); !errors.As(err, &nu) || len(nu.Body) != MaxRefusalBody {
+		t.Fatalf("a long refusal: %v (%d bytes kept), want %d", err, len(nu.Body), MaxRefusalBody)
 	}
 	for _, w := range []string{"", "x", "1", "99999999999"} {
 		if _, err := parseWindow(w); err == nil {
