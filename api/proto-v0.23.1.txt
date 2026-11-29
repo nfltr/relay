@@ -1,0 +1,3 @@
+Compatible changes:
+- ./nfltr/relay/v1.ErrorReason_ERROR_REASON_MACHINE_EXPIRED: added
+- ./nfltr/relay/v1.ErrorReason_ERROR_REASON_MACHINE_REVOKED: added

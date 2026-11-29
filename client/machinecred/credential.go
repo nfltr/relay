@@ -40,8 +40,10 @@ import (
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/wire/dataplane"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
+	spb "google.golang.org/genproto/googleapis/rpc/status"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
+	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Credential is the machine certificate a process presents to the relay
@@ -65,6 +67,7 @@ type Credential struct {
 	s         *machinecert.Saved // the certificate as last saved; under mu
 	cur       atomic.Pointer[tls.Certificate]
 	refused   atomic.Bool            // the renewal was refused for good
+	reason    atomic.Int32           // ... and the Reason it named
 	signIn    atomic.Pointer[string] // SetSignIn's command
 	running   atomic.Bool            // Run started the renewal
 	runMu     sync.Mutex             // holds holders, stopRenew, renewed
@@ -86,23 +89,97 @@ var ErrRefused = errors.New("the relay no longer accepts this machine (revoked, 
 // depends on the relay in use): Refusal's error ends "sign in again: cmd".
 func (c *Credential) SetSignIn(cmd string) { c.signIn.Store(&cmd) }
 
-// refusal is Refusal's error: ErrRefused and the sign-in command, one
-// line; the relay's answer is its cause (errors.As, a debug log), not its
-// words.
-type refusal struct {
+// Reason is why the relay refused this machine, as its refusal names it
+// (a google.rpc.ErrorInfo reason; relay-server
+// docs/decisions/machine-refusal-reason-2026-11-29.md). ReasonUnknown: the
+// refusal names none (an older relay, or a path that does not type it).
+type Reason int
+
+// Reasons.
+const (
+	ReasonUnknown     Reason = iota
+	ReasonRevoked            // ERROR_REASON_MACHINE_REVOKED
+	ReasonExpired            // ERROR_REASON_MACHINE_EXPIRED: past the renewal grace
+	ReasonNotEnrolled        // ERROR_REASON_MACHINE_NOT_ENROLLED
+)
+
+// ReasonNamed is the Reason of an ERROR_REASON_* name (ReasonUnknown for
+// another).
+func ReasonNamed(name string) Reason {
+	switch name {
+	case relayv1.ErrorReason_ERROR_REASON_MACHINE_REVOKED.String():
+		return ReasonRevoked
+	case relayv1.ErrorReason_ERROR_REASON_MACHINE_EXPIRED.String():
+		return ReasonExpired
+	case relayv1.ErrorReason_ERROR_REASON_MACHINE_NOT_ENROLLED.String():
+		return ReasonNotEnrolled
+	}
+	return ReasonUnknown
+}
+
+// ReasonOf is the Reason err's refusal names: a RefusedError's, a gRPC
+// status's ErrorInfo, or the google.rpc.Status JSON of the relay's
+// renewal answer (machinecert.RefusedError).
+func ReasonOf(err error) Reason {
+	if r, ok := errors.AsType[*RefusedError](err); ok && r.Reason != ReasonUnknown {
+		return r.Reason
+	}
+	if s, ok := status.FromError(err); ok && err != nil {
+		if r := detailsReason(s.Details()); r != ReasonUnknown {
+			return r
+		}
+	}
+	if re, ok := errors.AsType[*machinecert.RefusedError](err); ok {
+		var st spb.Status
+		if protojson.Unmarshal([]byte(re.Message), &st) == nil {
+			return detailsReason(status.FromProto(&st).Details())
+		}
+	}
+	return ReasonUnknown
+}
+
+func detailsReason(details []any) Reason {
+	for _, d := range details {
+		if info, ok := d.(*errdetails.ErrorInfo); ok {
+			if r := ReasonNamed(info.GetReason()); r != ReasonUnknown {
+				return r
+			}
+		}
+	}
+	return ReasonUnknown
+}
+
+// Line is the one line a refusal for r says, ending with signIn (the
+// program's sign-in command; "" none).
+func (r Reason) Line(signIn string) string {
+	msg, fix := ErrRefused.Error(), "sign in again"
+	switch r {
+	case ReasonRevoked:
+		msg = "the relay no longer accepts this machine: it was revoked"
+	case ReasonExpired:
+		msg = "the relay no longer accepts this machine: its certificate expired more than 90 days ago (the machine was offline) and no longer renews"
+	case ReasonNotEnrolled:
+		msg, fix = "the relay knows no enrolled machine for this credential", "sign in to enrol it"
+	}
+	if signIn == "" {
+		return msg
+	}
+	return msg + ": " + fix + ": " + signIn
+}
+
+// RefusedError is Refusal's error: ErrRefused, the relay's Reason and the
+// sign-in command, one line (Reason.Line); the relay's answer is its cause
+// (errors.As, a debug log), not its words.
+type RefusedError struct {
+	Reason Reason
 	signIn string
 	cause  error
 }
 
-func (r *refusal) Error() string {
-	if r.signIn == "" {
-		return ErrRefused.Error()
-	}
-	return ErrRefused.Error() + ": sign in again: " + r.signIn
-}
+func (r *RefusedError) Error() string { return r.Reason.Line(r.signIn) }
 
-func (r *refusal) Is(target error) bool { return target == ErrRefused }
-func (r *refusal) Unwrap() error        { return r.cause }
+func (r *RefusedError) Is(target error) bool { return target == ErrRefused }
+func (r *RefusedError) Unwrap() error        { return r.cause }
 
 // ErrRenewing: the machine's certificate expired and its renewal has not
 // gone through yet (the relay or its accounts service does not answer);
@@ -119,7 +196,10 @@ func (c *Credential) Refusal(err error) error {
 		return err
 	}
 	if c.refused.Load() || refusedByRelay(err) {
-		r := &refusal{cause: err}
+		r := &RefusedError{Reason: ReasonOf(err), cause: err}
+		if r.Reason == ReasonUnknown { // the renewal's refusal named it
+			r.Reason = Reason(c.reason.Load())
+		}
 		if p := c.signIn.Load(); p != nil {
 			r.signIn = *p
 		}
@@ -511,6 +591,7 @@ func (c *Credential) renewOnce(ctx context.Context, from *machinecert.Cert, logg
 	if err != nil {
 		var refused *machinecert.RefusedError
 		if errors.As(err, &refused) && refused.Final() {
+			c.reason.Store(int32(ReasonOf(err)))
 			c.refused.Store(true)
 			return nil, err
 		}

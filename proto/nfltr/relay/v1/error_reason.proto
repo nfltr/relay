@@ -95,4 +95,14 @@ enum ErrorReason {
   // help; a direct path does. On a data connection it is the session's
   // abort code, at both ends.
   ERROR_REASON_ACCOUNT_REQUIRED = 52;
+  // The machine was revoked (the dashboard's Fleet, an organisation's
+  // revocation): its certificate is refused and never renews. Sign the
+  // machine in again to enrol it anew. Retrying does not help. On gRPC it
+  // is Unauthenticated, on HTTP 401.
+  ERROR_REASON_MACHINE_REVOKED = 53;
+  // The machine's certificate expired longer ago than the relay renews
+  // one (the machine was offline past the renewal grace, 90 days on
+  // nfltr.xyz). Sign the machine in again. Retrying does not help. On
+  // gRPC it is Unauthenticated, on HTTP 401.
+  ERROR_REASON_MACHINE_EXPIRED = 54;
 }

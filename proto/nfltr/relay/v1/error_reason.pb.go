@@ -107,6 +107,16 @@ const (
 	// help; a direct path does. On a data connection it is the session's
 	// abort code, at both ends.
 	ErrorReason_ERROR_REASON_ACCOUNT_REQUIRED ErrorReason = 52
+	// The machine was revoked (the dashboard's Fleet, an organisation's
+	// revocation): its certificate is refused and never renews. Sign the
+	// machine in again to enrol it anew. Retrying does not help. On gRPC it
+	// is Unauthenticated, on HTTP 401.
+	ErrorReason_ERROR_REASON_MACHINE_REVOKED ErrorReason = 53
+	// The machine's certificate expired longer ago than the relay renews
+	// one (the machine was offline past the renewal grace, 90 days on
+	// nfltr.xyz). Sign the machine in again. Retrying does not help. On
+	// gRPC it is Unauthenticated, on HTTP 401.
+	ErrorReason_ERROR_REASON_MACHINE_EXPIRED ErrorReason = 54
 )
 
 // Enum value maps for ErrorReason.
@@ -137,6 +147,8 @@ var (
 		50: "ERROR_REASON_BALANCE_EXHAUSTED",
 		51: "ERROR_REASON_MACHINE_NOT_ENROLLED",
 		52: "ERROR_REASON_ACCOUNT_REQUIRED",
+		53: "ERROR_REASON_MACHINE_REVOKED",
+		54: "ERROR_REASON_MACHINE_EXPIRED",
 	}
 	ErrorReason_value = map[string]int32{
 		"ERROR_REASON_UNSPECIFIED":             0,
@@ -164,6 +176,8 @@ var (
 		"ERROR_REASON_BALANCE_EXHAUSTED":       50,
 		"ERROR_REASON_MACHINE_NOT_ENROLLED":    51,
 		"ERROR_REASON_ACCOUNT_REQUIRED":        52,
+		"ERROR_REASON_MACHINE_REVOKED":         53,
+		"ERROR_REASON_MACHINE_EXPIRED":         54,
 	}
 )
 
@@ -198,7 +212,7 @@ var File_nfltr_relay_v1_error_reason_proto protoreflect.FileDescriptor
 
 const file_nfltr_relay_v1_error_reason_proto_rawDesc = "" +
 	"\n" +
-	"!nfltr/relay/v1/error_reason.proto\x12\x0enfltr.relay.v1*\xb1\b\n" +
+	"!nfltr/relay/v1/error_reason.proto\x12\x0enfltr.relay.v1*\xf5\b\n" +
 	"\vErrorReason\x12\x1c\n" +
 	"\x18ERROR_REASON_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cERROR_REASON_UNAUTHENTICATED\x10\x01\x12 \n" +
@@ -225,7 +239,9 @@ const file_nfltr_relay_v1_error_reason_proto_rawDesc = "" +
 	"\x1dERROR_REASON_E2EE_UNAVAILABLE\x10+\x12\"\n" +
 	"\x1eERROR_REASON_BALANCE_EXHAUSTED\x102\x12%\n" +
 	"!ERROR_REASON_MACHINE_NOT_ENROLLED\x103\x12!\n" +
-	"\x1dERROR_REASON_ACCOUNT_REQUIRED\x104\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05\"\x04\b\x0f\x10\x0f\"\x04\b\x18\x10\x18\"\x04\b\x19\x10\x19*\x1dERROR_REASON_SESSION_REPLACED* ERROR_REASON_SESSION_RECONNECTED*\x1fERROR_REASON_BLOB_HASH_MISMATCH*\x1bERROR_REASON_BLOB_NOT_FOUND*\x1cERROR_REASON_BLOB_UPLOAD_GAPB\xb5\x01\n" +
+	"\x1dERROR_REASON_ACCOUNT_REQUIRED\x104\x12 \n" +
+	"\x1cERROR_REASON_MACHINE_REVOKED\x105\x12 \n" +
+	"\x1cERROR_REASON_MACHINE_EXPIRED\x106\"\x04\b\x04\x10\x04\"\x04\b\x05\x10\x05\"\x04\b\x0f\x10\x0f\"\x04\b\x18\x10\x18\"\x04\b\x19\x10\x19*\x1dERROR_REASON_SESSION_REPLACED* ERROR_REASON_SESSION_RECONNECTED*\x1fERROR_REASON_BLOB_HASH_MISMATCH*\x1bERROR_REASON_BLOB_NOT_FOUND*\x1cERROR_REASON_BLOB_UPLOAD_GAPB\xb5\x01\n" +
 	"\x12com.nfltr.relay.v1B\x10ErrorReasonProtoP\x01Z3github.com/nfltr/relay/proto/nfltr/relay/v1;relayv1\xa2\x02\x03NRX\xaa\x02\x0eNfltr.Relay.V1\xca\x02\x0eNfltr\\Relay\\V1\xe2\x02\x1aNfltr\\Relay\\V1\\GPBMetadata\xea\x02\x10Nfltr::Relay::V1b\x06proto3"
 
 var (
