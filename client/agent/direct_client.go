@@ -231,7 +231,7 @@ func (d *DirectClient) reflexive(ctx context.Context, agentRelay string) []netip
 	var theirs, own netip.AddrPort
 	if agentRelay != "" {
 		theirs, _ = d.ep.QAD(ctx, agentRelay, d.cfg.QADTLS(agentRelay))
-		go d.ep.measureEDM(context.Background(), agentRelay, d.cfg.QADTLS(agentRelay), theirs)
+		go d.ep.measureEDM(ctx, agentRelay, d.cfg.QADTLS(agentRelay), theirs)
 	}
 	if !theirs.IsValid() {
 		own = <-ownc

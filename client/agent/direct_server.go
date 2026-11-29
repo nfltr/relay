@@ -555,7 +555,7 @@ func (d *directServer) control(c net.Conn, relay *qadTarget, agent string, modeO
 				d.logger.Info("direct path: qad", "error", err)
 				return nil
 			}
-			go d.ep.measureEDM(context.Background(), relay.addr, relay.tls, a)
+			go d.ep.measureEDM(ctx, relay.addr, relay.tls, a)
 			return []netip.AddrPort{a}
 		})
 	}
