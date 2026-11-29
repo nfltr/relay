@@ -288,7 +288,7 @@ func (i *Issuer) apply(e Entry) error {
 				i.denied = map[string]bool{}
 			}
 			i.denied[denyKey(e.Person, e.App)] = true
-			i.roster.removed(e.Person)
+			i.roster.removed(e.Person, e.Time)
 			for name, n := range i.names {
 				if n.dev.of(e.Person, e.App) {
 					n.revoked = true

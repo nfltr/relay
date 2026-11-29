@@ -146,7 +146,7 @@ func (i *Issuer) SignedStatus(now time.Time) (SignedStatus, error) {
 			st.Truncated = true
 			break
 		}
-		st.People = append(st.People, Person{Email: email, Role: p.role, Removed: p.removed, Joined: p.joined})
+		st.People = append(st.People, Person{Email: email, Role: p.role, Removed: p.removed, Joined: p.joined, RemovedAt: p.gone})
 	}
 	st.Invites = []StatusInvite{}
 	for id, inv := range i.roster.invites {

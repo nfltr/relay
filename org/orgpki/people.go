@@ -61,6 +61,7 @@ type personRec struct {
 	role    string
 	removed bool
 	joined  time.Time // the issued line that redeemed their invite
+	gone    time.Time // the removal's line
 }
 
 type inviteRec struct {
@@ -105,8 +106,11 @@ func (r *roster) joined(e Entry) {
 	}
 }
 
-func (r *roster) removed(person string) {
+func (r *roster) removed(person string, at time.Time) {
 	if p := r.people[person]; p != nil {
+		if !p.removed {
+			p.gone = at
+		}
 		p.removed = true
 	}
 }
@@ -123,10 +127,11 @@ func (r *roster) openInvite(person string, now time.Time) bool {
 
 // Person is one row of the roster.
 type Person struct {
-	Email   string    `json:"email"`
-	Role    string    `json:"role"`
-	Removed bool      `json:"removed,omitempty"`
-	Joined  time.Time `json:"joined,omitzero"` // when they joined (their invite redeemed)
+	Email     string    `json:"email"`
+	Role      string    `json:"role"`
+	Removed   bool      `json:"removed,omitempty"`
+	Joined    time.Time `json:"joined,omitzero"`     // when they joined (their invite redeemed)
+	RemovedAt time.Time `json:"removed_at,omitzero"` // when they were removed
 }
 
 // People is the roster, by email.

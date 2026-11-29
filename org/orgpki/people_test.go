@@ -568,7 +568,7 @@ func TestSignedStatusCarriesPeople(t *testing.T) {
 	if _, err := s.actRemoval(t, s.root, nil, PeopleAct{Act: PeopleRemove, Person: "ana@example.com"}); err != nil {
 		t.Fatal(err)
 	}
-	if got := st().People; !got[0].Removed {
-		t.Fatalf("people after ana's removal %+v", got)
+	if got := st().People; !got[0].Removed || !got[0].RemovedAt.Equal(s.now) {
+		t.Fatalf("people after ana's removal %+v (removed at %s)", got, s.now)
 	}
 }
