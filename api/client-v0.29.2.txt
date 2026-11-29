@@ -1,0 +1,9 @@
+Compatible changes:
+- ./machinecred.Reason: added
+- ./machinecred.ReasonExpired: added
+- ./machinecred.ReasonNamed: added
+- ./machinecred.ReasonNotEnrolled: added
+- ./machinecred.ReasonOf: added
+- ./machinecred.ReasonRevoked: added
+- ./machinecred.ReasonUnknown: added
+- ./machinecred.RefusedError: added

@@ -1,5 +1,5 @@
 Compatible changes:
-- ./wire/dataplane.MaxRefusalBody: added
-- ./wire/dataplane.NoUpgradeError.Body: added
 - ./nfltr/relay/v1.ErrorReason_ERROR_REASON_MACHINE_EXPIRED: added
 - ./nfltr/relay/v1.ErrorReason_ERROR_REASON_MACHINE_REVOKED: added
+- ./wire/dataplane.MaxRefusalBody: added
+- ./wire/dataplane.NoUpgradeError.Body: added
