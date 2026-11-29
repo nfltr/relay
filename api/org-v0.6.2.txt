@@ -1,0 +1,6 @@
+Compatible changes:
+- ./orgpki.Person.Joined: added
+- ./orgpki.Person.RemovedAt: added
+- ./orgpki.Status.Invites: added
+- ./orgpki.StatusInvite: added
+- ./orgpki.StatusToken.Person: added
