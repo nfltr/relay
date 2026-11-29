@@ -1,4 +1,6 @@
 Compatible changes:
+- ./orgpki.ActInviteVoid: added
+- ./orgpki.PeopleCancel: added
 - ./orgpki.Person.Joined: added
 - ./orgpki.Person.RemovedAt: added
 - ./orgpki.Status.Invites: added

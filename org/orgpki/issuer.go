@@ -297,7 +297,7 @@ func (i *Issuer) apply(e Entry) error {
 			}
 		}
 		i.crlDue = true
-	case ActInvite, ActRole:
+	case ActInvite, ActInviteVoid, ActRole:
 		i.roster.apply(e)
 	case ActRule:
 		if e.Rule == nil {

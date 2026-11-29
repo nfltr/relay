@@ -572,3 +572,115 @@ func TestSignedStatusCarriesPeople(t *testing.T) {
 		t.Fatalf("people after ana's removal %+v (removed at %s)", got, s.now)
 	}
 }
+
+// People.tla Cancel, CancelledNeverRedeemed (mutants cancel-ignored,
+// admin-cancels-admin): the owner cancels a person's open invite, an admin
+// a member's only; the cancelled invite is refused at join, is not in the
+// status, stays void after a replay of the log, and the person can be
+// invited again.
+func TestCancelVoidsAnInvite(t *testing.T) {
+	s := newSignInOrg(t, "alice@example.com")
+	cancel := func(key crypto.Signer, cert []byte, email string) error {
+		t.Helper()
+		return s.act(t, key, cert, PeopleAct{Act: PeopleCancel, Person: email})
+	}
+	if err := cancel(s.root, nil, "ana@example.com"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a cancel with no open invite: %v, want refused", err)
+	}
+	s.invites["ana@example.com"] = s.ownerInvite(t, "ana@example.com", RoleMember)
+	if err := cancel(s.root, nil, "ana@example.com"); err != nil {
+		t.Fatalf("the owner's cancel: %v", err)
+	}
+	if err := cancel(s.root, nil, "ana@example.com"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a cancel of a cancelled invite: %v, want refused", err)
+	}
+	if _, err := s.enrol(t, newDevice(t), func(c map[string]any) { c["email"], c["sub"] = "ana@example.com", "sub-ana" }); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a join by a cancelled invite: %v, want refused", err)
+	}
+	st, err := s.iss.SignedStatus(s.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v, _, err := VerifyStatus(st, s.org.rootCrt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(v.Invites) != 0 {
+		t.Fatalf("status invites after the cancel %+v", v.Invites)
+	}
+	re, err := Open(s.lines, s.iss.key, s.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if re.roster.openInvite("ana@example.com", s.now) || !re.roster.invites[inviteID(mustInviteKey(t, s.invites["ana@example.com"]))].void {
+		t.Fatal("the cancel lost at a replay of the log")
+	}
+	s.invites["ana@example.com"] = s.ownerInvite(t, "ana@example.com", RoleMember)
+	s.join(t, "ana@example.com")
+
+	s.invites["carol@example.com"] = s.ownerInvite(t, "carol@example.com", RoleAdmin)
+	carol := s.join(t, "carol@example.com")
+	s.ownerInvite(t, "eve@example.com", RoleAdmin)
+	if err := cancel(carol.key, carol.cert, "eve@example.com"); !errors.Is(err, ErrRefused) {
+		t.Fatalf("an admin's cancel of an admin's invite: %v, want refused", err)
+	}
+	if _, err := s.adminInvite(t, carol, "dan@example.com", RoleMember); err != nil {
+		t.Fatal(err)
+	}
+	if err := cancel(carol.key, carol.cert, "dan@example.com"); err != nil {
+		t.Fatalf("an admin's cancel of a member's invite: %v", err)
+	}
+}
+
+func mustInviteKey(t *testing.T, invite string) []byte {
+	t.Helper()
+	_, k, err := parseInvite(invite)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k.Public().(ed25519.PublicKey)
+}
+
+// SignPeople keeps a caller's NotAfter earlier than OrderLife (a request
+// the relay shows expired is never applied after it); zero or later is
+// OrderLife.
+func TestSignPeopleKeepsAnEarlierBound(t *testing.T) {
+	s := newSignInOrg(t, "alice@example.com")
+	notAfter := func(a PeopleAct) time.Time {
+		t.Helper()
+		r, err := SignPeople(a, s.root, nil, s.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got PeopleAct
+		if err := json.Unmarshal(r.Body, &got); err != nil {
+			t.Fatal(err)
+		}
+		return got.NotAfter
+	}
+	if got := notAfter(PeopleAct{}); !got.Equal(s.now.Add(OrderLife)) {
+		t.Fatalf("zero NotAfter signed as %s, want now + OrderLife", got)
+	}
+	if got := notAfter(PeopleAct{NotAfter: s.now.Add(2 * OrderLife)}); !got.Equal(s.now.Add(OrderLife)) {
+		t.Fatalf("NotAfter past OrderLife signed as %s, want capped", got)
+	}
+	_, key, err := NewInvite(s.iss.OrgID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	soon := s.now.Add(time.Minute)
+	a := PeopleAct{OrgID: s.iss.OrgID(), Head: s.iss.Head(), Act: PeopleInvite, Person: "ana@example.com", Role: RoleMember, InviteKey: key, NotAfter: soon}
+	if got := notAfter(a); !got.Equal(soon) {
+		t.Fatalf("NotAfter %s signed as %s", soon, got)
+	}
+	r, err := SignPeople(a, s.root, nil, s.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := s.iss.ApplyPeople(r, soon.Add(time.Second)); !errors.Is(err, ErrRefused) {
+		t.Fatalf("an act applied after its NotAfter: %v, want refused", err)
+	}
+	if _, err := s.iss.ApplyPeople(r, s.now); err != nil {
+		t.Fatalf("an act applied before its NotAfter: %v", err)
+	}
+}

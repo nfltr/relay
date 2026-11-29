@@ -47,14 +47,15 @@ const (
 	PeopleInvite = "invite"
 	PeopleRole   = "role"
 	PeopleRemove = "remove"
+	PeopleCancel = "cancel"
 )
 
-// allowed is People.tla's Allowed: the owner anything; an admin invites
-// and removes members only. Joining and adding one's own machine need no
+// allowed is People.tla's Allowed: the owner anything; an admin invites,
+// removes and cancels the invites of members only. Joining and adding one's own machine need no
 // role (they are not PeopleActs).
 func allowed(actorRole, act, subjectRole string) bool {
 	return actorRole == RoleOwner ||
-		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove) && subjectRole == RoleMember
+		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove || act == PeopleCancel) && subjectRole == RoleMember
 }
 
 type personRec struct {
@@ -67,6 +68,7 @@ type personRec struct {
 type inviteRec struct {
 	person, role string
 	expires      time.Time
+	void         bool // cancelled (ActInviteVoid): never redeemed
 	used         bool
 }
 
@@ -87,6 +89,10 @@ func (r *roster) apply(e Entry) {
 	switch e.Act {
 	case ActInvite:
 		r.invites[e.Invite] = &inviteRec{person: e.Person, role: e.Role, expires: e.NotAfter}
+	case ActInviteVoid:
+		if inv := r.invites[e.Invite]; inv != nil {
+			inv.void = true
+		}
 	case ActRole:
 		if p := r.people[e.Person]; p != nil {
 			p.role = e.Role
@@ -115,14 +121,24 @@ func (r *roster) removed(person string, at time.Time) {
 	}
 }
 
-// openInvite is the person's invite not redeemed and not expired, if any.
+// openInvite is the person's invite not redeemed, not cancelled and not
+// expired, if any.
 func (r *roster) openInvite(person string, now time.Time) bool {
-	for _, inv := range r.invites {
-		if inv.person == person && !inv.used && now.Before(inv.expires) {
-			return true
+	_, inv := r.openOf(person, now)
+	return inv != nil
+}
+
+func (r *roster) openOf(person string, now time.Time) (string, *inviteRec) {
+	for id, inv := range r.invites {
+		if inv.person == person && inv.open(now) {
+			return id, inv
 		}
 	}
-	return false
+	return "", nil
+}
+
+func (inv *inviteRec) open(now time.Time) bool {
+	return !inv.used && !inv.void && now.Before(inv.expires)
 }
 
 // Person is one row of the roster.
@@ -221,6 +237,8 @@ func (i *Issuer) checkInvite(req SignInRequest, person string, now time.Time) (*
 		return nil, "the invite is not proved over the request's keys"
 	case inv.used:
 		return nil, "the invite was redeemed already"
+	case inv.void:
+		return nil, "the invite was cancelled"
 	case !now.Before(inv.expires):
 		return nil, "the invite expired"
 	case inv.person != person:
@@ -232,7 +250,8 @@ func (i *Issuer) checkInvite(req SignInRequest, person string, now time.Time) (*
 }
 
 // PeopleAct is an act on the roster: invite Person with Role (InviteKey:
-// NewInvite's key), set Person's Role, or remove Person.
+// NewInvite's key), set Person's Role, remove Person, or cancel Person's
+// open invite.
 type PeopleAct struct {
 	OrgID     string    `json:"org_id"`
 	Act       string    `json:"act"`
@@ -260,11 +279,16 @@ type PeopleRequest struct {
 
 const peoplePrefix = "nfltr-org-people-v1\x00"
 
-// SignPeople signs a, void OrderLife after now: by the root when cert is
-// nil (the caller showed the owner what it signs), else by the key of
-// cert (an admin's machine).
+// SignPeople signs a, void at a.NotAfter when that is after now and
+// before OrderLife after now, else OrderLife after now: by the root when
+// cert is nil (the caller showed the owner what it signs), else by the
+// key of cert (an admin's machine).
 func SignPeople(a PeopleAct, key crypto.Signer, cert []byte, now time.Time) (PeopleRequest, error) {
-	a.NotAfter = now.Add(OrderLife).UTC()
+	if limit := now.Add(OrderLife); a.NotAfter.After(now) && a.NotAfter.Before(limit) {
+		a.NotAfter = a.NotAfter.UTC()
+	} else {
+		a.NotAfter = limit.UTC()
+	}
 	body, err := json.Marshal(a)
 	if err != nil {
 		return PeopleRequest{}, err
@@ -334,15 +358,17 @@ func (i *Issuer) ApplyPeople(r PeopleRequest, now time.Time) (Removal, error) {
 		return Removal{}, i.setRole(by, role, d.Person, a.Role, now)
 	case PeopleRemove:
 		return i.removePerson(by, role, d.Person, now)
+	case PeopleCancel:
+		return Removal{}, i.cancelInvite(by, role, d.Person, now)
 	}
 	return Removal{}, i.refuse(Entry{Time: now, Actor: by, ActorRole: role}, "no act "+a.Act)
 }
 
-// rosterChange is a log line that changes the roster: an invite, a role,
-// a person's removal. A people act signed at a head before it is refused
-// (PeopleAct.Head).
+// rosterChange is a log line that changes the roster: an invite, its
+// cancel, a role, a person's removal. A people act signed at a head
+// before it is refused (PeopleAct.Head).
 func rosterChange(e Entry) bool {
-	return e.Act == ActInvite || e.Act == ActRole || e.Act == ActRevoked && e.Person != ""
+	return e.Act == ActInvite || e.Act == ActInviteVoid || e.Act == ActRole || e.Act == ActRevoked && e.Person != ""
 }
 
 // signer is who signed r and their role in the log now ("" and owner for
@@ -397,6 +423,22 @@ func (i *Issuer) invite(by, actorRole, person, role string, key []byte, now time
 		return i.refuse(e, person+" has an open invite")
 	}
 	e.Invite, e.NotAfter = inviteID(key), now.Add(InviteLife)
+	return i.commit(e)
+}
+
+// cancelInvite voids the person's open invite (People.tla Cancel,
+// CancelledNeverRedeemed): its join is refused from now; the person can
+// be invited again. Callers hold mu.
+func (i *Issuer) cancelInvite(by, actorRole, person string, now time.Time) error {
+	e := Entry{Time: now, Act: ActInviteVoid, Person: person, Actor: by, ActorRole: actorRole}
+	id, inv := i.roster.openOf(person, now)
+	if inv == nil {
+		return i.refuse(e, person+" has no open invite")
+	}
+	e.Invite, e.Role = id, inv.role
+	if !allowed(actorRole, PeopleCancel, inv.role) {
+		return i.refuse(e, actorRole+" may not cancel an "+inv.role+"'s invite")
+	}
 	return i.commit(e)
 }
 

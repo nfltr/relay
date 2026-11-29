@@ -31,6 +31,7 @@ const (
 	ActRefused     = "refused"       // Reason; Token or Serial when known
 	ActRevoked     = "revoked"       // Name; or Person or App: every name of it, and no enrolment of it from now; a person's removal: Actor, ActorRole, Role (the person's), Filed
 	ActInvite      = "invite"        // Person, Role, Invite (its key), NotAfter, Actor, ActorRole (people.go); a join is the issued line naming Invite and Role
+	ActInviteVoid  = "invite-void"   // Person, Role (the invite's), Invite (its id): the open invite cancelled, never redeemed; Actor, ActorRole (people.go)
 	ActRole        = "role"          // Person, Role: the new one, Actor, ActorRole (people.go)
 	ActCRL         = "crl"           // Number, NotAfter (its NextUpdate)
 	ActCheckpoint  = "checkpoint"    // Head; IssuerSig; RootSig (at an issuer renewal)

@@ -154,7 +154,7 @@ func (i *Issuer) SignedStatus(now time.Time) (SignedStatus, error) {
 			st.Truncated = true
 			break
 		}
-		if !inv.used && now.Before(inv.expires) {
+		if inv.open(now) {
 			st.Invites = append(st.Invites, StatusInvite{ID: id, Person: inv.person, Role: inv.role, Expires: inv.expires})
 		}
 	}

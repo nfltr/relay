@@ -130,9 +130,11 @@ invite-no-expiry | people.go | 	case !now.Before(inv.expires): | 	case false: | 
 invite-reused | people.go | 	case inv.used: | 	case false: | TestInviteJoinsAPerson
 invite-reused | people.go | 	case i.roster.people[person] != nil: | 	case false: | TestInviteJoinsAPerson
 role-from-request | signin.go | 			e.Invite, e.Role = inviteID(req.Invite.Key), inv.role | 			e.Invite, e.Role = inviteID(req.Invite.Key), RoleAdmin | TestPeopleModelBindings
-admin-invites-admin | people.go | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove) && subjectRole == RoleMember | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove) && (subjectRole == RoleMember || act == PeopleInvite) | TestRolesDecideWhoActs
-admin-offboards-admin | people.go | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove) && subjectRole == RoleMember | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove) && (subjectRole == RoleMember || act == PeopleRemove) | TestRolesDecideWhoActs
+admin-invites-admin | people.go | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove || act == PeopleCancel) && subjectRole == RoleMember | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove || act == PeopleCancel) && (subjectRole == RoleMember || act == PeopleInvite) | TestRolesDecideWhoActs
+admin-offboards-admin | people.go | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove || act == PeopleCancel) && subjectRole == RoleMember | 		actorRole == RoleAdmin && (act == PeopleInvite || act == PeopleRemove || act == PeopleCancel) && (subjectRole == RoleMember || act == PeopleRemove) | TestRolesDecideWhoActs
 admin-changes-role | people.go | 	return actorRole == RoleOwner || | 	return actorRole == RoleOwner || actorRole == RoleAdmin && act == PeopleRole || | TestRolesDecideWhoActs
+admin-cancels-admin | people.go | 	if !allowed(actorRole, PeopleCancel, inv.role) { | 	if false { | TestCancelVoidsAnInvite
+cancel-ignored | people.go | 	case inv.void: | 	case false: | TestCancelVoidsAnInvite
 reinvite-demotes | people.go | 	case i.roster.people[person] != nil || i.deniedDev(Device{Person: person}): | 	case false: | TestRolesDecideWhoActs
 no-role-check | people.go | 	return n.dev.Person, p.role, "" | 	return n.dev.Person, RoleAdmin, "" | TestPeopleModelBindings
 admin-sig-unchecked | people.go | 	case !verifyRenewSig(c.PublicKey, msg, r.Sig): | 	case false: | TestPeopleModelBindings
