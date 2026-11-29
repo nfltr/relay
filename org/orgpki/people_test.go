@@ -535,9 +535,30 @@ func TestSignedStatusCarriesPeople(t *testing.T) {
 		}
 		return v
 	}
+	got := st().People
+	if len(got) == 2 && got[0].Email == "ana@example.com" && got[0].Joined.IsZero() {
+		t.Fatalf("ana's join time: %+v", got[0])
+	}
+	for i := range got {
+		got[i].Joined = time.Time{}
+	}
 	want := []Person{{Email: "ana@example.com", Role: RoleMember}, {Email: "raj@example.com", Removed: true}}
-	if got := st().People; !slices.Equal(got, want) {
+	if !slices.Equal(got, want) {
 		t.Fatalf("people %+v, want %+v", got, want)
+	}
+	// An open invite and a person's unused code are in the status (the
+	// People dashboard's Invited list and "waiting to join", lane PEOPLE6);
+	// a redeemed invite is not.
+	s.ownerInvite(t, "lee@example.com", RoleAdmin)
+	if _, err := s.iss.MakeDeviceToken("ana-phone", []string{"web"}, "", Device{Person: "ana@example.com", App: "send"}, time.Hour, s.now); err != nil {
+		t.Fatal(err)
+	}
+	v := st()
+	if len(v.Invites) != 1 || v.Invites[0].Person != "lee@example.com" || v.Invites[0].Role != RoleAdmin || !v.Invites[0].Expires.After(s.now) || v.Invites[0].ID == "" {
+		t.Fatalf("invites %+v", v.Invites)
+	}
+	if i := slices.IndexFunc(v.Tokens, func(k StatusToken) bool { return k.Name == "ana-phone" }); i < 0 || v.Tokens[i].Person != "ana@example.com" {
+		t.Fatalf("tokens %+v", v.Tokens)
 	}
 	name := parse(t, ana.cert).Subject.CommonName
 	i := slices.IndexFunc(st().Members, func(m StatusMember) bool { return m.Name == name })

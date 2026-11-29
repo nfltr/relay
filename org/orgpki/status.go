@@ -47,6 +47,7 @@ type Status struct {
 	Requests  []StatusGrantRequest  `json:"requests"`          // open grant requests (grant.go)
 	Grants    []StatusGrant         `json:"grants"`            // grants in force: their holders present them
 	People    []Person              `json:"people"`            // the roster (people.go), removed people included: the relay revokes their machines (relay-server spec/PersonEnrol.tla ApplyStatus)
+	Invites   []StatusInvite        `json:"invites"`           // open invites: not redeemed, not expired (people.go)
 	Truncated bool                  `json:"truncated,omitempty"`
 }
 
@@ -72,6 +73,16 @@ type StatusToken struct {
 	ID      string    `json:"id"`
 	Name    string    `json:"name"`
 	Groups  []string  `json:"groups"`
+	Expires time.Time `json:"expires"`
+	Person  string    `json:"person,omitempty"` // the person the code is for (MakeDeviceToken's Device), "" for none
+}
+
+// StatusInvite is one open invite: its id (the invite key, base64url), the
+// person and role it is for, and when it expires.
+type StatusInvite struct {
+	ID      string    `json:"id"`
+	Person  string    `json:"person"`
+	Role    string    `json:"role"`
 	Expires time.Time `json:"expires"`
 }
 
@@ -123,7 +134,7 @@ func (i *Issuer) SignedStatus(now time.Time) (SignedStatus, error) {
 			break
 		}
 		if !t.void && now.Before(t.expires) && !i.tokenUsed(id, t) {
-			st.Tokens = append(st.Tokens, StatusToken{ID: id, Name: t.name, Groups: slices.Clone(t.groups), Expires: t.expires})
+			st.Tokens = append(st.Tokens, StatusToken{ID: id, Name: t.name, Groups: slices.Clone(t.groups), Expires: t.expires, Person: t.dev.Person})
 		}
 	}
 	var gt bool
@@ -135,7 +146,17 @@ func (i *Issuer) SignedStatus(now time.Time) (SignedStatus, error) {
 			st.Truncated = true
 			break
 		}
-		st.People = append(st.People, Person{Email: email, Role: p.role, Removed: p.removed})
+		st.People = append(st.People, Person{Email: email, Role: p.role, Removed: p.removed, Joined: p.joined})
+	}
+	st.Invites = []StatusInvite{}
+	for id, inv := range i.roster.invites {
+		if len(st.Invites) == MaxStatusMembers {
+			st.Truncated = true
+			break
+		}
+		if !inv.used && now.Before(inv.expires) {
+			st.Invites = append(st.Invites, StatusInvite{ID: id, Person: inv.person, Role: inv.role, Expires: inv.expires})
+		}
 	}
 	for k := range i.denied { // a removed person an owner's code enrolled: not in the roster
 		if email, ok := strings.CutPrefix(k, "person:"); ok && i.roster.people[email] == nil && len(st.People) < MaxStatusMembers {

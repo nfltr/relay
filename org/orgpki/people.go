@@ -60,6 +60,7 @@ func allowed(actorRole, act, subjectRole string) bool {
 type personRec struct {
 	role    string
 	removed bool
+	joined  time.Time // the issued line that redeemed their invite
 }
 
 type inviteRec struct {
@@ -98,7 +99,7 @@ func (r *roster) joined(e Entry) {
 		return
 	}
 	r.init()
-	r.people[e.Person] = &personRec{role: e.Role}
+	r.people[e.Person] = &personRec{role: e.Role, joined: e.Time}
 	if inv := r.invites[e.Invite]; inv != nil {
 		inv.used = true
 	}
@@ -122,9 +123,10 @@ func (r *roster) openInvite(person string, now time.Time) bool {
 
 // Person is one row of the roster.
 type Person struct {
-	Email   string `json:"email"`
-	Role    string `json:"role"`
-	Removed bool   `json:"removed,omitempty"`
+	Email   string    `json:"email"`
+	Role    string    `json:"role"`
+	Removed bool      `json:"removed,omitempty"`
+	Joined  time.Time `json:"joined,omitzero"` // when they joined (their invite redeemed)
 }
 
 // People is the roster, by email.
