@@ -93,7 +93,7 @@ func (c *Credential) SetSignIn(cmd string) { c.signIn.Store(&cmd) }
 // (a google.rpc.ErrorInfo reason; relay-server
 // docs/decisions/machine-refusal-reason-2026-11-29.md). ReasonUnknown: the
 // refusal names none (an older relay, or a path that does not type it).
-type Reason int
+type Reason int32
 
 // Reasons.
 const (
