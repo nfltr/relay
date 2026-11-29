@@ -6,12 +6,13 @@ package agent
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/tls"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/rand/v2"
 	"net"
 	"net/netip"
 	"slices"
@@ -192,7 +193,9 @@ func (e *DirectEndpoint) guess() uint16 {
 	if e.bk.guess != nil {
 		return e.bk.guess()
 	}
-	return uint16(1024 + rand.N(65536-1024)) // #nosec G404 G115 -- a port guess, not a secret; < 65536
+	var b [2]byte
+	_, _ = rand.Read(b[:])                                                // crypto/rand: never fails (Go 1.24+)
+	return uint16(1024 + int(binary.BigEndian.Uint16(b[:]))%(65536-1024)) // #nosec G115 -- < 65536
 }
 
 // auxSock is one auxiliary socket of the hard side: its own UDP socket
