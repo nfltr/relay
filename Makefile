@@ -273,7 +273,8 @@ spec-bindings:
 # client/agent/testdata/direct_once_mutants.txt: an nf1 session's
 # per-epoch channels (direct_once.pv);
 # client/agent/testdata/direct_end_mutants.txt: a direct-path session's
-# end at the agent; org/*/testdata/mutants.txt: the organisation issuer, its
+# end at the agent; client/agent/testdata/birthday_mutants.txt: the birthday
+# spray (spec/Birthday.tla); org/*/testdata/mutants.txt: the organisation issuer, its
 # machine and issuer stores and enrolment) makes its test fail
 # (scripts/go-mutants.sh).
 GO_MUTANT_LISTS = \
@@ -292,6 +293,7 @@ GO_MUTANT_LISTS = \
 	client/agent/testdata/nf1_anon_mutants.txt \
 	client/agent/testdata/direct_once_mutants.txt \
 	client/agent/testdata/direct_end_mutants.txt \
+	client/agent/testdata/birthday_mutants.txt \
 	org/orgpki/testdata/mutants.txt \
 	org/orgmachine/testdata/mutants.txt \
 	org/orgenrol/testdata/mutants.txt \

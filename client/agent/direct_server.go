@@ -52,6 +52,7 @@ type directServer struct {
 	pending  int               // framed sessions in their TLS handshake (handshaking)
 	changed  chan struct{}     // closed when one of them ends; nil: none waits
 	stopped  atomic.Bool       // a stop's drain ended: a later stop only resets (stop)
+	sprays   sprayed           // the birthday sprays, by client (direct_birthday.go)
 	tr       stopTracer        // spec/AgentStop.tla's trace (-tags relaytrace)
 	// beforeAttach, set, runs in acceptDirect just before the attach (a
 	// test's hold: TestDatagramDirectOnlyOnceTheAgentAttached)
@@ -504,12 +505,16 @@ type directRequest struct {
 type directOffer struct {
 	Candidates []string `json:"candidates,omitempty"`
 	QAD        string   `json:"qad,omitempty"`   // the relay's QAD address, for the client's own
+	EDM        *bool    `json:"edm,omitempty"`   // this end's NAT maps endpoint dependent (two QAD observers; unknown: absent)
 	Agent      string   `json:"agent,omitempty"` // this agent's name: a group dial's route to it, <machine>.<agent>
 	Error      string   `json:"error,omitempty"`
 }
 
 type directCandidates struct {
 	Candidates []string `json:"candidates"`
+	EDM        *bool    `json:"edm,omitempty"`   // the client's, as the offer's
+	Spray      string   `json:"spray,omitempty"` // a birthday spray: the hard side (sprayAgentHard, sprayClientHard; direct_birthday.go)
+	Aux        bool     `json:"aux,omitempty"`   // the agent's: its auxiliary sockets probed, the client may spray
 }
 
 // Offer errors, the client's fallback reasons.
@@ -536,7 +541,7 @@ func (d *directServer) control(c net.Conn, relay *qadTarget, agent string, modeO
 	if mode == DirectOff {
 		return enc.Encode(directOffer{Error: reasonOff})
 	}
-	offer := directOffer{Agent: agent}
+	offer := directOffer{Agent: agent, EDM: d.ep.edmOf()}
 	ctx, cancel := context.WithCancel(context.Background()) // the exchange's: its slow candidates have no reader after it
 	defer cancel()
 	slow := []func() []netip.AddrPort{d.ep.mappedSource}
@@ -548,6 +553,7 @@ func (d *directServer) control(c net.Conn, relay *qadTarget, agent string, modeO
 				d.logger.Info("direct path: qad", "error", err)
 				return nil
 			}
+			go d.ep.measureEDM(context.Background(), relay.addr, relay.tls, a)
 			return []netip.AddrPort{a}
 		})
 	}
@@ -577,6 +583,8 @@ func (d *directServer) control(c net.Conn, relay *qadTarget, agent string, modeO
 	// client dial where they came from (direct_prflx.go). The client's
 	// later candidates are probed as they come, then with the rest.
 	tag := probeTag(c)
+	stop := d.birthday(c, theirs.Spray, peer, tag)
+	defer stop()
 	done := make(chan struct{})
 	more := make(chan netip.AddrPort, quiclink.MaxCandidates)
 	go func() { // the client closes once punched
@@ -585,7 +593,7 @@ func (d *directServer) control(c net.Conn, relay *qadTarget, agent string, modeO
 			case more <- a:
 			default:
 			}
-		})
+		}, nil)
 		_, _ = io.Copy(io.Discard, r)
 		close(done)
 	}()

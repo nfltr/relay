@@ -135,6 +135,7 @@ type DirectClient struct {
 	ended func(*quic.Conn) bool
 	// punchBound: one attempt's dials (the design's 5 s)
 	punchBound time.Duration
+	sprays     sprayed // the birthday sprays, by pair (direct_birthday.go)
 	// attempted: tests see each punch attempt's account
 	attempted func(punchAttempt)
 
@@ -230,6 +231,7 @@ func (d *DirectClient) reflexive(ctx context.Context, agentRelay string) []netip
 	var theirs, own netip.AddrPort
 	if agentRelay != "" {
 		theirs, _ = d.ep.QAD(ctx, agentRelay, d.cfg.QADTLS(agentRelay))
+		go d.ep.measureEDM(context.Background(), agentRelay, d.cfg.QADTLS(agentRelay), theirs)
 	}
 	if !theirs.IsValid() {
 		own = <-ownc
@@ -582,26 +584,49 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	if len(mine) == 0 {
 		return ReasonNoQAD
 	}
-	out := directCandidates{}
+	out := directCandidates{EDM: s.d.ep.edmOf()}
 	for _, a := range mine {
 		out.Candidates = append(out.Candidates, a.String())
 	}
+	// A birthday spray (direct_birthday.go): only on a retry, which
+	// follows an attempt that ended no_answer, only when exactly one end
+	// is hard, at most once per pair per birthdayEvery.
+	tag := probeTag(tc)
+	var aux *auxSet
+	var auxDst []netip.AddrPort
+	if n > 1 {
+		out.Spray = sprayRole(out.EDM, offer.EDM)
+	}
+	if out.Spray != "" && !s.d.sprays.take(p.key, time.Now()) {
+		out.Spray = ""
+	}
+	if out.Spray == sprayClientHard {
+		if aux, auxDst, err = s.d.sprayAux(theirs, tag); err != nil {
+			out.Spray = ""
+		}
+	}
 	// Listening before the client's candidates go: the agent probes them
 	// as soon as it reads them.
-	learned, stopLearn := s.d.ep.listen(probeTag(tc))
+	learned, stopLearn := s.d.ep.listen(tag)
 	defer stopLearn()
 	if enc.Encode(out) != nil {
+		if aux != nil {
+			aux.closeOthers()
+			aux.tr.end()
+		}
 		return ReasonWithheld
 	}
 	synced := time.Now()
 	tr.sync(acct.rtt)
 	go sendLate(tc, mine, late)
+	auxReady := make(chan struct{})
+	var auxOnce sync.Once
 	go s.d.ep.readLate(r, func(a netip.AddrPort) {
 		select {
 		case learned <- a:
 		default:
 		}
-	})
+	}, func() { auxOnce.Do(func() { close(auxReady) }) })
 	p.cands = theirs
 	p.refused.Store(false)
 	if p.nf1 != nil {
@@ -610,7 +635,15 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	acct.wait = syncWait(ctx, acct.rtt)
 	acct.sinceSync = time.Since(synced)
 	tr.dial(acct.rtt, acct.wait, acct.sinceSync)
-	q, err := s.d.dialPair(ctx, p, learned)
+	var q *quic.Conn
+	switch out.Spray {
+	case sprayClientHard:
+		q, err = s.d.sprayPair(ctx, p, aux, auxDst, tag)
+	case sprayAgentHard:
+		q, err = s.d.sprayToPair(ctx, p, learned, auxReady, tag)
+	default:
+		q, err = s.d.dialPair(ctx, p, learned)
+	}
 	if err != nil {
 		if p.refused.Load() {
 			return ReasonRefusedCert

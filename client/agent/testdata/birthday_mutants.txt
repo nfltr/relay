@@ -1,0 +1,12 @@
+# Planted bugs of the birthday spray (scripts/go-mutants.sh
+# client/agent/testdata/birthday_mutants.txt, make test-go-mutants, in
+# make ci): each line "<mutant> | <file> | <exact line text> | <replacement> | <test>".
+# Model: spec/Birthday.tla (SprayBound: spray-no-cap, spray-no-pace;
+# SprayOnlyPeer: spray-lan; AuxClosed: keep-aux; SprayOnlyEasyHard:
+# spray-not-easy; one spray per pair per bound: spray-again).
+spray-no-cap | direct_birthday.go | 		for i := 0; i < rate && sent < n; i++ { | 		for i := 0; i < rate; i++ { | TestBirthdaySprayBound
+spray-no-pace | direct_birthday.go | 		for i := 0; i < rate && sent < n; i++ { | 		for i := 0; sent < n; i++ { | TestBirthdaySprayBound
+spray-lan | direct_birthday.go | 		if !e.isLAN(a) { | 		if true { | TestBirthdaySprayOnlyThePeersOfferedAddress
+keep-aux | direct_birthday.go | 		if a != s.won && !a.closed.Load() { | 		if false && a != s.won && !a.closed.Load() { | TestBirthdayAuxClosedAtTheReturn
+spray-not-easy | direct_birthday.go | 	case role == sprayClientHard && edm == edmEasy: | 	case role == sprayClientHard: | TestBirthdayEasyAgentSpraysOnlyWhenItIsEasy
+spray-again | direct_birthday.go | 	if _, ok := s.last[key]; ok { | 	if _, ok := s.last[key]; false && ok { | TestBirthdaySprayOncePerPairPerBound

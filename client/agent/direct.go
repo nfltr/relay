@@ -135,6 +135,8 @@ type DirectEndpoint struct {
 	gateway  func() (net.IP, error)    // tests: the LAN gateway (nil: discoverGateway, which only init sets)
 	natpmp   int                       // tests: the gateway's NAT-PMP port (0: natpmpPort), a fake gateway's own
 	ssdp     int                       // tests: the gateway's SSDP port (0: ssdpPort, and the SSDP group too), a fake IGD's own
+	edm      atomic.Int32              // its NAT's mapping: edmUnknown, edmEasy, edmHard (direct_birthday.go)
+	bk       birthdayKnobs             // tests: the spray's sizes and ports
 }
 
 // NewDirectEndpoint opens the socket on an ephemeral port.
@@ -254,11 +256,17 @@ func sendLate(w io.Writer, sent []netip.AddrPort, late <-chan []netip.AddrPort) 
 
 // readLate reads the peer's later candidates lines on a control exchange
 // and hands each new candidate to add, until r ends.
-func (e *DirectEndpoint) readLate(r *bufio.Reader, add func(netip.AddrPort)) {
+func (e *DirectEndpoint) readLate(r *bufio.Reader, add func(netip.AddrPort), aux func()) {
 	for {
 		var c directCandidates
 		if readJSONLine(r, &c) != nil {
 			return
+		}
+		if c.Aux {
+			if aux != nil {
+				aux()
+			}
+			continue
 		}
 		as, err := e.candidates(c.Candidates)
 		if err != nil {

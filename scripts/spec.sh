@@ -583,6 +583,38 @@ CFG
 	grep -q '^Error: Invariant TraceNotDone is violated' "$1.out"
 }
 
+# btrace FILE: TLC on one recorded birthday spray (spec/TraceBirthday.tla),
+# its constants the trace's; 0 when TLC took every line.
+btrace() {
+	cfg=$work/$(basename "$1").cfg
+	cat >"$cfg" <<CFG
+CONSTANTS
+    TraceFile = "$1"
+    Ports <- TracePorts
+    K <- TraceK
+    N <- TraceN
+    Rate <- TraceRate
+    Bound <- TraceBound
+    EdmE = FALSE
+    EdmH = TRUE
+    FirstFailed = TRUE
+    Mutant = "none"
+INIT TraceInit
+NEXT TraceNext
+INVARIANTS
+    TypeOK
+    SprayOnlyEasyHard
+    SprayBound
+    SprayOnlyPeer
+    OneConnection
+    AuxClosed
+    DirectIfHit
+    TraceNotDone
+CFG
+	META=$work/states-$(basename "$1") tlc "$cfg" TraceBirthday.tla >"$1.out" 2>&1 || true
+	grep -q '^Error: Invariant TraceNotDone is violated' "$1.out"
+}
+
 # prun TESTS: the fixtures, then client/agent's tests TESTS, each in its
 # own process with the recorder; every punch's trace checked.
 prun() {
@@ -625,10 +657,24 @@ prun() {
 		grep -q 'distinct states found' "$work/$(basename "$f").out" || { echo "$f: TLC failed:"; tail -20 "$work/$(basename "$f").out"; return 1; }
 		echo "$f: rejected"
 	done
+	bgo=$(grep -ohE '"ev": "[A-Za-z]+"' client/agent/trace_birthday_on.go | grep -ohE '"[A-Z][A-Za-z]+"' | tr -d '"' | sort -u)
+	for e in $(grep -oE 'E\.ev = "[A-Za-z]+"' spec/TraceBirthday.tla | grep -ohE '"[A-Za-z]+"' | tr -d '"' | sort -u); do
+		echo "$bgo" | grep -qx "$e" || { echo "spec/TraceBirthday.tla: event $e is recorded by no trace line of client/agent"; return 1; }
+	done
+	for f in spec/testdata/reject-birthday-*.ndjson; do
+		cp "$f" "$work/"
+		if btrace "$work/$(basename "$f")"; then
+			echo "$f: accepted, want rejected"
+			return 1
+		fi
+		grep -q 'distinct states found' "$work/$(basename "$f").out" || { echo "$f: TLC failed:"; tail -20 "$work/$(basename "$f").out"; return 1; }
+		echo "$f: rejected"
+	done
 	(cd client && go test -c -tags relaytrace -o "$work/agent.test" ./agent/) || return 1
 	nt=0
 	nr=0
 	nm=0
+	nb=0
 	for t in $("$work/agent.test" -test.list "$1"); do
 		d=$work/ptraces/$t
 		mkdir -p "$d"
@@ -658,6 +704,17 @@ prun() {
 				fail=1
 			fi
 		done
+		for f in "$d"/birthday-*.ndjson; do
+			[ -s "$f" ] || continue
+			nb=$((nb + 1))
+			if btrace "$f"; then
+				echo "birthday trace $t $(basename "$f"): $(wc -l <"$f" | tr -d ' ') lines: accepted"
+			else
+				echo "birthday trace $t $(basename "$f"): REJECTED"
+				grep -E 'Error|unknown event' "$f.out" | head -5
+				fail=1
+			fi
+		done
 		for f in "$d"/portmap-*.ndjson; do
 			[ -s "$f" ] || continue
 			nm=$((nm + 1))
@@ -670,8 +727,8 @@ prun() {
 			fi
 		done
 	done
-	echo "$nt traces, $nr round traces, $nm portmap traces"
-	[ "$nt" -gt 0 ] && [ "$nr" -gt 0 ] && [ "$nm" -gt 0 ] || fail=1
+	echo "$nt traces, $nr round traces, $nm portmap traces, $nb birthday traces"
+	[ "$nt" -gt 0 ] && [ "$nr" -gt 0 ] && [ "$nm" -gt 0 ] && [ "$nb" -gt 0 ] || fail=1
 	return $fail
 }
 
@@ -1046,7 +1103,7 @@ STOPTESTS='^(TestDirectStopsWaitOneGrace|TestDirectTargetResetResetsTheSession|T
 # The punch tests ptraces records: a learned winner, an offered winner, a
 # refused rogue, a re-punch, a retried round, a round that ends relayed,
 # the port mapping's rounds in PCP, NAT-PMP and UPnP-IGD.
-PTESTS='^(TestDirectSymmetricAgentGoesDirectPeerReflexively|TestDirectPunchPrefersLAN|TestDirectMappedAgentGoesDirect|TestDirectPortMapLease|TestDirectPortMapPCP|TestDirectPortMapSwitchDeletesOld|TestDirectPortMapUPnP|TestDirectPortMapUPnPPermanentOnly|TestPortMapNoMapAfterClose|TestDirectSessionMovesAndFallsBack|TestDirectModelBindings|TestDirectAgentRebindDirectAgain|TestDirectPunchRetriesAfterNoAnswer|TestDirectPunchRoundEndsRelayedAfterThreeAttempts)$'
+PTESTS='^(TestDirectSymmetricAgentGoesDirectPeerReflexively|TestDirectPunchPrefersLAN|TestDirectMappedAgentGoesDirect|TestDirectPortMapLease|TestDirectPortMapPCP|TestDirectPortMapSwitchDeletesOld|TestDirectPortMapUPnP|TestDirectPortMapUPnPPermanentOnly|TestPortMapNoMapAfterClose|TestDirectSessionMovesAndFallsBack|TestDirectModelBindings|TestDirectAgentRebindDirectAgain|TestDirectPunchRetriesAfterNoAnswer|TestDirectPunchRoundEndsRelayedAfterThreeAttempts|TestBirthdayHardClientGoesDirectOnTheWonSocket)$'
 # client/agent's tests that move an association direct: their DatagramAssoc
 # traces (BindA, BindC, the direct carriers, PathLoss).
 # The CallCredit tests of client/rpcclient whose two agents (or several
