@@ -43,15 +43,17 @@ func (s *DirectSession) punchRound(p *directPair) (reason string, n int) {
 	}
 }
 
-// syncWait waits, after the client's sync and before it dials, half the
-// exchange's round trip, so the agent's first probe (sent on reading the
-// sync) has left its NAT when the first Initial reaches it
-// (spec/PunchRound.tla InitialAfterProbe), or until ctx ends (the dial
-// then fails at once: no answer).
-func syncWait(ctx context.Context, rtt time.Duration) time.Duration {
+// syncWait waits until half the exchange's round trip after the
+// client's sync (synced) before it dials, so the agent's first probe
+// (sent on reading the sync) has left its NAT when the first Initial
+// reaches it (spec/PunchRound.tla InitialAfterProbe), or until ctx ends
+// (the dial then fails at once: no answer). It returns that half. Early
+// candidates went with the request, a round trip before the offer: no
+// wait is left.
+func syncWait(ctx context.Context, rtt time.Duration, synced time.Time) time.Duration {
 	wait := rtt / 2
 	select {
-	case <-time.After(wait):
+	case <-time.After(time.Until(synced.Add(wait))):
 	case <-ctx.Done():
 	}
 	return wait
