@@ -30,7 +30,7 @@ type NetMonitor interface {
 // NewNetMonitor opens this OS's monitor: Linux's rtnetlink groups (links,
 // addresses, routes), the route socket on macOS and the BSDs (its address,
 // interface and network route messages), else a poll of the interface
-// addresses every netPoll. An error: none here (the caller's paths go on
+// addresses every 2 s. An error: none here (the caller's paths go on
 // with their liveness timers).
 func NewNetMonitor() (NetMonitor, error) { return newNetMonitor() }
 
