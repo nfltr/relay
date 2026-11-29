@@ -202,16 +202,7 @@ func (e *DirectEndpoint) QAD(ctx context.Context, addr string, tc *tls.Config) (
 // ended with none; it leaves room for one candidate per slow source
 // within MaxCandidates.
 func (e *DirectEndpoint) gather(slow ...func() []netip.AddrPort) (first []netip.AddrPort, late <-chan []netip.AddrPort) {
-	ch := make(chan []netip.AddrPort, len(slow))
-	var wg sync.WaitGroup
-	for _, f := range slow {
-		wg.Go(func() {
-			if a := f(); len(a) > 0 {
-				ch <- a
-			}
-		})
-	}
-	go func() { wg.Wait(); close(ch) }()
+	ch := trickle(slow...)
 	// Room kept for the slow ones, which once led the list: a machine
 	// with many interface addresses still sends its reflexive one.
 	first = e.hostCandidates()
@@ -224,6 +215,22 @@ func (e *DirectEndpoint) gather(slow ...func() []netip.AddrPort) (first []netip.
 		first = a
 	}
 	return compactCandidates(first), ch
+}
+
+// trickle runs the slow sources at once: each one's answer as it comes,
+// closed once every source ended.
+func trickle(slow ...func() []netip.AddrPort) chan []netip.AddrPort {
+	ch := make(chan []netip.AddrPort, len(slow))
+	var wg sync.WaitGroup
+	for _, f := range slow {
+		wg.Go(func() {
+			if a := f(); len(a) > 0 {
+				ch <- a
+			}
+		})
+	}
+	go func() { wg.Wait(); close(ch) }()
+	return ch
 }
 
 // mappedSource is the port mapping as a slow source of gather.

@@ -166,6 +166,12 @@ type DirectClient struct {
 	// is this old (a flapping interface punches no more often)
 	netRepunch time.Duration
 	watched    chan struct{} // closed once watch returned (NetMonitor)
+	// known: the last address check's answer (any relay's), sent with
+	// the next exchange's first message; nil before the first and after
+	// a network change (lane FASTDIRECT)
+	known atomic.Pointer[netip.AddrPort]
+	// checking: closed once the last check (startCheck) ended
+	checking atomic.Pointer[chan struct{}]
 
 	directSent, directRecv, relayedSent, relayedRecv atomic.Uint64
 
@@ -243,7 +249,60 @@ func NewDirectClient(cfg DirectClientConfig) (*DirectClient, error) {
 	} else {
 		close(d.watched)
 	}
+	d.startCheck(cfg.OwnQAD, cfg.QADTLS)
 	return d, nil
+}
+
+// startCheck runs check in the background (checking).
+func (d *DirectClient) startCheck(own string, qtls func(string) *tls.Config) {
+	done := make(chan struct{})
+	d.checking.Store(&done)
+	go func() {
+		defer close(done)
+		d.check(own, qtls)
+	}()
+}
+
+// check asks the client's own relay own (OwnQAD) for this socket's address
+// now, so the first exchange's first message carries it (known): at the
+// start and after each network change, as iroh gathers at its start.
+// Without an own relay the first exchange's answer is the first known.
+// own and qtls are the config's, taken where check is started.
+func (d *DirectClient) check(own string, qtls func(string) *tls.Config) {
+	if qtls == nil || own == "" {
+		return
+	}
+	if a, err := d.ep.QAD(context.Background(), own, qtls(own)); err == nil {
+		d.known.CompareAndSwap(nil, &a)
+	}
+}
+
+// early is this end's candidates for an exchange's first message: its
+// host addresses and the address check known from before, room kept for
+// the slow ones (the fresh check, the port mapping); none: the exchange
+// keeps the order before lane FASTDIRECT (its candidates after the offer).
+// With nothing known yet it waits for a check still running, qadGrace at
+// most: the client's first session starts it, beside its own handshake,
+// and a first message without the reflexive address costs the punch a
+// retransmit (the agent's NAT not yet open toward it).
+func (d *DirectClient) early() []netip.AddrPort {
+	if c := d.checking.Load(); c != nil && d.known.Load() == nil {
+		select {
+		case <-*c:
+		case <-time.After(d.qadGrace):
+		}
+	}
+	known := d.known.Load()
+	room := quiclink.MaxCandidates - 2
+	if known != nil {
+		room--
+	}
+	out := d.ep.hostCandidates()
+	out = slices.Clone(out[:min(len(out), room)])
+	if known != nil {
+		out = append(out, *known)
+	}
+	return compactCandidates(out)
 }
 
 // The network change re-check's bounds (DirectClientConfig.NetMonitor).
@@ -284,6 +343,8 @@ func (d *DirectClient) netChanged() {
 	if f := d.cfg.NetChange; f != nil {
 		f()
 	}
+	d.known.Store(nil) // the old network's address
+	d.startCheck(d.cfg.OwnQAD, d.cfg.QADTLS)
 	now := time.Now().UnixNano()
 	d.mu.Lock()
 	pairs := slices.Collect(maps.Values(d.pairs))
@@ -360,9 +421,11 @@ func (d *DirectClient) reflexive(ctx context.Context, agentRelay string) []netip
 	switch {
 	case theirs.IsValid():
 		d.qad[QADAgentRelay]++
+		d.known.Store(&theirs)
 		return []netip.AddrPort{theirs}
 	case own.IsValid():
 		d.qad[QADOwnRelay]++
+		d.known.Store(&own)
 		return []netip.AddrPort{own}
 	}
 	d.qad[QADNone]++
@@ -514,21 +577,27 @@ func (s *DirectSession) emit(e PathEvent) {
 	}
 }
 
-// loop tries a direct path while the session lasts, the first once the
-// agent acknowledged the bytes below proof (the client's handshake): the
-// agent takes a move only once its own handshake ended (the token's key),
-// and a move leaves the bytes not yet sent to the new stream, so a move
-// before stalled the session until the agent's TLS bound (link spec
-// DirectPath.tla Proof; TestDirectSessionOpenedAfterThePairIsDirect).
+// loop tries a direct path while the session lasts. The first punch runs
+// at once, beside the agent's handshake (lane FASTDIRECT, link spec
+// DirectPath.tla Early); a move waits until the agent acknowledged the
+// bytes below proof (the client's handshake): the agent takes a move only
+// once its own handshake ended (the token's key), and a move leaves the
+// bytes not yet sent to the new stream, so a move before stalled the
+// session until the agent's TLS bound (link spec DirectPath.tla Proof;
+// TestDirectSessionOpenedAfterThePairIsDirect).
 func (s *DirectSession) loop(proof uint64) {
 	defer func() {
 		s.d.mu.Lock()
 		delete(s.d.sessions, s)
 		s.d.mu.Unlock()
 	}()
-	s.c.WaitAcked(proof, e2eeHeaderTimeout) // past it the agent's handshake failed: the session ends
+	proved := make(chan struct{})
+	go func() {
+		s.c.WaitAcked(proof, e2eeHeaderTimeout) // past it the agent's handshake failed: the session ends
+		close(proved)
+	}()
 	for {
-		if reason, n := s.tryDirect(); reason != "" && reason != "backoff" && !s.ended() {
+		if reason, n := s.tryDirect(proved); reason != "" && reason != "backoff" && !s.ended() {
 			s.emit(PathEvent{Path: PathRelayed, Reason: reason, NAT: s.pair.natOf(), Attempts: n})
 		}
 		s.pair.mu.Lock()
@@ -551,9 +620,10 @@ func (s *DirectSession) loop(proof uint64) {
 }
 
 // tryDirect moves the session onto the pair's direct connection, punched
-// first when there is none; "" when it moved, else why not, and the
+// first when there is none, once proved is closed (the agent acknowledged
+// the client's handshake); "" when it moved, else why not, and the
 // attempts its punch round made (0: none).
-func (s *DirectSession) tryDirect() (string, int) {
+func (s *DirectSession) tryDirect(proved <-chan struct{}) (string, int) {
 	p := s.pair
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -578,6 +648,19 @@ func (s *DirectSession) tryDirect() (string, int) {
 				return reason, attempts
 			}
 			p.fails = 0
+		}
+		select {
+		case <-proved:
+		default: // the pair's other sessions do not wait for this one's proof
+			p.mu.Unlock()
+			select {
+			case <-proved:
+			case <-s.c.Done():
+				p.mu.Lock()
+				return "backoff", attempts // ended: nothing to report
+			}
+			p.mu.Lock()
+			continue // the connection may have died meanwhile
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel() // at most two opens
@@ -689,8 +772,29 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	defer stop()
 	enc, r := json.NewEncoder(tc), bufio.NewReader(io.LimitReader(tc, 8<<10))
 	var offer directOffer
+	// Early candidates (lane FASTDIRECT; link spec/DirectPath.tla Early):
+	// on a round's first attempt this end's known ones go with the
+	// request, so the agent probes them as soon as it sent its offer and
+	// both ends punch at once; the slow ones (the fresh address check, the
+	// port mapping) follow as they come. An agent before it reads the line
+	// after its offer, as before. A retry keeps the line after the offer:
+	// it may ask for a birthday spray, which needs the offer's EDM.
+	var mine []netip.AddrPort
+	if n == 1 {
+		mine = s.d.early()
+	}
+	tag := probeTag(tc)
+	out := directCandidates{EDM: s.d.ep.edmOf()}
+	var learned chan netip.AddrPort
+	if len(mine) > 0 {
+		out.Candidates = addrStrings(mine)
+		var stopLearn func()
+		learned, stopLearn = s.d.ep.listen(tag) // listening before the candidates go
+		defer stopLearn()
+	}
 	sent := time.Now()
-	if enc.Encode(directRequest{Service: s.service}) != nil || readJSONLine(r, &offer) != nil {
+	if enc.Encode(directRequest{Service: s.service}) != nil || len(mine) > 0 && enc.Encode(out) != nil ||
+		readJSONLine(r, &offer) != nil {
 		return ReasonWithheld
 	}
 	acct.rtt = time.Since(sent)
@@ -710,45 +814,48 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	// Trickle: the candidates known now go at once, the slow ones (this
 	// end's address check, its port mapping) follow as they come; the
 	// agent's later ones join the punch as learned candidates.
-	mine, late := s.d.ep.gather(func() []netip.AddrPort { return s.d.reflexive(ctx, offer.QAD) }, s.d.ep.mappedSource)
-	if len(mine) == 0 {
-		return ReasonNoQAD
-	}
-	out := directCandidates{EDM: s.d.ep.edmOf()}
-	for _, a := range mine {
-		out.Candidates = append(out.Candidates, a.String())
-	}
-	// A birthday spray (direct_birthday.go): only on a retry, which
-	// follows an attempt that ended no_answer, only when exactly one end
-	// is hard, at most once per pair per birthdayEvery.
-	tag := probeTag(tc)
+	slow := []func() []netip.AddrPort{func() []netip.AddrPort { return s.d.reflexive(ctx, offer.QAD) }, s.d.ep.mappedSource}
+	var late <-chan []netip.AddrPort
 	var aux *auxSet
-	if n > 1 {
-		out.Spray = sprayRole(out.EDM, offer.EDM)
-	}
-	if out.Spray != "" && !s.d.sprays.take(p.key, time.Now()) {
-		out.Spray = ""
-	}
-	if out.Spray == sprayClientHard {
-		if aux, err = s.d.sprayAux(offer.Reflexive, tag); err != nil {
+	synced := sent // the early candidates went with the request
+	if len(mine) > 0 {
+		late = trickle(slow...)
+	} else {
+		if mine, late = s.d.ep.gather(slow...); len(mine) == 0 {
+			return ReasonNoQAD
+		}
+		out.Candidates = addrStrings(mine)
+		// A birthday spray (direct_birthday.go): only on a retry, which
+		// follows an attempt that ended no_answer, only when exactly one
+		// end is hard, at most once per pair per birthdayEvery.
+		if n > 1 {
+			out.Spray = sprayRole(out.EDM, offer.EDM)
+		}
+		if out.Spray != "" && !s.d.sprays.take(p.key, time.Now()) {
 			out.Spray = ""
 		}
-	}
-	if out.Spray != "" {
-		out.Reflexive = s.d.ep.reflexiveOf()
-	}
-	// Listening before the client's candidates go: the agent probes them
-	// as soon as it reads them.
-	learned, stopLearn := s.d.ep.listen(tag)
-	defer stopLearn()
-	if enc.Encode(out) != nil {
-		if aux != nil {
-			aux.closeOthers()
-			aux.tr.end()
+		if out.Spray == sprayClientHard {
+			if aux, err = s.d.sprayAux(offer.Reflexive, tag); err != nil {
+				out.Spray = ""
+			}
 		}
-		return ReasonWithheld
+		if out.Spray != "" {
+			out.Reflexive = s.d.ep.reflexiveOf()
+		}
+		// Listening before the client's candidates go: the agent probes
+		// them as soon as it reads them.
+		var stopLearn func()
+		learned, stopLearn = s.d.ep.listen(tag)
+		defer stopLearn()
+		if enc.Encode(out) != nil {
+			if aux != nil {
+				aux.closeOthers()
+				aux.tr.end()
+			}
+			return ReasonWithheld
+		}
+		synced = time.Now()
 	}
-	synced := time.Now()
 	tr.sync(acct.rtt)
 	go sendLate(tc, mine, late)
 	auxReady := make(chan struct{})
@@ -764,7 +871,7 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	if p.nf1 != nil {
 		p.sni = nf1SNI(s.key)
 	}
-	acct.wait = syncWait(ctx, acct.rtt)
+	acct.wait = syncWait(ctx, acct.rtt, synced)
 	acct.sinceSync = time.Since(synced)
 	tr.dial(acct.rtt, acct.wait, acct.sinceSync)
 	var q *quic.Conn

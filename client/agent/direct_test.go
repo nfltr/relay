@@ -596,7 +596,7 @@ func TestDirectPairDeathBacksOffWhateverItsNoticeOrder(t *testing.T) {
 			time.Sleep(time.Millisecond)
 		}
 		before := r.d.Stats().Punches["ok"]
-		if reason, _ := ds.tryDirect(); reason != "backoff" {
+		if reason, _ := ds.tryDirect(closedProof()); reason != "backoff" {
 			t.Errorf("a try past a death: %q, want backoff", reason)
 		}
 		if after := r.d.Stats().Punches["ok"]; after != before {
@@ -814,4 +814,11 @@ func TestDirectSessionStreamEndBeforeRunEnds(t *testing.T) {
 	case <-time.After(10 * time.Second): // a bound against the hang only
 		t.Fatal("a session whose stream ended before Run still reads after 10 s (the detach bound)")
 	}
+}
+
+// closedProof is a tryDirect's proof already acknowledged.
+func closedProof() <-chan struct{} {
+	c := make(chan struct{})
+	close(c)
+	return c
 }
