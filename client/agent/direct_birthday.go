@@ -82,8 +82,12 @@ func secondObserver(addr string) string {
 // for the socket's address and records whether it differs from first,
 // the relay's own answer. No answer leaves the state as it was.
 func (e *DirectEndpoint) measureEDM(ctx context.Context, addr string, tc *tls.Config, first netip.AddrPort) {
+	if !first.IsValid() {
+		return
+	}
+	e.lastQAD.Store(&first)
 	second := secondObserver(addr)
-	if second == "" || !first.IsValid() {
+	if second == "" {
 		return
 	}
 	a, err := e.QAD(ctx, second, tc)
@@ -125,16 +129,24 @@ func sprayRole(client, agent *bool) string {
 	}
 }
 
-// sprayTarget is the address an easy side sprays: the IP of the first
-// candidate of the peer's that is not a LAN one (its reflexive address,
-// the offer's), never one a probe named (SprayOnlyPeer).
-func (e *DirectEndpoint) sprayTarget(cands []netip.AddrPort) (netip.Addr, bool) {
-	for _, a := range cands {
-		if !e.isLAN(a) {
-			return a.Addr(), true
-		}
+// sprayTarget reads the peer's reflexive address as its control message
+// named it (the offer's or the client's candidates' Reflexive, the
+// peer's last QAD answer): a unicast address and port, never a broadcast,
+// multicast or unspecified one, which would reach third parties; never
+// one a probe named (SprayOnlyPeer). The easy side sprays its IP; the
+// hard side's auxiliary sockets probe it.
+func (e *DirectEndpoint) sprayTarget(s string) (netip.AddrPort, bool) {
+	a, err := e.candidate(s)
+	return a, err == nil
+}
+
+// reflexiveOf is the endpoint's last QAD answer from its relay, as the
+// spray's control messages carry it ("" none yet).
+func (e *DirectEndpoint) reflexiveOf() string {
+	if a := e.lastQAD.Load(); a != nil {
+		return a.String()
 	}
-	return netip.Addr{}, false
+	return ""
 }
 
 // spray sends at most n tagged probes from the endpoint to ip at random
@@ -355,17 +367,13 @@ func peerKey(c any) string {
 
 // sprayAux is the hard client's half of a spray: k auxiliary sockets,
 // opened before the client's candidates go (the agent sprays on reading
-// them), to probe the agent's non-LAN candidates (dst).
-func (d *DirectClient) sprayAux(cands []netip.AddrPort, tag []byte) (*auxSet, []netip.AddrPort, error) {
-	var dst []netip.AddrPort
-	for _, a := range cands {
-		if !d.ep.isLAN(a) {
-			dst = append(dst, a)
-		}
-	}
-	if len(dst) == 0 {
+// them), to probe the agent's reflexive address (the offer's: dst).
+func (d *DirectClient) sprayAux(reflexive string, tag []byte) (*auxSet, []netip.AddrPort, error) {
+	a, ok := d.ep.sprayTarget(reflexive)
+	if !ok {
 		return nil, nil, errors.New("direct path: birthday: no address to probe")
 	}
+	dst := []netip.AddrPort{a}
 	set, err := openAux(d.ep.sprayK(), d.ep.bk.auxBase, tag, traceBirthday(tag, sprayClientHard, netip.Addr{}))
 	if err != nil {
 		return nil, nil, err
@@ -409,8 +417,8 @@ func (d *DirectClient) sprayDial(ctx context.Context, set *auxSet, dst []netip.A
 }
 
 // birthday is the agent's half of a spray the client's candidates ask for
-// (theirs.Spray) on control session c, tag its probes' tag, peer the
-// client's candidates: as the hard side (its own NAT endpoint dependent)
+// (theirs.Spray) on control session c, tag its probes' tag, reflexive
+// the client's reflexive address (theirs.Reflexive): as the hard side (its own NAT endpoint dependent)
 // auxiliary sockets that probe the client and serve a direct connection
 // on the one the client's spray hits; as the easy side the spray toward
 // the client's offered address. Only when this end's own EDM agrees with
@@ -419,7 +427,7 @@ func (d *DirectClient) sprayDial(ctx context.Context, set *auxSet, dst []netip.A
 // no_answer). The returned stop ends it at the exchange's end: every
 // auxiliary socket without a connection closes (AuxClosed), the spray
 // stops.
-func (d *directServer) birthday(c net.Conn, role string, peer []netip.AddrPort, tag []byte) (stop func()) {
+func (d *directServer) birthday(c net.Conn, role, reflexive string, tag []byte) (stop func()) {
 	edm := d.ep.edm.Load()
 	switch {
 	case role == sprayAgentHard && edm == edmHard:
@@ -430,13 +438,13 @@ func (d *directServer) birthday(c net.Conn, role string, peer []netip.AddrPort, 
 	if !d.sprays.take(peerKey(c), time.Now()) {
 		return func() {}
 	}
+	peer, ok := d.ep.sprayTarget(reflexive)
+	if !ok {
+		return func() {}
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	if role == sprayClientHard {
-		ip, ok := d.ep.sprayTarget(peer)
-		if !ok {
-			cancel()
-			return func() {}
-		}
+		ip := peer.Addr()
 		tr := traceBirthday(tag, sprayClientHard, ip)
 		done := make(chan struct{})
 		go func() {
@@ -445,23 +453,14 @@ func (d *directServer) birthday(c net.Conn, role string, peer []netip.AddrPort, 
 		}()
 		return func() { cancel(); <-done; tr.ret(); tr.end() }
 	}
-	var dst []netip.AddrPort
-	for _, a := range peer {
-		if !d.ep.isLAN(a) {
-			dst = append(dst, a)
-		}
-	}
 	tr := traceBirthday(tag, sprayAgentHard, netip.Addr{})
 	set, err := openAux(d.ep.sprayK(), d.ep.bk.auxBase, tag, tr)
-	if err != nil || len(dst) == 0 {
+	if err != nil {
 		cancel()
-		if set != nil {
-			set.closeOthers()
-		}
 		tr.end()
 		return func() {}
 	}
-	set.probe(dst, tag)
+	set.probe([]netip.AddrPort{peer}, tag)
 	_ = json.NewEncoder(c).Encode(directCandidates{Aux: true}) // the client sprays once it reads this
 	done := make(chan struct{})
 	go func() {
@@ -538,11 +537,12 @@ func (d *DirectClient) sprayPair(ctx context.Context, p *directPair, set *auxSet
 // (dialPair), which dials every address a tagged answer names, while the
 // endpoint sprays the agent's offered address once the agent said its
 // auxiliary sockets probed (auxReady). The spray stops before it returns.
-func (d *DirectClient) sprayToPair(ctx context.Context, p *directPair, learned <-chan netip.AddrPort, auxReady <-chan struct{}, tag []byte) (*quic.Conn, error) {
-	ip, ok := d.ep.sprayTarget(p.cands)
+func (d *DirectClient) sprayToPair(ctx context.Context, p *directPair, reflexive string, learned <-chan netip.AddrPort, auxReady <-chan struct{}, tag []byte) (*quic.Conn, error) {
+	a, ok := d.ep.sprayTarget(reflexive)
 	if !ok {
 		return d.dialPair(ctx, p, learned)
 	}
+	ip := a.Addr()
 	tr := traceBirthday(tag, sprayAgentHard, ip)
 	defer tr.end()
 	sctx, cancel := context.WithCancel(ctx)

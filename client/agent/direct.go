@@ -125,18 +125,19 @@ type DirectEndpoint struct {
 	// peer could aim this machine's probes and punches at its own
 	// loopback services.
 	loopback bool
-	probes   probeWaiters              // the tagged probes' readers (direct_prflx.go)
-	pm       portMap                   // the gateway's mapping of the socket (direct_portmap.go)
-	lan      func(netip.AddrPort) bool // tests: which candidates are LAN ones (nil: isLAN)
-	noHost   bool                      // tests: no host candidates (the reflexive one only)
-	hosts    []netip.AddrPort          // tests: the host candidates (nil: the interfaces')
-	grace    time.Duration             // tests: the LAN grace (0: lanGrace)
-	took     func(netip.AddrPort)      // tests: a punch's loop took this dial's result (TestDirectPunchPrefersLAN)
-	gateway  func() (net.IP, error)    // tests: the LAN gateway (nil: discoverGateway, which only init sets)
-	natpmp   int                       // tests: the gateway's NAT-PMP port (0: natpmpPort), a fake gateway's own
-	ssdp     int                       // tests: the gateway's SSDP port (0: ssdpPort, and the SSDP group too), a fake IGD's own
-	edm      atomic.Int32              // its NAT's mapping: edmUnknown, edmEasy, edmHard (direct_birthday.go)
-	bk       birthdayKnobs             // tests: the spray's sizes and ports
+	probes   probeWaiters                   // the tagged probes' readers (direct_prflx.go)
+	pm       portMap                        // the gateway's mapping of the socket (direct_portmap.go)
+	lan      func(netip.AddrPort) bool      // tests: which candidates are LAN ones (nil: isLAN)
+	noHost   bool                           // tests: no host candidates (the reflexive one only)
+	hosts    []netip.AddrPort               // tests: the host candidates (nil: the interfaces')
+	grace    time.Duration                  // tests: the LAN grace (0: lanGrace)
+	took     func(netip.AddrPort)           // tests: a punch's loop took this dial's result (TestDirectPunchPrefersLAN)
+	gateway  func() (net.IP, error)         // tests: the LAN gateway (nil: discoverGateway, which only init sets)
+	natpmp   int                            // tests: the gateway's NAT-PMP port (0: natpmpPort), a fake gateway's own
+	ssdp     int                            // tests: the gateway's SSDP port (0: ssdpPort, and the SSDP group too), a fake IGD's own
+	edm      atomic.Int32                   // its NAT's mapping: edmUnknown, edmEasy, edmHard (direct_birthday.go)
+	lastQAD  atomic.Pointer[netip.AddrPort] // its relay's last QAD answer: the spray's target (direct_birthday.go)
+	bk       birthdayKnobs                  // tests: the spray's sizes and ports
 }
 
 // NewDirectEndpoint opens the socket on an ephemeral port.

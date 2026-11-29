@@ -9,6 +9,7 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
+	"strconv"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -65,19 +66,20 @@ func TestBirthdaySecondObserverIsTheNextPort(t *testing.T) {
 	}
 }
 
-// TestBirthdaySprayOnlyThePeersOfferedAddress: the easy side sprays the
-// IP of the peer's first non-LAN candidate, its reflexive address; a LAN
-// address of the peer's is someone else's on this side's LAN, and with
-// no other the spray has no target (Birthday.tla SprayOnlyPeer; mutant
-// spray-lan).
+// TestBirthdaySprayOnlyThePeersOfferedAddress: the spray's target is the
+// reflexive address the peer's control message named, a unicast address
+// and port; a broadcast, multicast or unspecified one would reach third
+// parties, and none is sprayed (Birthday.tla SprayOnlyPeer; mutant
+// spray-any-addr).
 func TestBirthdaySprayOnlyThePeersOfferedAddress(t *testing.T) {
 	e := &DirectEndpoint{}
-	lan, public := netip.MustParseAddrPort("10.0.0.5:4000"), netip.MustParseAddrPort("203.0.113.7:5000")
-	if ip, ok := e.sprayTarget([]netip.AddrPort{lan, public}); !ok || ip != public.Addr() {
-		t.Fatalf("target %v %v, want %v", ip, ok, public.Addr())
+	if a, ok := e.sprayTarget("203.0.113.7:5000"); !ok || a != netip.MustParseAddrPort("203.0.113.7:5000") {
+		t.Fatalf("target %v %v, want the offered 203.0.113.7:5000", a, ok)
 	}
-	if ip, ok := e.sprayTarget([]netip.AddrPort{lan}); ok {
-		t.Fatalf("target %v of LAN candidates only", ip)
+	for _, bad := range []string{"", "255.255.255.255:5000", "224.0.0.1:5000", "0.0.0.0:5000", "[ff02::1]:5000", "[::]:5000", "203.0.113.7:0", "203.0.113.7"} {
+		if a, ok := e.sprayTarget(bad); ok {
+			t.Errorf("target %v from %q, want none", a, bad)
+		}
 	}
 }
 
@@ -200,6 +202,7 @@ func TestBirthdayHardClientGoesDirectOnTheWonSocket(t *testing.T) {
 	}
 	const k = 8
 	clientEP.bk.k = k
+	clientEP.loopback, agentEP.loopback = true, true // the test's addresses
 	d := &DirectClient{ep: clientEP}
 	defer clientEP.Close() //nolint:errcheck
 	tag := []byte("fedcba9876543210")
@@ -210,7 +213,7 @@ func TestBirthdayHardClientGoesDirectOnTheWonSocket(t *testing.T) {
 	for range 50 {
 		base = 20000 + rand.N(40000) // #nosec G404 -- a test's port range
 		clientEP.bk.auxBase = base
-		if set, _, err = d.sprayAux([]netip.AddrPort{agentAddr}, tag); err == nil {
+		if set, _, err = d.sprayAux(agentAddr.String(), tag); err == nil {
 			break
 		}
 	}
@@ -221,7 +224,7 @@ func TestBirthdayHardClientGoesDirectOnTheWonSocket(t *testing.T) {
 	agentEP.bk.n = 64
 	agentEP.bk.guess = func() uint16 { return uint16(base + rand.N(4*k)) } // #nosec G404 G115 -- a quarter of the guesses hit
 	srv := &directServer{ep: agentEP}
-	stop := srv.birthday(nil, sprayClientHard, []netip.AddrPort{netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), uint16(base))}, tag) // #nosec G115 -- a UDP port
+	stop := srv.birthday(nil, sprayClientHard, net.JoinHostPort("127.0.0.1", strconv.Itoa(base)), tag)
 
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
@@ -265,6 +268,7 @@ func TestBirthdayEasyAgentSpraysOnlyWhenItIsEasy(t *testing.T) {
 	port := uint16(rx.LocalAddr().(*net.UDPAddr).Port) // #nosec G115 -- a UDP port
 	ep.bk.guess = func() uint16 { return port }
 	ep.bk.n = 5
+	ep.loopback = true // the test's addresses
 	var got atomic.Int64
 	go func() {
 		b := make([]byte, 64)
@@ -275,7 +279,7 @@ func TestBirthdayEasyAgentSpraysOnlyWhenItIsEasy(t *testing.T) {
 			got.Add(1)
 		}
 	}()
-	peer := []netip.AddrPort{netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), port)}
+	peer := netip.AddrPortFrom(netip.MustParseAddr("127.0.0.1"), port).String()
 	tag := []byte("0123456789abcdef")
 	for _, edm := range []int32{edmUnknown, edmHard} {
 		ep.edm.Store(edm)

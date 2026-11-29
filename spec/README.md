@@ -1273,7 +1273,7 @@ from the trace: `K` the Start's ports, `N` and `Rate` the Spray lines',
 the hard side read) is the arrival half of `Spray`: the trace's `p` must
 be in `arrived`. The Go mutants of `client/agent/testdata/birthday_mutants.txt`
 (`make test-go-mutants`) plant SprayBound (`spray-no-cap`,
-`spray-no-pace`), SprayOnlyPeer (`spray-lan`), AuxClosed (`keep-aux`),
+`spray-no-pace`), SprayOnlyPeer (`spray-any-addr`), AuxClosed (`keep-aux`),
 SprayOnlyEasyHard (`spray-not-easy`) and the per-pair bound
 (`spray-again`).
 
@@ -1291,7 +1291,7 @@ SprayOnlyEasyHard (`spray-not-easy`) and the per-pair bound
 | spec | code | files |
 |---|---|---|
 | `Allowed` (EdmE, EdmH, FirstFailed) | `DirectEndpoint.measureEDM` (QAD at the relay's agent-link port and its port + 1, relay-server `relayserver/qad2.go`), `sprayRole`, the client's retry (`n > 1`: after `no_answer`) in `DirectSession.punch`, the agent's own-EDM check in `directServer.birthday`, `sprayed.take` (once per pair per 10 min) | `client/agent/direct_birthday.go`, `client/agent/direct_client.go`, `client/agent/direct_server.go` |
-| `Start`, `Spray`, `Tick`, `Answer`, `Win`, `CloseAux`, `Return` | `openAux`, `auxSet.probe`, `DirectEndpoint.spray` (`sprayTarget`: the peer's first non-LAN candidate), `auxSet.read` (Arrive), `DirectClient.sprayDial` / `sprayToPair`, `directServer.serveAux`, `auxSet.closeOthers`; the recorder | `client/agent/direct_birthday.go`, `client/agent/trace_birthday_on.go` |
+| `Start`, `Spray`, `Tick`, `Answer`, `Win`, `CloseAux`, `Return` | `openAux`, `auxSet.probe`, `DirectEndpoint.spray` (`sprayTarget`: the reflexive address the peer's control message names), `auxSet.read` (Arrive), `DirectClient.sprayDial` / `sprayToPair`, `directServer.serveAux`, `auxSet.closeOthers`; the recorder | `client/agent/direct_birthday.go`, `client/agent/trace_birthday_on.go` |
 
 ## AgentStop.tla: an agent's stop, its drain and its grace
 

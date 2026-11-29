@@ -601,9 +601,12 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 		out.Spray = ""
 	}
 	if out.Spray == sprayClientHard {
-		if aux, auxDst, err = s.d.sprayAux(theirs, tag); err != nil {
+		if aux, auxDst, err = s.d.sprayAux(offer.Reflexive, tag); err != nil {
 			out.Spray = ""
 		}
+	}
+	if out.Spray != "" {
+		out.Reflexive = s.d.ep.reflexiveOf()
 	}
 	// Listening before the client's candidates go: the agent probes them
 	// as soon as it reads them.
@@ -640,7 +643,7 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	case sprayClientHard:
 		q, err = s.d.sprayPair(ctx, p, aux, auxDst, tag)
 	case sprayAgentHard:
-		q, err = s.d.sprayToPair(ctx, p, learned, auxReady, tag)
+		q, err = s.d.sprayToPair(ctx, p, offer.Reflexive, learned, auxReady, tag)
 	default:
 		q, err = s.d.dialPair(ctx, p, learned)
 	}
