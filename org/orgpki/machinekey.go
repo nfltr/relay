@@ -111,7 +111,8 @@ func (i *Issuer) SealMachineKey(tokenID string, cert []byte, keyID string, km []
 }
 
 // sealSigned seals km to c's key under keyID (c's machine id and a
-// generation) and signs it with id, the request's (a token id, MoveKeyID).
+// generation) and signs it with id, the request's (a token id, MoveKeyID,
+// EntryKeyID).
 func (i *Issuer) sealSigned(c *x509.Certificate, cert []byte, id, keyID string, km []byte) (SealedKey, error) {
 	if err := machineKeyID(c, keyID); err != nil {
 		return SealedKey{}, err
@@ -159,6 +160,41 @@ func (i *Issuer) SealMovedKey(req RenewRequest, cert []byte, keyID string, km []
 		return SealedKey{}, fmt.Errorf("%w: not a certificate this issuer issued for that move", ErrRefused)
 	}
 	return i.sealSigned(c, cert, MoveKeyID(req), keyID, km)
+}
+
+// EntryKeyID is what a code's or an invite's enrolment (EnrolByLog) has
+// its sealed key signed with in place of a token id: its entry, which the
+// one-shot key signed over the machine's key, as a token's MAC covers its
+// CSR (a2a_keytransfer.pv Token: tid; lane ADMINANY2).
+func EntryKeyID(entry []byte) string {
+	sum := sha256.Sum256(entry)
+	return "entry." + hex.EncodeToString(sum[:])
+}
+
+// SealLoggedKey is SealMachineKey for an enrolment by a member-log entry
+// (EnrolByLog): cert must be the certificate this issuer issued, by no
+// token, of the key req's CSR and its entry name; the key is sealed to it
+// and signed with EntryKeyID(req.Entry).
+func (i *Issuer) SealLoggedKey(req EnrolRequest, cert []byte, keyID string, km []byte) (SealedKey, error) {
+	if req.Entry == nil {
+		return SealedKey{}, fmt.Errorf("%w: not an enrolment by an entry", ErrRefused)
+	}
+	cr, err := parseCSR(req.CSR)
+	if err != nil {
+		return SealedKey{}, err
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	c, err := x509.ParseCertificate(cert)
+	if err != nil {
+		return SealedKey{}, err
+	}
+	sum := sha256.Sum256(cert)
+	rec := i.certs[hex.EncodeToString(c.SerialNumber.Bytes())]
+	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) {
+		return SealedKey{}, fmt.Errorf("%w: not a certificate this issuer issued for that entry", ErrRefused)
+	}
+	return i.sealSigned(c, cert, EntryKeyID(req.Entry), keyID, km)
 }
 
 // SealToMachine seals km, the machine key of keyID (cert's machine id

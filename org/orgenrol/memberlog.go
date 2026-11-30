@@ -135,76 +135,86 @@ func Append(ctx context.Context, mb Mailbox, orgID string, l *orglog.Log, sign f
 // root, checked against pins), the issuer appends it and certifies that
 // key (orgpki.Issuer.EnrolByLog); a stale head is caught up and signed
 // again. The machine keeps the log the answer carries (LogFile): what
-// admits it. Run again, it asks again with the same key (JoinKeyFile).
-func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID string, code ed25519.PrivateKey, name string, wait time.Duration, now func() time.Time) (*x509.Certificate, error) {
+// admits it, and opens the A2A machine key the answer seals, if any. Run again, it asks again with the same key (JoinKeyFile).
+func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID string, code ed25519.PrivateKey, name string, wait time.Duration, now func() time.Time) (Joined, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	ver, root, rm, cm, err := trust(ctx, mb, orgID, pins, time.Time{}, wait, now)
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	l, err := ReadLog(ctx, mb, orgID, root.PublicKey, min(pollWait, wait))
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	if l == nil {
-		return nil, errors.New("the issuer has published no member log: the code cannot be redeemed (the relay withholds it, or the issuer is not serving)")
+		return Joined{}, errors.New("the issuer has published no member log: the code cannot be redeemed (the relay withholds it, or the issuer is not serving)")
 	}
 	codeID, err := orglog.KeyID(code.Public())
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	reqID := randomID()
 	key, _, err := pendingKey(dir, JoinKeyFile, "Code", codeID, reqID)
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	csr, err := csrOf(key)
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	mk, err := orglog.EncodeKey(key.Public())
 	if err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	org := orgpki.LogID(l)
 	var a orgpki.Answer
+	var entry []byte // the redeem the issuer answered: what its sealed key is signed with
 	for {
 		prev, n := l.Head()
-		entry, err := orgpki.SignLogEntry(code, org, prev, n, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now())
+		e, err := orgpki.SignLogEntry(code, org, prev, n, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now())
 		if err != nil {
-			return nil, err
+			return Joined{}, err
 		}
+		entry = e
 		a, err = exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Enrol: &orgpki.EnrolRequest{CSR: csr, Entry: entry, MachineID: pins.MachineID}}, min(AnswerWait, wait))
 		if a.Refused != "" && a.Log != nil && !a.Log.Appended && len(a.Log.Newer) > 0 {
 			if err := l.Merge(a.Log.Newer...); err != nil {
-				return nil, fmt.Errorf("the issuer's newer entries: %w", err)
+				return Joined{}, fmt.Errorf("the issuer's newer entries: %w", err)
 			}
 			if !moved(l, prev, n) { // stale with nothing newer: the key stays for a retry
-				return nil, fmt.Errorf("%w: %s; try again", orglog.ErrStale, a.Refused)
+				return Joined{}, fmt.Errorf("%w: %s; try again", orglog.ErrStale, a.Refused)
 			}
 			continue
 		}
 		if a.Refused != "" {
 			_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // refused: the code answers this key no more
-			return nil, fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
+			return Joined{}, fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
 		}
 		if err != nil {
-			return nil, err
+			return Joined{}, err
 		}
 		break
 	}
 	if _, err := ver.TakeLog(a.MemberLog); err != nil { // what the machine will hold: it must admit the key
-		return nil, fmt.Errorf("the answer's member log: %w", err)
+		return Joined{}, fmt.Errorf("the answer's member log: %w", err)
 	}
 	if err := orgmachine.Checked(ver, a.Cert, a.Issuer, a.HostCert, key, name, now()); err != nil {
-		return nil, fmt.Errorf("the answer: %w", err)
+		return Joined{}, fmt.Errorf("the answer: %w", err)
 	}
 	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog, Checkpoint: a.Checkpoint}); err != nil {
-		return nil, err
+		return Joined{}, err
 	}
 	_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // installed: the machine's key now
-	return x509.ParseCertificate(a.Cert)
+	var jd Joined
+	if jd.Cert, err = x509.ParseCertificate(a.Cert); err != nil || a.MachineKey == nil {
+		return jd, err
+	}
+	if jd.MachineKey, err = orgpki.OpenMachineKey(*a.MachineKey, orgpki.EntryKeyID(entry), a.Cert, a.Issuer, root, key, now()); err != nil {
+		return jd, fmt.Errorf("enrolled, but the A2A machine key: %w", err)
+	}
+	jd.KeyID = a.MachineKey.KeyID
+	return jd, nil
 }
 
 // followLog takes every chain the issuer publishes into m (catch-up: a
