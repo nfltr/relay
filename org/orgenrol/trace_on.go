@@ -60,8 +60,17 @@ func traceCarry(via string, m any, der []byte, t time.Time, took bool, err error
 	}
 	l := crlLine("take", "", der)
 	delete(l, "d")
-	l["via"], l["v"], l["t"], l["res"] = via, fmt.Sprintf("%p", m), t.Unix(), res
+	l["via"], l["v"], l["t"], l["res"] = via, traceID(m), t.Unix(), res
 	carryLine(l)
+}
+
+// traceIDs keeps every machine traceID named alive, so its address, the
+// id, is never another's (client/orgid's traceID; lane ENROLTRACE).
+var traceIDs sync.Map
+
+func traceID(p any) string {
+	traceIDs.Store(p, nil)
+	return fmt.Sprintf("%p", p)
 }
 
 // crlLine is ev's line for CRL der: its issuer's key id (k), Number and
