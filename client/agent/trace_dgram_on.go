@@ -12,6 +12,6 @@ import "github.com/nfltr/relay/client/internal/dgtrace"
 // for a session that carries an association (its receiver set).
 func (d *sessionDatagrams) traceBind(ev string) {
 	if d.on.Load() != nil {
-		dgtrace.Line(`{"ev":"` + ev + `"}`)
+		dgtrace.Bind(`{"ev":"` + ev + `"}`)
 	}
 }

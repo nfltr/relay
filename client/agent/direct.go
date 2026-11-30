@@ -386,15 +386,23 @@ type pathStream struct {
 
 // firstWrite is bytes a stream sends ahead of anything else, once: the
 // agent's token on a direct stream, after its attach (acceptDirect), ahead
-// of the path layer's first frame however soon that is written.
+// of the path layer's first frame however soon that is written. sending,
+// when set, runs just before the bytes leave: the token's trace step
+// (BindA), recorded before the client can check the token and bind.
 type firstWrite struct {
-	once sync.Once
-	b    []byte
-	err  error
+	once    sync.Once
+	b       []byte
+	sending func()
+	err     error
 }
 
 func (f *firstWrite) send(c net.Conn) error {
-	f.once.Do(func() { _, f.err = c.Write(f.b) })
+	f.once.Do(func() {
+		if f.sending != nil {
+			f.sending()
+		}
+		_, f.err = c.Write(f.b)
+	})
 	return f.err
 }
 
