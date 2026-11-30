@@ -34,6 +34,12 @@ attacker key `X` an admin might delegate.
 | `Open(v, k)` (lane RH2) | a serving machine admits `k`'s session: the log it holds admits `k` | `client/orgid` `Verifier.Check` (`logAdmits`) |
 | `Recheck(v)` (lane RH2, part of `Deliver` and `Sync`) | entries a serving machine takes mid-session re-check its open sessions: one its new copy no longer admits is cut | `Identity.Changed`, `holdAdmission`; `serverGossip`'s check after the exchange |
 | `Restart(v)` (lane RH2) | a serving machine restarts: its sessions end, it reads back every entry it held, on every branch (`log.jsonl`) | `orgid.Identity` / `orgmachine.Machine` `Reload` (`TakeLogFile`) |
+| `Renew(s)` (lane CHECKPOINT) | the root or a delegated admin, not stolen, signs a checkpoint of the head and the CRL of issuers it holds at the clock's tick, at most once a tick | an admin machine's `nfltr daemon` (`orglog.NewCheckpoint`, `orglog.SignCheckpoint`; nfltr `orgcli` renewal) |
+| `ForgeCp(h, r, t, b)` (lane CHECKPOINT) | the attacker signs a checkpoint with the issuer key, `X` or a stolen key, naming any chain that exists, dated the last tick | - |
+| `DeliverCp(v, c)` (lane CHECKPOINT) | the relay hands a verifier any checkpoint; it keeps only its newest, and takes one only when it holds the head and CRL of issuers it names (`CpTakes`) | `client/orgid` `Verifier.TakeCheckpoint` (the log mailbox's `checkpoint`, a session's head exchange) |
+| `RevokeIssuer` (lane CHECKPOINT) | the root revokes the issuer (its CRL of issuers) | `nfltr org issuer revoke` |
+| `DeliverIcrl(v)` (lane CHECKPOINT) | the relay hands a verifier the CRL of issuers, or withholds it | `Verifier.TakeIssuerCRL` |
+| `Tick` (lane CHECKPOINT) | the clock moves on; a session whose checkpoint lapses is cut | `Verifier.check`'s `fresh` (`Checked.Until` ends at the lapse) |
 
 The verifier's copy is the chain its fork choice picks from the valid
 entries it holds (on one prefix the root's entry beats an admin's, then the
@@ -55,6 +61,9 @@ undelegation takes effect from any valid entry seen, on any branch.
 | `OnlyRootDelegates` | every delegation in a verifier's chain is the root's of its position (PEOPLE: an admin never delegates) | `admin-delegates` (`MemberLogDlg.cfg`) |
 | `SessionsAdmitted` (lane RH2) | no session stays open for a key its verifier's copy no longer admits: entries taken mid-session (`Deliver`, `Sync`) re-check every open session (`Recheck`: `Identity.Changed`) | `keep-session` |
 | `SeenKept` (action property, lane RH2) | a verifier never holds fewer entries than before: a restart reads back every one, so a removal off its chain keeps denying | `restart-forgets` |
+| `CheckpointBound` (lane CHECKPOINT, `MemberLogCheckpoint.cfg`) | a `Life` after a removal of `k` entered the log (or the root revoked the issuer), no verifier admits `k` (anyone), unless its fresh checkpoint is a stolen key's | `ignore-lapse`, `omit-removal`, `renew-old-head` |
+| `CheckpointSigner` (lane CHECKPOINT) | a checkpoint a verifier holds valid is the root's or a delegated admin's of the head it names | `cp-any-signer` |
+| `RenewedStaysFresh` (lane CHECKPOINT, liveness, `CpLiveSpec`: the root renews, `Sync` fair; `MemberLogCheckpointLive.cfg`) | every verifier ends up holding a fresh checkpoint for good: no admission needs a checkpoint newer than the life allows | - |
 
 `AdmitOnlyLogged`'s ground truth counts a use as logged only when it is
 its key's first on its prefix and an `inv` of the true root or a true
@@ -78,6 +87,9 @@ lane RH1's numbers under a load average of 14):
 | `MemberLogDlg.cfg` | one admin; forges dlg (of `X`) | 26,216 |
 | `MemberLogLive.cfg` | `MemberLog.cfg` under `LiveSpec`: `RemovalTakesEffect` | 25,804 |
 | `MemberLogTwo.cfg` | `MemberLog.cfg` with two verifiers: `first-seen`, and nightly the whole check | see Evidence |
+| `MemberLogCheckpoint.cfg` (lane CHECKPOINT) | no admin, one key, chains of two; checkpoints, the CRL of issuers, a life of 1 tick in 2; one forged checkpoint | 52,513 |
+| `MemberLogCheckpointLive.cfg` | the same, no forgery, under `CpLiveSpec`: `RenewedStaysFresh` | 3,789 |
+| `MemberLogCheckpointFull.cfg` (nightly, `full`) | `MemberLogCheckpoint.cfg` with 3 ticks | 312,399 |
 
 `scripts/spec-rootheld.sh ci` (`make spec-rootheld-ci`, in `make ci`,
 150 s at that load): the four check configs, live, every mutant on its
@@ -143,6 +155,8 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | every member session carries both ends' heads end to end | `Sync` and its fairness | the design, section 2; `spec/proverif/e2ee_tcp.pv` (the session is the members') |
 | the sequencer's clock decides a one-shot key's expiry; no verifier check reads a clock | `Expire`, `UseBeforeExpiry` (a hostile issuer holding a stolen, expired, unused one-shot key can still admit one key for its person: the design's section 4) | the design, section 4 ("clock set back") |
 | a recovery key is honest (whoever holds one is the organisation) | `Rotate` by `Rec` only; no `Steal` of it | the design, section 1 "Root custody" |
+| a verifier's own clock decides a checkpoint's lapse (lane CHECKPOINT, the only clock in the verifier's rule); a signer's clock dates it | `Tick`, `Lapsed`, `CheckpointBound` (one clock for all: a verifier clock set forward stops it early, one set back, or a signer's clock ahead, extends the bound by as much) | owner decision 2026-11-30 (nfltr design doc section 10, question 1, answer (a)) |
+| an honest signer's copy holds every removal and the CRL of issuers when it signs a checkpoint (it is the root's or an admin's machine, which signed or fetched them) | `Renew` names `log` and `irev` | the design, section 14 |
 
 ## Code map
 
@@ -152,5 +166,6 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | TraceMemberLog.tla | `client/orglog/trace_on.go`, `client/orglog/trace.go` |
 | MemberLog.tla (the verifier after its check: `Open`, `Recheck`, `Restart`; lane RH2) | `client/orgid/verify.go`, `client/orgid/identity.go`, `org/orgmachine/orgmachine.go` |
 | MemberLog.tla (`Sync`: the head exchange of a member session; lane RH2) | `client/orggossip/orggossip.go`, `client/orgid/gossip.go`, `client/agent/org.go`, `client/nfnet/org.go` |
+| MemberLog.tla (lane CHECKPOINT: `Cp`, `CpAuthorised`, `CpValid`, `CpTakes`, `Fresh`, `Renew`, `DeliverCp`, `Tick`) | `client/orglog/checkpoint.go`, `client/orgid/verify.go` (`TakeCheckpoint`, `fresh`), `client/orgid/gossip.go`, `client/orggossip/orggossip.go`, `org/orgpki/memberlog.go` (`TakeCheckpoint`: the issuer carries, never signs), `org/orgenrol/memberlog.go` (`SendCheckpoint`, `followLog`) |
 
 | MemberLog.tla (`Append1`, `StaleSign` at the issuer, lane RH3: the sequencer's compare-and-set, a leaf only for a logged key; a verifier holding no log admits no one, `client/orgid/verify.go` `logAdmits`) | `org/orgpki/memberlog.go`, `org/orgissuer/store.go` (`MemberLogFile`), `org/orgenrol/memberlog.go`, `client/orglog/state.go` (`OneShot`) |
