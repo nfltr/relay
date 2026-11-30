@@ -142,7 +142,7 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 		if err != nil {
 			return nil, err
 		}
-		a, err = exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Enrol: &orgpki.EnrolRequest{CSR: csr, Entry: entry}}, min(AnswerWait, wait))
+		a, err = exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Enrol: &orgpki.EnrolRequest{CSR: csr, Entry: entry, MachineID: pins.MachineID}}, min(AnswerWait, wait))
 		if a.Refused != "" && a.Log != nil && !a.Log.Appended && len(a.Log.Newer) > 0 {
 			if err := l.Merge(a.Log.Newer...); err != nil {
 				return nil, fmt.Errorf("the issuer's newer entries: %w", err)

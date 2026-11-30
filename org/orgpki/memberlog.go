@@ -344,7 +344,10 @@ func (i *Issuer) EnrolByLog(req EnrolRequest, now time.Time) ([]byte, LogAnswer,
 		m, _ := i.mlog.log.State().Admits(key)
 		dev.Person = m.Person
 	}
-	der, err := i.issue(ActIssued, j.Machine, nil, "", dev, pub, "", "", now)
+	// The stated relay machine id, as for a token naming none (a login
+	// bundle's): bound when the move policy admits it (the issuer's
+	// account machine of that name), else none (Join.tla Issue).
+	der, err := i.issue(ActIssued, j.Machine, nil, i.enrolMachineID(&tokenRec{name: j.Machine}, req.MachineID), dev, pub, "", "", now)
 	return der, a, err
 }
 
