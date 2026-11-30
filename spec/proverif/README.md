@@ -1189,7 +1189,14 @@ issuer signs a grant certificate in `org/orgpki/grant.go`
 serving agent admits by it in `client/orgid/grant.go`
 (`Verifier.CheckGrant`: under the issuer key, `BIND:svc.grantsig`; for
 the session's key and principal, `BIND:svc.grantwho`; for the opened
-service and place, `BIND:svc.grantsvc`; `AdmitClient`). Rows:
+service and place, `BIND:svc.grantsvc`; `AdmitClient`). Since lane RH3
+the agent admits a grant only by the approval it carries, checked against
+the member log (`checkApproval`, the `rh.*` rows), and the three ids bind
+the carrier: under the organisation's root, so the issuer's CRL can deny
+its serial (a carrier the client signed itself, with a serial no CRL
+lists, outlived a revoke before RH3's fix), restating the approval's
+principal, place and service. A machine holding no member log admits no
+grant. Rows:
 `org/orgpki/svc_access_bindings_test.go`
 (`TestSvcAccessModelBindingsGrants`). The identity ids are SA2's. Code
 map (lane SA5, audit): the agent signs a record per session open and

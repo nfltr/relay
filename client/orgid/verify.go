@@ -67,10 +67,10 @@ type Verifier struct {
 	floorCRL int64                // the newest CRL number this machine took under the root (MarksFile)
 	seen     time.Time            // the newest ThisUpdate taken: a clock before it fails closed (MarksFile)
 	// log: the organisation's member log this machine holds (TakeLog,
-	// LogFile). Once held, a key is admitted only when the log admits it,
-	// with the log's machine, person and groups (root-held membership
-	// section 2, lane RH2); nil: none taken, the leaf's word as before
-	// (the issuer writes no log before lane RH3).
+	// LogFile). A key is admitted only when the log admits it, with the
+	// log's machine, person and groups (root-held membership section 2,
+	// lane RH2); nil: none taken, no one admitted (lane RH3: the issuer
+	// writes the log at every join).
 	log *orglog.Log
 }
 
@@ -307,8 +307,8 @@ func (v *Verifier) LogLines() [][]byte {
 // machine the issuer enrolled by a token, before lane RH3: the log gives
 // every machine a person). ok and nil without a log. Callers hold mu.
 func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, error) {
-	if v.log == nil {
-		return nil, "", nil
+	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one
+		return nil, "log", fmt.Errorf("%s: this machine holds no member log of its organisation: fail closed (it takes one at its join and from the issuer's mailbox)", leaf.Subject.CommonName)
 	}
 	key, err := orglog.KeyID(leaf.PublicKey)
 	if err != nil {

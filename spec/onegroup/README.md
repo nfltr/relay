@@ -82,7 +82,9 @@ the log (lane RH3's report names what is left).
 
 | spec | code |
 |---|---|
-| Ask, Apply | org/orgpki/order.go (`MoveOrder`, `ApplyOrder`, `applyMove`), org/orgenrol/issuer.go (`decide`), org/orgenrol/order.go (`SendOrder`) |
+| SignEntry, AppendEntry | org/orgpki/memberlog.go (`AppendLog`, `EnrolByLog`, `SignLogEntry`), org/orgenrol/memberlog.go (`Append`, `SendLog`, `JoinByCode`), org/orgenrol/issuer.go (`decide`: a log request, the member log's mailbox) |
+| Issue, CRL (the log's moves and removals) | org/orgpki/memberlog.go (`logGate`, `applyLogged`), org/orgpki/issuer.go (`issueEntry`) |
+| the order path (before lane RH3's move entries replace it) | org/orgpki/order.go (`MoveOrder`, `ApplyOrder`, `applyMove`), org/orgenrol/order.go (`SendOrder`) |
 | Renew, CRL, Sign | org/orgpki/issuer.go (`apply` regrouped, `rebind`, `CRL`), org/orgpki/status.go (`SignedStatus`), org/orgmachine/orgmachine.go (`RenewDue`) |
 | TraceGroupIssuer.tla | org/orgpki/trace_on.go (`groupLine`, `groupStatusLine`) |
 

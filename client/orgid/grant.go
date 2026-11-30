@@ -179,48 +179,19 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 	if !ok {
 		return gr, time.Time{}, "format", errors.New("not a grant certificate")
 	}
-	if v.log != nil {
-		return v.checkApproval(g, gr, issuer, leaf, client, self, services, now)
+	if v.log == nil { // lane RH3: no log held, no one admitted
+		return gr, time.Time{}, "log", errors.New("this machine holds no member log of its organisation: no grant admitted")
 	}
-	chains, err := v.verify(g, issuer, "", now) // BIND:svc.grantsig
-	switch {
-	case !now.Before(g.NotAfter): // Grant.tla Open: now < until (crypto/x509 admits at NotAfter itself)
-		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", g.NotAfter.UTC().Format(time.RFC3339))
-	case err != nil:
-		return gr, time.Time{}, "chain", fmt.Errorf("the grant is not the organisation's: %w", err)
-	case g.URIs[0].Host != Domain(v.orgID):
-		return gr, time.Time{}, "chain", errors.New("the grant is another organisation's")
-	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), gr.Who != PrincipalOf(client): // BIND:svc.grantwho
-		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's", gr.Who, PrincipalOf(client))
-	case !slices.Contains(services, gr.Service) || !matches(gr.Where, self): // BIND:svc.grantsvc
-		return gr, time.Time{}, "service", fmt.Errorf("the grant is for %s/%s, not %s/%s", gr.Where, gr.Service, self.Name, strings.Join(services, ","))
-	}
-	iss, err := issuerOf(chains[0])
-	if err != nil {
-		return gr, time.Time{}, "chain", err
-	}
-	crl := v.crls[KeyFingerprint(iss.PublicKey)]
-	switch {
-	case crl == nil:
-		return gr, time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")
-	case !now.Before(crl.next):
-		return gr, time.Time{}, "lapsed", errors.New("the issuer's CRL lapsed: fail closed for grants")
-	case crl.revoked[g.SerialNumber.String()]:
-		return gr, time.Time{}, "revoked", fmt.Errorf("grant %s was revoked", gr.Serial)
-	}
-	until := crl.next
-	for _, t := range []time.Time{client.Until, chains[0][0].NotAfter, chains[0][1].NotAfter, chains[0][len(chains[0])-1].NotAfter} {
-		if t.Before(until) {
-			until = t
-		}
-	}
-	return gr, until, "", nil
+	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now)
 }
 
-// checkApproval is checkGrant on a serving machine that holds the member
-// log: the approval gr carries, checked against the log (rootheld.pv
-// AgentGrant); of the certificate g only its serial on the CRL of the
-// client's issuer (deny). Callers hold mu.
+// checkApproval is checkGrant: the approval gr carries, checked against
+// the member log (rootheld.pv AgentGrant); the certificate g is only its
+// carrier, under the organisation's root so that the issuer's CRL can
+// deny its serial (BIND:svc.grantsig; lane RH3: a carrier the client
+// signs itself, with a serial no CRL lists, outlived a revoke), restating
+// the approval (BIND:svc.grantwho, BIND:svc.grantsvc: the issuer
+// shortens, never names another). Callers hold mu.
 func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x509.Certificate, client, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
 	var sa SignedAct
 	var a GrantAct
@@ -250,8 +221,23 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	case !now.Before(a.Until) || !now.Before(g.NotAfter):
 		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", minTime(a.Until, g.NotAfter).UTC().Format(time.RFC3339))
 	}
-	gr.Who, gr.Where, gr.Service, gr.By = a.Who, a.Where, a.Service, m.Person
-	crl := v.crls[KeyFingerprint(issuer.PublicKey)] // the client's issuer, as Check verified it
+	chains, err := v.verify(g, issuer, "", now) // BIND:svc.grantsig
+	switch {
+	case err != nil:
+		return gr, time.Time{}, "chain", fmt.Errorf("the grant is not the organisation's: %w", err)
+	case g.URIs[0].Host != Domain(v.orgID):
+		return gr, time.Time{}, "chain", errors.New("the grant is another organisation's")
+	case gr.Who != a.Who: // BIND:svc.grantwho
+		return gr, time.Time{}, "who", fmt.Errorf("the grant names %s, its approval %s", gr.Who, a.Who)
+	case gr.Where != a.Where || gr.Service != a.Service: // BIND:svc.grantsvc
+		return gr, time.Time{}, "service", fmt.Errorf("the grant names %s/%s, its approval %s/%s", gr.Where, gr.Service, a.Where, a.Service)
+	}
+	iss, err := issuerOf(chains[0])
+	if err != nil {
+		return gr, time.Time{}, "chain", err
+	}
+	gr.By = m.Person
+	crl := v.crls[KeyFingerprint(iss.PublicKey)] // the grant's issuer: its CRL denies the serial
 	switch {
 	case crl == nil:
 		return gr, time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")

@@ -57,6 +57,10 @@ type SignInRequest struct {
 	CSR      []byte       `json:"csr"`
 	RelayKey []byte       `json:"relay_key"`
 	Invite   *InviteProof `json:"invite,omitempty"`
+	// Entry, under a member log (lane RH3), is the device's join entry
+	// over the CSR's key, signed by the invite's one-shot key: the log's
+	// invite admits it, for the person the IdP signed in.
+	Entry []byte `json:"entry,omitempty"`
 }
 
 // NewSignInRequest is the device's side: relayKey's SPKI beside the rest.
@@ -284,6 +288,19 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 			return nil, i.refuse(refusal, name+" is another person's or app's")
 		}
 		groups = n.groups
+	} else if req.Entry != nil && i.held() {
+		// A join entry (People.tla AppendJoin; lane RH3): the log's
+		// invite, for the person the IdP signed in, names the machine.
+		var why string
+		if name, why = i.joinEntry(req.Entry, pub, dev.Person); why == "" {
+			if _, err := i.appendLog(req.Entry, now); err != nil {
+				why = err.Error()
+			}
+		}
+		if why != "" {
+			tr("refuse", "", "invite", pub)
+			return nil, i.refuse(refusal, why)
+		}
 	} else {
 		// A new key is a join (People.tla Join, JoinNeedsInvite): the
 		// person's invite, its role (BIND:people.invite, people.role).

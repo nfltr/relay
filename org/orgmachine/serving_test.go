@@ -5,7 +5,6 @@ package orgmachine_test
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/x509"
 	"path/filepath"
@@ -30,7 +29,7 @@ func TestServingMachineTakesAnotherProcesssRenewal(t *testing.T) {
 	o.Enrol(t, dir, "web", now, "web")
 	serving, keeper := open(t, dir), open(t, dir)
 	cur, curKey := keeper.Current()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := curKey, error(nil) // a renewal keeps the key the member log admits (lane RH3)
 	if err != nil {
 		t.Fatal(err)
 	}

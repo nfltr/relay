@@ -1,0 +1,207 @@
+// Copyright 2026 nfltr
+// SPDX-License-Identifier: Apache-2.0
+
+package orgenrol
+
+// The member log over the relay (lane RH3; nfltr
+// docs/decisions/root-held-membership-2026-11-28.md section 3): the
+// issuer publishes its chain in orgpki.MemberLogMailbox and appends a
+// signer's entry only on its head (orgpki.Issuer.AppendLog); a signer
+// whose copy is behind is answered with the newer entries, takes them
+// and signs again (People.tla Stale, MemberLog.tla StaleSign).
+
+import (
+	"context"
+	"crypto"
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/nfltr/relay/client/orglog"
+	"github.com/nfltr/relay/org/orgmachine"
+	"github.com/nfltr/relay/org/orgpki"
+)
+
+// signAttempts bounds the catch-ups of one append: each is a newer head
+// another signer took first.
+const signAttempts = 5
+
+// ReadLog is the member log's chain the issuer last published, pinned to
+// root (its genesis names root, or the chain rotated to it): the relay can
+// withhold it, not forge it. nil and no error when none is published.
+func ReadLog(ctx context.Context, mb Mailbox, orgID string, root crypto.PublicKey, wait time.Duration) (*orglog.Log, error) {
+	data, err := latest(ctx, mb, orgpki.MemberLogMailbox(orgID), wait)
+	if err != nil || data == nil {
+		return nil, err
+	}
+	var m orgpki.LogMessage
+	if err := json.Unmarshal(data, &m); err != nil {
+		return nil, fmt.Errorf("the member log message: %w", err)
+	}
+	return orgpki.PinMemberLog(root, m.Lines)
+}
+
+// SendLog posts one entry for the issuer to append and waits for its
+// answer (orgpki.LogAnswer); a refusal is an error (orglog.ErrStale when
+// the entry was signed on another head: the answer carries the newer
+// entries).
+func SendLog(ctx context.Context, mb Mailbox, orgID string, line []byte, wait time.Duration) (orgpki.LogAnswer, error) {
+	a, err := exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Log: &orgpki.LogAppend{Line: line}}, wait)
+	var la orgpki.LogAnswer
+	if a.Log != nil {
+		la = *a.Log
+	}
+	if err != nil && a.Refused == "" {
+		return la, err
+	}
+	if a.Refused != "" {
+		if !la.Appended && len(la.Newer) > 0 {
+			return la, fmt.Errorf("%w: %s", orglog.ErrStale, a.Refused)
+		}
+		return la, fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
+	}
+	return la, nil
+}
+
+// Append signs an entry on the head of l (sign: the signer's entry on
+// prev at n) and has the issuer append it; a stale answer's newer
+// entries are merged into l and the entry signed again on the new head
+// ("the log moved, approve again": sign may prompt). l is the caller's
+// pinned copy (ReadLog), brought up to the issuer's head.
+func Append(ctx context.Context, mb Mailbox, orgID string, l *orglog.Log, sign func(prev string, n uint64) ([]byte, error), wait time.Duration) error {
+	for range signAttempts {
+		prev, n := l.Head()
+		line, err := sign(prev, n)
+		if err != nil {
+			return err
+		}
+		a, err := SendLog(ctx, mb, orgID, line, wait)
+		if errors.Is(err, orglog.ErrStale) {
+			if err := l.Merge(a.Newer...); err != nil {
+				return fmt.Errorf("the issuer's newer entries: %w", err)
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		return l.Merge(line)
+	}
+	return fmt.Errorf("%w: the log moved %d times while signing; try again", orglog.ErrStale, signAttempts)
+}
+
+// JoinByCode enrols this machine into dir as name by an add code: the
+// code's one-shot key signs a redeem entry of the machine's new key on
+// the head of the log the issuer published (pinned to the organisation's
+// root, checked against pins), the issuer appends it and certifies that
+// key (orgpki.Issuer.EnrolByLog); a stale head is caught up and signed
+// again. The machine keeps the log the answer carries (LogFile): what
+// admits it. Run again, it asks again with the same key (JoinKeyFile).
+func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID string, code ed25519.PrivateKey, name string, wait time.Duration, now func() time.Time) (*x509.Certificate, error) {
+	ctx, cancel := context.WithTimeout(ctx, wait)
+	defer cancel()
+	ver, root, rm, cm, err := trust(ctx, mb, orgID, pins, time.Time{}, wait, now)
+	if err != nil {
+		return nil, err
+	}
+	l, err := ReadLog(ctx, mb, orgID, root.PublicKey, min(pollWait, wait))
+	if err != nil {
+		return nil, err
+	}
+	if l == nil {
+		return nil, errors.New("the issuer has published no member log: the code cannot be redeemed (the relay withholds it, or the issuer is not serving)")
+	}
+	codeID, err := orglog.KeyID(code.Public())
+	if err != nil {
+		return nil, err
+	}
+	reqID := randomID()
+	key, _, err := pendingKey(dir, JoinKeyFile, "Code", codeID, reqID)
+	if err != nil {
+		return nil, err
+	}
+	csr, err := csrOf(key)
+	if err != nil {
+		return nil, err
+	}
+	mk, err := orglog.EncodeKey(key.Public())
+	if err != nil {
+		return nil, err
+	}
+	org := orgpki.LogID(l)
+	var a orgpki.Answer
+	for range signAttempts {
+		prev, n := l.Head()
+		entry, err := orgpki.SignLogEntry(code, org, prev, n, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now())
+		if err != nil {
+			return nil, err
+		}
+		a, err = exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Enrol: &orgpki.EnrolRequest{CSR: csr, Entry: entry}}, min(AnswerWait, wait))
+		if a.Refused != "" && a.Log != nil && !a.Log.Appended && len(a.Log.Newer) > 0 {
+			if err := l.Merge(a.Log.Newer...); err != nil {
+				return nil, fmt.Errorf("the issuer's newer entries: %w", err)
+			}
+			continue
+		}
+		if a.Refused != "" {
+			_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // refused: the code answers this key no more
+			return nil, fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
+		}
+		if err != nil {
+			return nil, err
+		}
+		break
+	}
+	if a.Cert == nil {
+		return nil, fmt.Errorf("%w: the log moved %d times while redeeming; try again", orglog.ErrStale, signAttempts)
+	}
+	if _, err := ver.TakeLog(a.MemberLog); err != nil { // what the machine will hold: it must admit the key
+		return nil, fmt.Errorf("the answer's member log: %w", err)
+	}
+	if err := orgmachine.Checked(ver, a.Cert, a.Issuer, a.HostCert, key, name, now()); err != nil {
+		return nil, fmt.Errorf("the answer: %w", err)
+	}
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
+		return nil, err
+	}
+	_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // installed: the machine's key now
+	return x509.ParseCertificate(a.Cert)
+}
+
+// followLog takes every chain the issuer publishes into m (catch-up: a
+// removal or a move the machine's sessions must see; orgmachine
+// TakeGossip keeps only what the machine's pinned log takes).
+func followLog(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every time.Duration, logger *slog.Logger) {
+	follow(ctx, mb, orgpki.MemberLogMailbox(m.OrgID()), every, func(p []byte) error {
+		var msg orgpki.LogMessage
+		if err := json.Unmarshal(p, &msg); err != nil {
+			return err
+		}
+		_, err := m.TakeGossip(msg.Lines, nil)
+		return err
+	}, m.Changed, logger)
+}
+
+// joinEntry is the device's join entry of key as name, signed by the
+// invite's one-shot key on l's head.
+func joinEntry(l *orglog.Log, invite string, key ed25519.PrivateKey, name string, now time.Time) ([]byte, error) {
+	if name == "" {
+		return nil, errors.New("a join under a member log names the machine (Pins.Name)")
+	}
+	ik, err := orgpki.InviteKey(invite)
+	if err != nil {
+		return nil, err
+	}
+	mk, err := orglog.EncodeKey(key.Public())
+	if err != nil {
+		return nil, err
+	}
+	prev, n := l.Head()
+	return orgpki.SignLogEntry(ik, orgpki.LogID(l), prev, n, orglog.OpJoin, orglog.Join{Key: mk, Machine: name}, now)
+}

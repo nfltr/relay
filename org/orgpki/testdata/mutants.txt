@@ -154,12 +154,12 @@ policy-not-carried | status.go | 		CRL: StatusCRL{Number: i.crlNumber, NextUpdat
 # and svc.apprall): the issuer's (grant.go, issuer.go) and the serving
 # agent's check (client/orgid grant.go, verify.go), whose tests are here.
 grant-any-signer | ../../client/orgid/grant.go | 	chains, err := v.verify(g, issuer, "", now) // BIND:svc.grantsig | 	chains, err := [][]*x509.Certificate{{g, issuer, v.root}}, error(nil) | TestSvcAccessModelBindingsGrants
-grant-any-holder | ../../client/orgid/grant.go | 	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), gr.Who != PrincipalOf(client): // BIND:svc.grantwho | 	case false: | TestSvcAccessModelBindingsGrants
-grant-any-service | ../../client/orgid/grant.go | 	case !slices.Contains(services, gr.Service) || !matches(gr.Where, self): // BIND:svc.grantsvc | 	case false: | TestSvcAccessModelBindingsGrants
-grant-no-expiry-check | ../../client/orgid/grant.go | 	case !now.Before(g.NotAfter): // Grant.tla Open: now < until (crypto/x509 admits at NotAfter itself) | 	case false: | TestGrantRequestApproveAdmit
-grant-no-rev-check | ../../client/orgid/grant.go | 	case crl.revoked[g.SerialNumber.String()]: | 	case false: | TestGrantRevokedAndRemoved
-grant-stale-list-admits | ../../client/orgid/grant.go | 	case !now.Before(crl.next): | 	case false: | TestGrantStaleListRefused
-grant-until-uncapped | ../../client/orgid/grant.go | 	for _, t := range []time.Time{client.Until, chains[0][0].NotAfter, chains[0][1].NotAfter, chains[0][len(chains[0])-1].NotAfter} { | 	for _, t := range []time.Time{client.Until} { | TestGrantRequestApproveAdmit
+grant-any-holder | ../../client/orgid/grant.go | 	case gr.Who != a.Who: // BIND:svc.grantwho | 	case false: | TestSvcAccessModelBindingsGrants
+grant-any-service | ../../client/orgid/grant.go | 	case gr.Where != a.Where || gr.Service != a.Service: // BIND:svc.grantsvc | 	case false: | TestSvcAccessModelBindingsGrants
+grant-no-expiry-check | ../../client/orgid/grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case false: | TestGrantRequestApproveAdmit
+grant-no-rev-check | ../../client/orgid/grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestGrantRevokedAndRemoved
+grant-stale-list-admits | ../../client/orgid/grant.go | 	case !now.Before(crl.next): // the issuer's deny, as for its leaf | 	case false: | TestGrantStaleListRefused
+grant-until-uncapped | ../../client/orgid/grant.go | 	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until)) | 	until := minTime(a.Until, g.NotAfter) | TestGrantUntilCappedByTheCRL
 grant-as-machine | ../../client/orgid/verify.go | 	if isGrant(leaf) { // a grant (grant.go) is never a machine's certificate | 	if false { | TestGrantRequestApproveAdmit
 issuer-no-replay-set | grant.go | 	case req.answered != "": // Grant.tla Sign: ap.id \notin used (issuer-no-replay-set, issuer-signs-denied) | 	case false: | TestGrantRefusals
 issuer-any-approver | grant.go | 	case !(owner && a.Act == GrantDeny) && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver) | 	case false: | TestGrantRefusals
@@ -199,3 +199,14 @@ truncation-unseen | status.go | 	if _, ok := i.heads[st.Head]; ok || (!i.restore
 # the held policy again under the new root, only the old root's.
 rotate-drops-rules | issuer.go | 	if pol != nil { | 	if false { | TestRotationCarriesTheRootsPolicy
 rotate-carries-unsigned | policy.go | 	p, err := orgid.VerifyPolicy(*i.policy, i.root, i.orgID) | 	var p orgid.Policy; err := json.Unmarshal(i.policy.Body, &p) | TestRotationCarriesTheRootsPolicy
+# Lane RH3: the issuer as the member log's sequencer (memberlog.go;
+# spec/onegroup/GroupIssuer.tla and spec/people/People.tla, the same names).
+append-stale | memberlog.go | 	if err := i.mlog.log.Append(line, now); err != nil { | 	if err := i.mlog.log.Merge(line); err != nil { | TestMemberLogAppendIsCompareAndSet
+leaf-unlogged-key | issuer.go | 	name, groups, dev, err := i.logGate(name, groups, dev, pub) // GroupIssuer.tla LeafLogged | 	err := error(nil) | TestLeafOnlyForLoggedKey
+removal-not-listed | memberlog.go | 		case !ok: | 		case !ok && false: | TestLogRemovalListsTheLeaf
+# leaf-removed-key and renew-old-groups are TLA+ only: in Go two guards
+# stand in one step (applyLogged revokes or regroups the issuer's name as the
+# entry is appended, and logGate takes the log's word), so planting either
+# alone changes no outcome; removal-not-listed and move-keeps-old-cert plant
+# the first (log-move-keeps-old-cert: GroupIssuer.tla move-keeps-old-cert on the log path; the order path keeps the name).
+log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.groups): | 		case false: | TestLogMoveRenewsIntoItsGroups

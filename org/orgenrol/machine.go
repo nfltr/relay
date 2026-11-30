@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 	"github.com/nfltr/relay/org/internal/orgfiles"
 	"github.com/nfltr/relay/org/orgmachine"
 	"github.com/nfltr/relay/org/orgpki"
@@ -35,6 +36,9 @@ import (
 type Pins struct {
 	Root, Recovery string
 	MachineID      string
+	// Name is the machine's name in the member log for a join by an
+	// invite under one (JoinSignIn; lane RH3).
+	Name string
 }
 
 func csrOf(key ed25519.PrivateKey) ([]byte, error) {
@@ -181,7 +185,7 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 		traceJoinEnd(orgID, dir, er.TokenID, "failed", a)
 		return Joined{}, fmt.Errorf("the answer: %w", err)
 	}
-	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key}); err != nil {
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
 		traceJoinEnd(orgID, dir, er.TokenID, "failed", a)
 		return Joined{}, err
 	}
@@ -402,6 +406,7 @@ func (k Keeper) Run(ctx context.Context) {
 	defer follows.Wait() // nothing of Run writes the machine's directory once it returned (TestKeeperRunJoinsItsFollows)
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) }) // auditship.go
+	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })       // memberlog.go
 	follows.Go(func() {
 		follow(ctx, k.Mailbox, orgpki.RootMailbox(org), k.FollowEvery, func(p []byte) error {
 			var rm orgpki.RootMessage
@@ -511,6 +516,9 @@ func (k Keeper) renew(ctx context.Context, move string) error {
 	if err != nil {
 		return err
 	}
+	if m.HoldsLog() { // the log admits this machine's key, not a new one (orgpki logGate; lane RH3)
+		key = curKey
+	}
 	csr, err := csrOf(key)
 	if err != nil {
 		return err
@@ -589,14 +597,40 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 			return nil, err
 		}
 	}
-	a, err := exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), SignIn: &sr}, wait)
+	var l *orglog.Log
+	if invite != "" { // under a member log the invite's key signs the join entry (lane RH3)
+		if l, err = ReadLog(ctx, mb, orgID, root.PublicKey, 0); err != nil { // what the relay holds now: none, the roster's invite
+			return nil, err
+		}
+	}
+	var a orgpki.Answer
+	for range signAttempts {
+		if l != nil {
+			if sr.Entry, err = joinEntry(l, invite, key, pins.Name, now()); err != nil {
+				return nil, err
+			}
+		}
+		a, err = exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), SignIn: &sr}, wait)
+		if l != nil && a.Log != nil && !a.Log.Appended && len(a.Log.Newer) > 0 {
+			if err := l.Merge(a.Log.Newer...); err != nil {
+				return nil, fmt.Errorf("the issuer's newer entries: %w", err)
+			}
+			continue
+		}
+		break
+	}
 	if err != nil {
 		return nil, err
+	}
+	if a.MemberLog != nil {
+		if _, err := ver.TakeLog(a.MemberLog); err != nil {
+			return nil, fmt.Errorf("the answer's member log: %w", err)
+		}
 	}
 	if err := orgmachine.Checked(ver, a.Cert, a.Issuer, a.HostCert, key, "", now()); err != nil {
 		return nil, fmt.Errorf("the answer: %w", err)
 	}
-	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key}); err != nil {
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
 		return nil, err
 	}
 	return x509.ParseCertificate(a.Cert)
