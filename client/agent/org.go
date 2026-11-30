@@ -9,6 +9,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/nfltr/relay/client/orggossip"
 	"log/slog"
 	"net"
 	"strings"
@@ -17,7 +18,6 @@ import (
 
 	"github.com/nfltr/link/peerlink"
 	"github.com/nfltr/relay/client/orgaudit"
-	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/tlsend"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
@@ -106,7 +106,7 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 		return nil, err
 	}
 	protos := bind.protos(cert)
-	if _, ok := o.(orgid.Gossiper); ok {
+	if _, ok := o.(orggossip.Gossiper); ok {
 		protos = gossipProtos(protos)
 	}
 	return &tls.Config{
@@ -136,13 +136,13 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 }
 
 // gossipProtos are protos, each a stream service's offered first with
-// orgid.GossipALPNSuffix: a client that offers it runs the session's head
+// orggossip.GossipALPNSuffix: a client that offers it runs the session's head
 // exchange (serverGossip), an older one meets the plain protocol.
 func gossipProtos(protos []string) []string {
 	var out []string
 	for _, p := range protos {
 		if !strings.HasPrefix(p, DatagramALPNPrefix) {
-			out = append(out, p+orgid.GossipALPNSuffix)
+			out = append(out, p+orggossip.GossipALPNSuffix)
 		}
 		out = append(out, p)
 	}
@@ -154,11 +154,11 @@ func gossipProtos(protos []string) []string {
 // client's entries and CRL of issuers, then admit checks the client again
 // before the session's first byte; its refusal is the session's.
 func serverGossip(tc *tlsend.Conn, o Org, admit func() error) error {
-	g, ok := o.(orgid.Gossiper)
-	if !ok || !strings.HasSuffix(tc.ConnectionState().NegotiatedProtocol, orgid.GossipALPNSuffix) {
+	g, ok := o.(orggossip.Gossiper)
+	if !ok || !strings.HasSuffix(tc.ConnectionState().NegotiatedProtocol, orggossip.GossipALPNSuffix) {
 		return nil
 	}
-	_, err := orgid.ExchangeHeads(tc, g, true, admit)
+	_, err := orggossip.ExchangeHeads(tc, g, true, admit)
 	return err
 }
 

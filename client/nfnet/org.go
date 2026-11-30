@@ -8,6 +8,7 @@ import (
 	"crypto/tls"
 	"crypto/x509"
 	"errors"
+	"github.com/nfltr/relay/client/orggossip"
 	"net"
 	"strings"
 	"time"
@@ -195,23 +196,23 @@ func (d *Dialer) openAnswered(ctx context.Context, open *pb.TCPData) (net.Conn, 
 }
 
 // gossip runs the session's head exchange when the server negotiated it
-// (orgid.ExchangeHeads, root-held membership section 2): org takes the
+// (orggossip.ExchangeHeads, root-held membership section 2): org takes the
 // server's entries and CRL of issuers, the server the client's. Its
 // refusal after the exchange, or its check's alert read here, is the
 // server's refusal of this machine (CodeE2EEClientRefused).
 func (c *Conn) gossip(ctx context.Context, org *orgid.Identity) error {
-	if !strings.HasSuffix(c.tc.ConnectionState().NegotiatedProtocol, orgid.GossipALPNSuffix) {
+	if !strings.HasSuffix(c.tc.ConnectionState().NegotiatedProtocol, orggossip.GossipALPNSuffix) {
 		return nil
 	}
 	if dl, ok := ctx.Deadline(); ok {
 		_ = c.tc.SetDeadline(dl)
 		defer func() { _ = c.tc.SetDeadline(time.Time{}) }()
 	}
-	_, err := orgid.ExchangeHeads(c.tc, org, false, nil)
+	_, err := orggossip.ExchangeHeads(c.tc, org, false, nil)
 	switch {
 	case err == nil:
 		return nil
-	case errors.Is(err, orgid.ErrGossipRefused):
+	case errors.Is(err, orggossip.ErrGossipRefused):
 		return &Error{Code: CodeE2EEClientRefused, Message: "the service refused this machine after the session's head exchange (the organisation's member log, or its CRL of issuers, no longer admits it): " + err.Error(), Err: err}
 	case ctx.Err() != nil:
 		return &Error{Code: CodeUnreachable, Message: "no head exchange within the open timeout (trace " + c.trace + ")", Err: ctx.Err()}
