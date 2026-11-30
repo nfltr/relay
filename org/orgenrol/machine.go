@@ -424,8 +424,9 @@ func (k Keeper) Run(ctx context.Context) {
 	var follows sync.WaitGroup
 	defer follows.Wait() // nothing of Run writes the machine's directory once it returned (TestKeeperRunJoinsItsFollows)
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
-	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) }) // auditship.go
-	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })       // memberlog.go
+	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })      // auditship.go
+	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })            // memberlog.go
+	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, k.Logger) }) // checkpoint.go
 	follows.Go(func() {
 		follow(ctx, k.Mailbox, orgpki.RootMailbox(org), k.FollowEvery, func(p []byte) error {
 			var rm orgpki.RootMessage

@@ -18,6 +18,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -343,5 +344,64 @@ func TestIssuerCarriesTheCheckpoint(t *testing.T) {
 	check(t, err)
 	if err := SendCheckpoint(f.ctx, f.relay, f.org.id, forged, hang); !errors.Is(err, orgpki.ErrRefused) {
 		t.Fatalf("a stranger's checkpoint: %v, want refused", err)
+	}
+}
+
+// TestAdminMachineRenewsTheCheckpoint (lane CHECKPOINT, MemberLog.tla
+// Renew): a machine the root delegated as an admin signs a new checkpoint
+// once the one it holds is 3 days old, the issuer carries it and the
+// machine holds it; before then, and on a machine that is no admin, none.
+func TestAdminMachineRenewsTheCheckpoint(t *testing.T) {
+	f := newLogFleet(t)
+	dir := filepath.Join(t.TempDir(), "adm")
+	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "adm-1", hang, f.clk.Now)
+	check(t, err)
+	m, err := orgmachine.Open(dir)
+	check(t, err)
+	if renewed, err := RenewCheckpoint(f.ctx, f.relay, m, f.clk.Now().Add(orglog.CheckpointRenew), hang); err != nil || renewed {
+		t.Fatalf("a machine that is no admin: %v %v", renewed, err)
+	}
+	key, err := orglog.EncodeKey(c.PublicKey)
+	check(t, err)
+	f.append(t, f.log, orglog.OpDelegate, orglog.Delegate{Key: key, Person: "owner@example.com", Machine: "adm-1"})
+	eventually(t, "the machine takes the delegation", func() bool {
+		l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+		if err != nil || l == nil || len(l.State().Admins) == 0 {
+			return false
+		}
+		_, err = m.TakeGossip(l.Lines(), nil, nil)
+		return err == nil
+	})
+	at, _, ok := m.Verifier().CheckpointTime()
+	if !ok {
+		t.Fatal("the machine holds no checkpoint")
+	}
+	if renewed, err := RenewCheckpoint(f.ctx, f.relay, m, at.Add(orglog.CheckpointRenew-time.Minute), hang); err != nil || renewed {
+		t.Fatalf("before 3 days: %v %v", renewed, err)
+	}
+	later := at.Add(orglog.CheckpointRenew)
+	if renewed, err := RenewCheckpoint(f.ctx, f.relay, m, later, hang); err != nil || !renewed {
+		t.Fatalf("at 3 days: %v %v", renewed, err)
+	}
+	if got, _, _ := m.Verifier().CheckpointTime(); !got.Equal(later) {
+		t.Fatalf("the machine holds a checkpoint of %s, want %s", got, later)
+	}
+	_, cp, err := ReadLogCheckpoint(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), hang)
+	check(t, err)
+	if p, err := orglog.ParseCheckpoint(cp); err != nil || !p.Time().Equal(later) {
+		t.Fatalf("the issuer carries %v %v, want the admin's renewal", p, err)
+	}
+}
+
+// TestCheckpointWarning: from 5 days the keeper and nfltr org status warn
+// that the machine stops admitting at the lapse.
+func TestCheckpointWarning(t *testing.T) {
+	at := time.Date(2026, 11, 30, 0, 0, 0, 0, time.UTC)
+	until := at.Add(orglog.MaxCheckpointLife)
+	if w := CheckpointWarning(at, until, at.Add(orglog.CheckpointWarn-time.Second)); w != "" {
+		t.Fatalf("before 5 days: %q", w)
+	}
+	if w := CheckpointWarning(at, until, at.Add(orglog.CheckpointWarn)); !strings.Contains(w, "2026-12-07T00:00:00Z") {
+		t.Fatalf("at 5 days: %q", w)
 	}
 }
