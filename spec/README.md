@@ -1604,12 +1604,14 @@ refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 | `NothingLost` | rotation drops only lines the issuer holds | `rotate-unacked` |
 | `OneLog` | rotation never starts a new log | `rotate-all` (the last line dropped too) |
 | `OpenIsAdmitted` | every open line is an admitted session's | `refused-as-open` (AuditLogRefused: a refusal written as a session's open) |
+| `ServedIsDurable` | a session is served only once its open line is written (finding F1, lane VENDORFLOW2: `FailOpen` refuses it) | `serve-after-failed-write` (the code before: served anyway); trace fixture `reject-auditlog-serve-after-failed-write` |
 | `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent`, `rotate-drops-open` |
 
 Witnesses (violated): `W_LostClose`, `W_CloseThenKilled` (killed between
 its close line and its owner file's prune: recovery writes none),
 `W_IntentOnly` (killed between the owner file and the open line: nothing
-to close), `W_Rotated`, `W_Refused` (AuditLogRefused).
+to close), `W_Rotated`, `W_Refused` (AuditLogRefused), `W_FailedOpen` (an
+open line not written).
 
 ### Environment assumptions
 
@@ -1625,6 +1627,7 @@ to close), `W_Rotated`, `W_Refused` (AuditLogRefused).
 | actions | code |
 |---|---|
 | `Intent`, `OpenLine`, `CloseLine`, `Forget`, `Start` | client/orgaudit/log.go (`Log.Audit`, `Append`, the owner file), its writers org/orgmachine/audit.go and client/orgid/identity.go (`Audit`) |
+| `FailOpen` | client/orgaudit/log.go (`Log.Audit`'s error, `line`), client/agent/org.go (`orgServerConfig`: the TLS handshake refused, `ErrOrgSessionUnrecorded`) |
 | `Refuse` | client/orgaudit/log.go (`Log.Refused`), client/orgid/identity.go and org/orgmachine/audit.go (`AuditRefused`), client/agent/org.go (`orgServerConfig`) |
 | `Recover`, `RecoverDone` | client/orgaudit/log.go (`Log.CloseLost`), org/orgenrol/auditship.go (the keeper's round) |
 | `Ship`, `Rotate` | org/orgenrol/auditship.go (`shipAudit`, `shipOnce`, `unshipped`), client/orgaudit/log.go (`Rotate`) |

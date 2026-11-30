@@ -22,6 +22,10 @@
 \* is one "refused" line under the lock: it opens no session, so nothing
 \* closes it, recovery and rotation pass it (mutant refused-as-open: the
 \* refusal written as a session's open).
+\* An open line the process cannot write (FailOpen: a full disk, no key) is
+\* the session's refusal before its first byte: only a session whose open
+\* line is in the log is served (finding F1, lane VENDORFLOW2; mutant
+\* serve-after-failed-write, the code before: served anyway).
 EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS
@@ -42,7 +46,8 @@ VARIABLES
     st,     \* st[p]: "idle" (not started), "up", "dead"
     of,     \* of[p]: p's owner file exists
     owner,  \* owner[p]: the sessions p's owner file lists
-    ses,    \* ses[s]: "new", "intent", "open", "closing", "done" (its owner's progress)
+    ses,    \* ses[s]: "new", "intent", "open" (served), "closing", "done",
+            \* "failed" (its open line not written: refused)
     who,    \* who[s]: the process that opened s
     lock,   \* the log's lock: a process or None
     rots
@@ -64,7 +69,7 @@ TypeOK ==
     /\ base \in 1..Len(log) + 1 /\ acked \in 0..Len(log)
     /\ st \in [Procs -> {"idle", "up", "dead"}]
     /\ of \in [Procs -> BOOLEAN] /\ owner \in [Procs -> SUBSET Sess]
-    /\ ses \in [Sess -> {"new", "intent", "open", "closing", "done"}]
+    /\ ses \in [Sess -> {"new", "intent", "open", "closing", "done", "failed"}]
     /\ who \in [Sess -> Procs \cup {None}]
     /\ lock \in Procs \cup {None}
 
@@ -102,6 +107,14 @@ OpenLine(p, s) ==
        ELSE Write([k |-> "open", s |-> s, lost |-> FALSE]) /\ UNCHANGED owner
     /\ lock' = None /\ ses' = [ses EXCEPT ![s] = "open"]
     /\ UNCHANGED <<base, acked, st, of, who, rots>>
+
+\* ... or its open line is not written: the lock is released and the
+\* session refused, its owner file still listing it (nothing to close).
+FailOpen(p, s) ==
+    /\ st[p] = "up" /\ lock = p /\ ses[s] = "intent" /\ who[s] = p
+    /\ lock' = None
+    /\ ses' = [ses EXCEPT ![s] = IF Mutant = "serve-after-failed-write" THEN "open" ELSE "failed"]
+    /\ UNCHANGED <<log, base, acked, logs, st, of, owner, who, rots>>
 
 \* The session ended: under the lock its close line, then the owner file
 \* forgets it.
@@ -176,7 +189,7 @@ Rotate(p) ==
 
 Next ==
     \/ \E p \in Procs : Start(p) \/ Crash(p) \/ Rotate(p) \/ Refuse(p)
-    \/ \E p \in Procs, s \in Sess : Intent(p, s) \/ OpenLine(p, s) \/ CloseLine(p, s) \/ Forget(p, s)
+    \/ \E p \in Procs, s \in Sess : Intent(p, s) \/ OpenLine(p, s) \/ FailOpen(p, s) \/ CloseLine(p, s) \/ Forget(p, s)
     \/ \E p, q \in Procs, s \in Sess : Recover(p, q, s)
     \/ \E p, q \in Procs : RecoverDone(p, q)
     \/ ShipSome
@@ -210,6 +223,10 @@ NothingLost == base <= acked + 1
 \* Every open line is an admitted session's: a refusal opens none.
 OpenIsAdmitted == \A i \in 1..Len(log) : log[i].k = "open" => ses[log[i].s] # "new"
 
+\* A session is served only once its open line is written: durable before
+\* its first byte (finding F1).
+ServedIsDurable == \A s \in Sess : ses[s] \in {"open", "closing", "done"} => Idx("open", s) # {}
+
 \* The machine keeps one log: rotation never starts a new one.
 OneLog == logs <= 1
 
@@ -225,4 +242,5 @@ W_CloseThenKilled == ~\E p \in Procs, s \in Sess : st[p] = "dead" /\ s \in owner
 W_IntentOnly == ~\E p \in Procs, s \in Sess : st[p] = "dead" /\ ses[s] = "intent" /\ who[s] = p /\ ~of[p]
 W_Rotated == ~(base > 1 /\ Len(log) >= base + 1)
 W_Refused == ~\E i \in 1..Len(log) : log[i].k = "refused"
+W_FailedOpen == ~\E s \in Sess : ses[s] = "failed"
 =============================================================================

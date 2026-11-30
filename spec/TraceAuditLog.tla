@@ -5,7 +5,8 @@
 (* trace_on.go), each logged under the log's lock, must be a behaviour of *)
 (* AuditLog, in order. Logged: the owner file's listing (intent), the     *)
 (* open and close lines with their seq (OpenLine, CloseLine: the line's   *)
-(* index is its seq, one log), a refusal's line (refused, Refuse), the    *)
+(* index is its seq, one log), an open line not written (openfail,       *)
+(* FailOpen), a refusal's line (refused, Refuse), the                     *)
 (* owner file's prune (forget), a                                         *)
 (* recovering process's lost close of a gone owner's session (lost,       *)
 (* Recover) and that owner file's deletion (recovered, RecoverDone), a    *)
@@ -34,6 +35,7 @@ Wrote == Len(log') = E.seq
 Step ==
     CASE E.ev = "intent" -> Intent(E.p, E.s)
       [] E.ev = "open" -> OpenLine(E.p, E.s) /\ Wrote
+      [] E.ev = "openfail" -> FailOpen(E.p, E.s)
       [] E.ev = "close" -> CloseLine(E.p, E.s) /\ Wrote
       [] E.ev = "forget" -> Forget(E.p, E.s)
       [] E.ev = "refused" -> Refuse(E.p) /\ Wrote

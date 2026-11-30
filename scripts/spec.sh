@@ -961,6 +961,7 @@ INVARIANTS
     LiveOpenNotClosed
     NothingLost
     OpenIsAdmitted
+    ServedIsDurable
     OneLog
     TraceUnfinished
 CFG
@@ -996,7 +997,7 @@ CFG
 # machine directory's trace and every process's move trace accepted.
 # Not traced: tests that plant lines or owner files the recorder never
 # saw (a crafted log, an edited line).
-AUDIT_CLIENT_TESTS='TestKilledProcessSessionClosedLost TestKilledBetweenStepsClosedOnce TestAuditRotationKeepsTheLog TestRefusedClientOneLineAMinute'
+AUDIT_CLIENT_TESTS='TestKilledProcessSessionClosedLost TestKilledBetweenStepsClosedOnce TestAuditRotationKeepsTheLog TestRefusedClientOneLineAMinute TestAuditOpenNotWrittenIsError'
 AUDIT_ORG_TESTS='TestAuditReachesTheIssuer TestAuditFollowsTheMove TestAuditNotTakenAfterTheFence TestSDKOnlyMachineShipsItsAudit'
 auditrun() {
 	for m in AuditLog MoveAudit; do
@@ -1415,7 +1416,9 @@ mutants)
 		expect AUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
 	done
 	cfg=
-	for w in W_LostClose W_CloseThenKilled W_IntentOnly W_Rotated; do
+	# Lane VENDORFLOW2 (finding F1): a session served after its open line failed.
+	expect AUDIT:serve-after-failed-write -e 's/Mutant = "none"/Mutant = "serve-after-failed-write"/'
+	for w in W_LostClose W_CloseThenKilled W_IntentOnly W_Rotated W_FailedOpen; do
 		expect witness:$w -e "s/^    OneLog\$/    $w/"
 	done
 	# Lane ONEREVOKE: a refused client's line written as a session's open.
