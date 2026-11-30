@@ -6,7 +6,7 @@ require (
 	github.com/flynn/noise v1.1.0
 	github.com/jackpal/gateway v1.2.0
 	github.com/nfltr/link v0.14.1
-	github.com/nfltr/link/pathswitch v0.1.6
+	github.com/nfltr/link/pathswitch v0.1.7-0.20261130062828-fdae673d6712
 	github.com/nfltr/link/peerlink/quiclink v0.10.1
 	github.com/nfltr/quic-go v0.63.1-nfltr.11
 	github.com/nfltr/relay/proto v0.23.2
