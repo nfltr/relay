@@ -96,7 +96,7 @@ trailer-from-client | org_identity.go | 		dropIdentity(b.req.Trailer) | 		_ = b.
 connection-token | org_identity.go | 				if tok = strings.TrimSpace(tok); tok != "" && !isIdentity(tok) { | 				if tok = strings.TrimSpace(tok); tok != "" { | TestSvcAccessModelBindings
 switched-buffered | org_identity.go | 			_, err := io.Copy(out, br) // each read as it comes: a frame waits for no other | 			_, err := io.Copy(w, br); _ = w.Flush() | TestIdentityHTTPUpgrade
 # The session audit (OrgAuditor; nfltr docs/decisions/service-access-2026-11-25.md "SA5").
-audit-no-bytes | org.go | 		e.In, e.Out = tc.Bytes() | 		_ = tc | TestOrgSessionAudited
+audit-no-bytes | org.go | 		e.In, e.Out = in-gin, out-gout | 		_, _, _, _ = in, gin, out, gout | TestOrgSessionAudited
 audit-no-revoke-reason | org.go | 				cut(orgaudit.ReasonRevoked) | 				cut(orgaudit.ReasonExpiry) | TestOrgSessionAudited
 audit-not-ended | org.go | 		end(e) | 		_ = end | TestOrgSessionAudited
 no-gossip-recheck | org.go | 		u, err := p.org.CheckClient(adm.certs, p.services, time.Now()) | 		u, err := adm.until, error(nil) | TestOrgSessionHeadExchange
