@@ -65,3 +65,97 @@ func TestExchangeHeads(t *testing.T) {
 		t.Fatalf("a removal the client carries: client %v, server %v, took %q", cerr, serr, s.took)
 	}
 }
+
+// vendorFake is a fake that proves its organisation (a client) and takes
+// another's (a server).
+type vendorFake struct {
+	fake
+	proof    VendorProof
+	tookOrg  string
+	tookP    VendorProof
+	takeErr  error
+	linesAsk int
+}
+
+func (f *vendorFake) VendorProof() VendorProof { return f.proof }
+func (f *vendorFake) TakeVendor(org string, _ Gossip, p VendorProof) error {
+	f.tookOrg, f.tookP = org, p
+	return f.takeErr
+}
+func (f *vendorFake) GossipLines(h string, n uint64) [][]byte {
+	f.linesAsk++
+	return f.fake.GossipLines(h, n)
+}
+
+func pipe(t *testing.T, server func(net.Conn) error, client func(net.Conn) error) (cerr, serr error) {
+	t.Helper()
+	a, b := net.Pipe()
+	defer a.Close()
+	defer b.Close()
+	_ = a.SetDeadline(time.Now().Add(5 * time.Second))
+	_ = b.SetDeadline(time.Now().Add(5 * time.Second))
+	done := make(chan error, 1)
+	go func() { done <- server(b) }()
+	cerr = client(a)
+	return cerr, <-done
+}
+
+// TestCrossOrgExchange (lane VENDORFLOW2): between two organisations the
+// client sends its proof and the server none of its log; the server takes
+// the proof, then checks the client: its verdict is the client's answer,
+// whether the server waited for the proof (ServeVendor) or had admitted
+// the client already (ExchangeHeads). A server that takes no other
+// organisation refuses; a waiting server sends a client that names its own
+// organisation nothing.
+func TestCrossOrgExchange(t *testing.T) {
+	newPair := func() (*vendorFake, *vendorFake) {
+		c := &vendorFake{fake: fake{g: Gossip{Head: "v9", N: 9, Org: "vendor"}, lines: [][]byte{[]byte("vendor-line")}},
+			proof: VendorProof{Root: []byte("r"), Entries: [][]byte{[]byte("vendor-line")}}}
+		s := &vendorFake{fake: fake{g: Gossip{Head: "c3", N: 3, Org: "customer"}, lines: [][]byte{[]byte("customer-line")}}}
+		return c, s
+	}
+	for _, waiting := range []bool{true, false} {
+		c, s := newPair()
+		admitted := 0
+		admit := func() error { admitted++; return nil }
+		serve := func(conn net.Conn) error { _, err := ExchangeHeads(conn, s, true, admit); return err }
+		if waiting {
+			serve = func(conn net.Conn) error { return ServeVendor(conn, s, admit) }
+		}
+		cerr, serr := pipe(t, serve, func(conn net.Conn) error { _, err := ExchangeHeads(conn, c, false, nil); return err })
+		if cerr != nil || serr != nil || s.tookOrg != "vendor" || string(s.tookP.Root) != "r" || admitted != 1 {
+			t.Fatalf("waiting %v: client %v, server %v, took %q, admitted %d", waiting, cerr, serr, s.tookOrg, admitted)
+		}
+		if s.linesAsk != 0 || c.takes != 0 || s.takes != 0 {
+			t.Fatalf("waiting %v: the server's log asked %d times; takes %d, %d", waiting, s.linesAsk, c.takes, s.takes)
+		}
+		c, s = newPair()
+		_, serr = pipe(t, func(conn net.Conn) error {
+			return ServeVendor(conn, s, func() error { return errors.New("no grant") })
+		}, func(conn net.Conn) error { _, err := ExchangeHeads(conn, c, false, nil); return err })
+		if !errors.Is(serr, ErrGossipRefused) {
+			t.Fatalf("a refused check: server %v", serr)
+		}
+		c, s = newPair()
+		s.takeErr = errors.New("not wanted")
+		cerr, _ = pipe(t, serve, func(conn net.Conn) error { _, err := ExchangeHeads(conn, c, false, nil); return err })
+		if !errors.Is(cerr, ErrGossipRefused) || admitted != 1 {
+			t.Fatalf("waiting %v: a proof not taken: client %v, admitted %d", waiting, cerr, admitted)
+		}
+	}
+	c := &fake{g: Gossip{Head: "v9", N: 9, Org: "vendor"}}
+	s := &fake{g: Gossip{Head: "c3", N: 3, Org: "customer"}, lines: [][]byte{[]byte("customer-line")}}
+	cerr, serr := run(t, c, s, func() error { return nil })
+	if !errors.Is(cerr, ErrGossipRefused) || !errors.Is(serr, ErrGossipRefused) || len(c.took) != 0 {
+		t.Fatalf("a server that takes no organisation: client %v, server %v, took %q", cerr, serr, c.took)
+	}
+	cv, sv := &vendorFake{fake: fake{g: Gossip{Head: "c1", N: 1, Org: "customer"}}}, &vendorFake{fake: fake{g: Gossip{Head: "c3", N: 3, Org: "customer"}, lines: [][]byte{[]byte("customer-line")}}}
+	_, serr = pipe(t, func(conn net.Conn) error {
+		err := ServeVendor(conn, sv, func() error { return nil })
+		_ = conn.Close() // as the agent does: the session ends
+		return err
+	}, func(conn net.Conn) error { _, err := ExchangeHeads(conn, cv, false, nil); return err })
+	if !errors.Is(serr, ErrNotCrossOrg) || sv.linesAsk != 0 || len(cv.took) != 0 {
+		t.Fatalf("a waiting server, a client naming its organisation: %v, lines asked %d, client took %q", serr, sv.linesAsk, cv.took)
+	}
+}

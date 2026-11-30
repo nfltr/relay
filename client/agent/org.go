@@ -83,10 +83,36 @@ var ErrOrgClientRefused = errors.New("e2ee: the organisation does not admit this
 // certificates and when the admission lapses; with audit, end is its
 // open record's close (OrgAuditor), written once the handshake admitted it.
 type orgAdmission struct {
-	certs []*x509.Certificate
-	until time.Time
-	audit bool
-	end   func(orgaudit.End)
+	certs  []*x509.Certificate
+	until  time.Time
+	audit  bool
+	end    func(orgaudit.End)
+	vendor bool // admitted, or not, once the head exchange brought the client's organisation (orggossip.ServeVendor)
+}
+
+// open writes the session's open record (OrgAuditor) for certs to
+// service, now: an error refuses the session before any byte
+// (spec/AuditLog.tla ServedIsDurable).
+func (a *orgAdmission) open(o Org, certs []*x509.Certificate, service string, services []string, now time.Time, logger *slog.Logger) error {
+	au, ok := o.(OrgAuditor)
+	if !ok || !a.audit {
+		return nil
+	}
+	end, err := au.Audit(certs, service, services, now)
+	if err != nil {
+		logger.Warn("e2ee tcp: session refused: its access record was not written", "service", service, "error", err)
+		return fmt.Errorf("%w: %v", ErrOrgSessionUnrecorded, err)
+	}
+	a.end = end
+	return nil
+}
+
+// vendorTaker is o when it takes a client's organisation from the head
+// exchange (orggossip.ServeVendor).
+func vendorTaker(o Org) (orggossip.Gossiper, orggossip.VendorTaker, bool) {
+	g, ok := o.(orggossip.Gossiper)
+	t, tok := o.(orggossip.VendorTaker)
+	return g, t, ok && tok
 }
 
 // close writes the session's close record, when it has an open one.
@@ -132,6 +158,10 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 			}
 			now := time.Now()
 			until, err := o.CheckClient(cs.PeerCertificates, services, now)
+			if _, _, ok := vendorTaker(o); ok && adm.audit && errors.Is(err, orggossip.ErrVendorUnheld) && strings.HasSuffix(cs.NegotiatedProtocol, orggossip.GossipALPNSuffix) {
+				adm.certs, adm.vendor = cs.PeerCertificates, true // a vendor's engineer: decided after the head exchange (serveE2EETCP)
+				return nil
+			}
 			if err != nil {
 				logger.Warn("e2ee tcp: organisation client refused", "error", err)
 				if a, ok := o.(OrgAuditor); ok {
@@ -139,13 +169,8 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 				}
 				return fmt.Errorf("%w: %v", ErrOrgClientRefused, err)
 			}
-			if a, ok := o.(OrgAuditor); ok && adm.audit {
-				end, err := a.Audit(cs.PeerCertificates, bind.service, services, now)
-				if err != nil {
-					logger.Warn("e2ee tcp: session refused: its access record was not written", "service", bind.service, "error", err)
-					return fmt.Errorf("%w: %v", ErrOrgSessionUnrecorded, err)
-				}
-				adm.end = end
+			if err := adm.open(o, cs.PeerCertificates, bind.service, services, now, logger); err != nil {
+				return err
 			}
 			adm.certs, adm.until = cs.PeerCertificates, until
 			return nil
@@ -310,13 +335,25 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		_ = s.Close()
 		return
 	}
-	if err := serverGossip(tc, p.org, func() error {
+	admit := func() error {
 		u, err := p.org.CheckClient(adm.certs, p.services, time.Now())
 		if err == nil {
 			adm.until = u
 		}
 		return err
-	}); err != nil {
+	}
+	gerr := error(nil)
+	if g, _, _ := vendorTaker(p.org); adm.vendor { // the client's organisation first, then its check and record
+		gerr = orggossip.ServeVendor(tc, g, func() error {
+			if err := admit(); err != nil {
+				return err
+			}
+			return adm.open(p.org, adm.certs, p.bind.service, p.services, time.Now(), logger)
+		})
+	} else {
+		gerr = serverGossip(tc, p.org, admit)
+	}
+	if err := gerr; err != nil {
 		logger.Warn("e2ee tcp: organisation client refused after the head exchange", "error", err)
 		if a, ok := p.org.(OrgAuditor); ok {
 			a.AuditRefused(adm.certs, p.bind.service, err, time.Now())

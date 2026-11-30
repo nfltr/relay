@@ -54,14 +54,57 @@ type Gossiper interface {
 }
 
 // Gossip is the first frame of each end: its log's head (id and n; empty
-// when it holds no log), its CRL of issuers (DER; nil: none) and its
-// newest checkpoint (an orglog.Checkpoint line; nil: none).
+// when it holds no log), its CRL of issuers (DER; nil: none), its
+// newest checkpoint (an orglog.Checkpoint line; nil: none) and its log's
+// genesis id (Org; empty from an end of an earlier release).
 type Gossip struct {
 	Head       string `json:"head"`
 	N          uint64 `json:"n"`
 	Issuers    []byte `json:"issuers,omitempty"`
 	Checkpoint []byte `json:"checkpoint,omitempty"`
+	Org        string `json:"org,omitempty"`
 }
+
+// Cross-organisation exchange (nfltr docs/decisions/vendor-access-2026-11-30.md
+// section 2, lane VENDORFLOW2): a vendor's engineer on a customer's
+// grant. When the two Orgs differ, the server sends none of its own log
+// and the client sends a VendorProof: what the serving machine needs to
+// check the client's chain in the vendor's own log (orgid's Vendor
+// verifier), which the client's Gossip's checkpoint and CRL of issuers
+// complete. The server takes it (VendorTaker) only for an organisation a
+// grant its own root or approver signed names, then checks the client
+// again: its verdict is the session's.
+
+// VendorProof is a client's organisation as a serving machine of another
+// one checks it: its root and recovery certificates, the issuer that
+// certified the client and that issuer's CRL (DER), and its log's entries
+// (at most maxGossipFrame in all).
+type VendorProof struct {
+	Root     []byte   `json:"root"`
+	Recovery []byte   `json:"recovery"`
+	Issuer   []byte   `json:"issuer"`
+	CRL      []byte   `json:"crl,omitempty"`
+	Entries  [][]byte `json:"entries"`
+}
+
+// VendorProver is a client's Gossiper that can prove its organisation to
+// a serving machine of another (orgid.Identity).
+type VendorProver interface {
+	VendorProof() VendorProof
+}
+
+// VendorTaker is a serving machine's Gossiper that takes a client's
+// organisation (org, its log's genesis id) from peer, the client's Gossip,
+// and p.
+type VendorTaker interface {
+	TakeVendor(org string, peer Gossip, p VendorProof) error
+}
+
+// ErrVendorUnheld: a client's cross-organisation grant stands, but the
+// serving machine does not hold the client's organisation's log,
+// checkpoint and CRL that admit it; the session's head exchange carries
+// them (ServeVendor).
+var ErrVendorUnheld = errors.New("org: this machine does not hold what admits the client in its own organisation: the session's head exchange carries it")
 
 type gossipEntries struct {
 	Entries [][]byte `json:"entries"`
@@ -80,6 +123,9 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 	var peer Gossip
 	if err := exchange(rw, mine, &peer); err != nil {
 		return false, err
+	}
+	if peer.Org != "" && mine.Org != "" && peer.Org != mine.Org {
+		return false, crossOrg(rw, g, server, peer, admit)
 	}
 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) {
 		return false, nil
@@ -115,6 +161,78 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 		return changed, fmt.Errorf("%w: %s", ErrGossipRefused, v.Refused)
 	}
 	return changed, nil
+}
+
+// crossOrg is ExchangeHeads between two organisations (peer, the
+// client's Gossip): the client sends its VendorProof (none: an empty
+// one) and reads the verdict; the server sends nothing of its own log,
+// takes the proof (VendorTaker; a server that is none refuses) and checks
+// the client again (admit).
+func crossOrg(rw io.ReadWriter, g Gossiper, server bool, peer Gossip, admit func() error) error {
+	if server {
+		var p VendorProof
+		if err := exchange(rw, gossipEntries{}, &p); err != nil {
+			return err
+		}
+		var v gossipVerdict
+		t, ok := g.(VendorTaker)
+		switch {
+		case !ok:
+			v.Refused = "a session of another organisation"
+		default:
+			if err := t.TakeVendor(peer.Org, peer, p); err != nil {
+				v.Refused = err.Error()
+			} else if admit != nil {
+				if err := admit(); err != nil {
+					v.Refused = err.Error()
+				}
+			}
+		}
+		if err := writeFrame(rw, v); err != nil {
+			return err
+		}
+		if v.Refused != "" {
+			return fmt.Errorf("%w: %s", ErrGossipRefused, v.Refused)
+		}
+		return nil
+	}
+	var p VendorProof
+	if vp, ok := g.(VendorProver); ok {
+		p = vp.VendorProof()
+	}
+	var in gossipEntries
+	if err := exchange(rw, p, &in); err != nil {
+		return err
+	}
+	var v gossipVerdict
+	if err := readFrame(rw, &v); err != nil {
+		return err
+	}
+	if v.Refused != "" {
+		return fmt.Errorf("%w: %s", ErrGossipRefused, v.Refused)
+	}
+	return nil
+}
+
+// ErrNotCrossOrg: a client whose admission waits for its organisation
+// named none, or the server's (ServeVendor): it is sent nothing more.
+var ErrNotCrossOrg = errors.New("org: the client named no organisation of its own")
+
+// ServeVendor is the serving end's exchange with a client whose
+// admission waits for its organisation (ErrVendorUnheld; g a VendorTaker):
+// crossOrg's, never a member's, so the client is sent none of g's log.
+// admit checks the client once its organisation was taken; its error is
+// the verdict and the session's refusal.
+func ServeVendor(rw io.ReadWriter, g Gossiper, admit func() error) error {
+	mine := g.Gossip()
+	var peer Gossip
+	if err := exchange(rw, mine, &peer); err != nil {
+		return err
+	}
+	if peer.Org == "" || peer.Org == mine.Org {
+		return ErrNotCrossOrg
+	}
+	return crossOrg(rw, g, true, peer, admit)
 }
 
 // exchange writes out while it reads in (both ends write first: a frame
