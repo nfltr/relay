@@ -365,8 +365,13 @@ func (i *Issuer) joinEntry(line []byte, pub crypto.PublicKey, person string) (na
 	if k, err := orglog.EncodeKey(pub); err != nil || k != j.Key {
 		return "", "the join entry is for another key than the request's"
 	}
-	if op, p, ok := i.mlog.log.State().OneShot(e.By); !ok || op != orglog.OpInvite || p != person {
-		return "", fmt.Sprintf("the join is signed by no open invite of %s", person)
+	switch op, p, used, ok := i.mlog.log.State().OneShot(e.By); {
+	case !ok || op != orglog.OpInvite:
+		return "", "the join is signed by no invite of the organisation's member log"
+	case p != person:
+		return "", fmt.Sprintf("the invite is for %s, not %s", p, person)
+	case used:
+		return "", "the invite was redeemed already"
 	}
 	return j.Machine, ""
 }
