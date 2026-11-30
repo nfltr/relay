@@ -9,6 +9,7 @@ Compatible changes:
 - ./agent.ErrOrgSessionUnrecorded: added
 - ./orgid.(*Identity).Gossip: added
 - ./orgid.(*Identity).GossipLines: added
+- ./orgid.(*Identity).NameClientTLS: added
 - ./orgid.(*Identity).ReserveAudit: added
 - ./orgid.(*Identity).TakeGossip: added
 - ./orgid.(*Identity).TakeVendor: added
@@ -42,7 +43,12 @@ Compatible changes:
 - ./orgid.RecSessions: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
+- ./nfnet.NameTarget: added
+- ./nfnet.Target.Where: added
+- ./grpcclient.CloseRelayConnsNotOn: added
+- ./orgaudit.(*Log).Reserve: added
 - ./agent.AuditReserver: added
+- ./agent.BindNameTLS: added
 - ./agent.BindServiceTLSGossip: added
 - ./orgid.UpgradeCommand: added
 - ./agent.BindServiceTLSGossip: added
