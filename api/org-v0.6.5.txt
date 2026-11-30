@@ -1,10 +1,10 @@
 Incompatible changes:
-- ./orgenrol.SendGrant: changed from func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error) to func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error)
 - ./orgpki.(*Issuer).ApplyGrant: changed from func(GrantRequest, time.Time) (GrantAnswer, error) to func(GrantRequest, time.Time) (GrantAnswer, error)
 - ./orgpki.GrantAct: changed from GrantAct to github.com/nfltr/relay/client/orgid.GrantAct
 - ./orgpki.GrantRequest: changed from GrantRequest to github.com/nfltr/relay/client/orgid.SignedAct
 - ./orgpki.Request.Grant: changed from *GrantRequest to *GrantRequest
 - ./orgpki.SignGrant: changed from func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error) to func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error)
+- ./orgenrol.SendGrant: changed from func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error) to func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error)
 Compatible changes:
 - ./orgmachine.(*Machine).Gossip: added
 - ./orgmachine.(*Machine).GossipLines: added
