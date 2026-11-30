@@ -47,7 +47,7 @@ func (c *Conn) orgSession(d *Dialer, ls net.Conn, t Target, org *orgid.Identity,
 				// The machine the session's certificate names: the one
 				// checked (a machine dial), or the relay's pick (a group dial).
 				cs := c.tc.ConnectionState()
-				if err := c.ds.Run(cs, agentID(t), cs.PeerCertificates[0].Subject.CommonName, t.session(), direct, c.onPath); err != nil {
+				if err := c.ds.Run(cs, directName(t, cs), cs.PeerCertificates[0].Subject.CommonName, t.session(), direct, c.onPath); err != nil {
 					c.onPath(agent.PathEvent{Path: agent.PathRelayed, Reason: "no_exporter"})
 				}
 			}
@@ -80,6 +80,9 @@ func (c *Conn) orgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan s
 				func() { cutRaw(raw) }, done)
 		}
 	}
+	if t.Kind == NameTarget {
+		return c.nameTLS(raw, t, org, done, changed)
+	}
 	var cfg *tls.Config
 	if t.Kind == GroupTarget {
 		cfg = org.GroupClientTLS(t.Group, admitted(func(certs []*x509.Certificate, now time.Time) (time.Time, error) {
@@ -101,8 +104,67 @@ func (c *Conn) orgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan s
 	} else {
 		agent.BindServiceTLSGossip(cfg, proto) // the head exchange (gossip), when the server speaks it
 	}
-	c.recordRefused(cfg)
+	c.recordRefused(cfg, nil)
 	return cfg
+}
+
+// nameTLS is orgTLS of an open by name, <where>/<service>
+// (BIND:org.open): the relay resolved where to a machine or a group; the
+// session offers both forms (nameProtos) and checks the server by the one
+// it negotiates, the machine named where or any machine of group where,
+// and presents the grant for that form. Only a server refused under the
+// group form is named for the next pick's exclude (retryGroup): a
+// machine's refusal is final.
+func (c *Conn) nameTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan struct{}, changed <-chan struct{}) *tls.Config {
+	machineP, groupP := nameProtos(t)
+	isGroup := func(cs tls.ConnectionState) bool { return negotiated(cs) == groupP }
+	group := false // the form negotiated: VerifyConnection runs before GetClientCertificate
+	cfg := org.NameClientTLS(t.Where, isGroup, func(certs []*x509.Certificate, until time.Time, g bool) {
+		group = g
+		check := func(now time.Time) (time.Time, error) { return org.CheckServer(certs, t.Where, now) }
+		if g {
+			check = func(now time.Time) (time.Time, error) { return org.CheckServerGroup(certs, t.Where, now) }
+		}
+		go org.Hold(until, changed, check, func() { cutRaw(raw) }, done)
+	})
+	cfg.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
+		kind := orgid.KindMachine
+		if group {
+			kind = orgid.KindGroup
+		}
+		return org.ClientCertificate(t.Service, kind+":"+t.Where)(cri)
+	}
+	agent.BindNameTLS(cfg, []string{machineP, groupP}, !t.datagram)
+	c.recordRefused(cfg, isGroup)
+	return cfg
+}
+
+// nameProtos are an open by name's two forms: MachineALPN(where, service)
+// and GroupALPN(service, where), its datagram kind's for a datagram dial.
+func nameProtos(t Target) (machine, group string) {
+	machine, group = agent.MachineALPN(t.Where, t.Service), agent.GroupALPN(t.Service, t.Where)
+	if t.datagram {
+		return agent.DatagramALPN(machine), agent.DatagramALPN(group)
+	}
+	return machine, group
+}
+
+// negotiated is cs's protocol without the head exchange's suffix.
+func negotiated(cs tls.ConnectionState) string {
+	return strings.TrimSuffix(cs.NegotiatedProtocol, orggossip.GossipALPNSuffix)
+}
+
+// directName is the name a direct path's pair dials for t's session cs:
+// t's own, or for an open by name the form the server negotiated, the
+// group dial <service>@<where> or the name <where>/<service>.
+func directName(t Target, cs tls.ConnectionState) string {
+	if t.Kind != NameTarget {
+		return agentID(t)
+	}
+	if _, groupP := nameProtos(t); negotiated(cs) == groupP {
+		return t.Service + "@" + t.Where
+	}
+	return t.String()
 }
 
 // orgServerName is the organisation machine a machine dial checks: the
@@ -138,6 +200,9 @@ func (d *Dialer) orgDirect(org *orgid.Identity) (*agent.DirectClient, error) {
 				return d.openAnswered(ctx, &pb.TCPData{AgentId: agentID, TargetAddr: agent.DirectServiceName, E2Ee: true})
 			},
 			RelayedGroup: func(ctx context.Context, name string, exclude []string) (net.Conn, error) {
+				if _, svc, ok := strings.Cut(name, "/"); ok { // an open by name's (directName)
+					return d.openAnswered(ctx, &pb.TCPData{Name: name, TargetAddr: svc, E2Ee: true, Exclude: exclude})
+				}
 				t, err := ParseTarget(name)
 				if err != nil {
 					return nil, err

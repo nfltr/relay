@@ -98,6 +98,36 @@ func BindServiceTLSGossip(cfg *tls.Config, proto string) {
 	cfg.NextProtos = []string{proto + orggossip.GossipALPNSuffix, proto}
 }
 
+// BindNameTLS is BindServiceTLS for an open by name, <where>/<service>
+// (BIND:org.open): cfg offers each of protos (the machine form and the
+// group form, MachineALPN(where, service) and GroupALPN(service, where)),
+// with GossipALPNSuffix first when gossip, and fails the handshake unless
+// the server negotiated one of them, after cfg's own VerifyConnection,
+// which checks the server by the form negotiated.
+func BindNameTLS(cfg *tls.Config, protos []string, gossip bool) {
+	cfg.NextProtos = nil
+	for _, p := range protos {
+		if gossip {
+			cfg.NextProtos = append(cfg.NextProtos, p+orggossip.GossipALPNSuffix)
+		}
+		cfg.NextProtos = append(cfg.NextProtos, p)
+	}
+	verify := cfg.VerifyConnection
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		if verify != nil {
+			if err := verify(cs); err != nil {
+				return err
+			}
+		}
+		for _, p := range protos {
+			if checkNegotiated(cs, p) == nil {
+				return nil
+			}
+		}
+		return fmt.Errorf("%w: offered %q, negotiated %q", ErrServiceNotNegotiated, protos, cs.NegotiatedProtocol)
+	}
+}
+
 // checkNegotiated is the client's check: the negotiated protocol is the
 // offer (with or without the head exchange's suffix).
 

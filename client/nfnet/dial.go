@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -196,15 +197,25 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 }
 
 // agentID is the open's agent_id: the agent as the relay resolves it, or a
-// group dial's <service>@<group>.
+// group dial's <service>@<group>; none for an open by name.
 func agentID(t Target) string {
 	switch t.Kind {
 	case MachineTarget:
 		return t.Machine + "." + t.Agent
 	case GroupTarget:
 		return t.Service + "@" + t.Group
+	case NameTarget:
+		return ""
 	}
 	return t.Agent
+}
+
+// openName is the open's name: an open by name's target as typed.
+func openName(t Target) string {
+	if t.Kind == NameTarget {
+		return t.String()
+	}
+	return ""
 }
 
 // open is one open of t through the relay, the instances exclude names left
@@ -212,7 +223,7 @@ func agentID(t Target) string {
 // TLS of organisation mode with the machine t names (or any machine of its
 // group) on it.
 func (d *Dialer) open(ctx context.Context, t Target, org *orgid.Identity, o DialOptions, exclude []string) (*Conn, error) {
-	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), TargetAddr: t.session(), E2Ee: org != nil, Exclude: exclude})
+	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: org != nil, Exclude: exclude})
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +235,7 @@ func (d *Dialer) open(ctx context.Context, t Target, org *orgid.Identity, o Dial
 	if o.Early {
 		c.answerEarly(ctx, ls)
 	} else if err := answered(ctx, ls); err != nil {
-		return nil, err
+		return nil, nameUnresolved(t, err)
 	}
 	if org == nil {
 		c.s, c.done = ls, ls.Done()
@@ -258,6 +269,19 @@ func answered(ctx context.Context, ls *dataplane.Session) error {
 		return answerError(a, traceOf(ls))
 	}
 	return openFailure(ctx, ls, err)
+}
+
+// nameUnresolved is err, an open's refusal, saying so when the relay
+// refused an open by name as one naming no agent: a relay before
+// pb.TCPData.name (relay-server r98) does not resolve names at the open.
+// No other path is tried (nfltr cat-parity "Lane CATOPEN4").
+func nameUnresolved(t Target, err error) error {
+	e, ok := errors.AsType[*Error](err)
+	if !ok || t.Kind != NameTarget || e.Reason != relayv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT.String() || !strings.HasPrefix(e.Message, "invalid agent ID") {
+		return err
+	}
+	e.Message = "this relay does not resolve names at the open (" + t.String() + "; relay-server before r98): update the relay (" + e.Message + ")"
+	return e
 }
 
 // openFailure types an open's failure that is no *Error: no answer within

@@ -55,7 +55,9 @@ type DirectClientConfig struct {
 	// (machine names) left out, answered: a group dial's first control
 	// exchange toward an instance (nfltr
 	// docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
-	// group dial"). nil: group-dialled sessions stay relayed.
+	// group dial"); or by name (<where>/<service>, pb.TCPData.name), an
+	// open by name's that the machine took. nil: group-dialled and
+	// name-dialled sessions stay relayed.
 	RelayedGroup func(ctx context.Context, name string, exclude []string) (net.Conn, error)
 	// QADTLS is the TLS QAD dials the relay at addr with.
 	QADTLS func(addr string) *tls.Config
@@ -434,10 +436,11 @@ func (d *DirectClient) reflexive(ctx context.Context, agentRelay string) []netip
 
 // pair is the client's pair toward agent as dialled, the session's
 // machine machine: per agent for a machine dial, per instance for a group
-// dial (<service>@<group>, whose route the first exchange learns).
+// dial (<service>@<group>) or an open by name (<where>/<service>), whose
+// route the first exchange learns.
 func (d *DirectClient) pair(agent, machine string) *directPair {
 	key, group := agent, ""
-	if _, _, ok := groupName(agent); ok {
+	if _, _, ok := dialledName(agent); ok {
 		key, group = agent+" "+machine, agent
 	}
 	d.mu.Lock()
@@ -457,6 +460,21 @@ func (d *DirectClient) pair(agent, machine string) *directPair {
 func groupName(agent string) (service, group string, ok bool) {
 	service, group, ok = strings.Cut(agent, "@")
 	return service, group, ok && agentservices.ValidName(service) && agentservices.ValidLabel(group)
+}
+
+// dialledName is the protocol a control exchange of a pair that knows no
+// route yet offers, and its service: a group dial's (<service>@<group>)
+// group form, an open by name's (<where>/<service>, the machine took it)
+// machine form.
+func dialledName(agent string) (proto, service string, ok bool) {
+	if svc, group, ok := groupName(agent); ok {
+		return GroupALPN(svc, group), svc, true
+	}
+	where, svc, ok := strings.Cut(agent, "/")
+	if !ok || where == "" || !agentservices.ValidName(svc) {
+		return "", "", false
+	}
+	return MachineALPN(where, svc), svc, true
 }
 
 // routeOf is the agent p's reserved-service opens go to; "": none known
@@ -978,7 +996,7 @@ func (d *DirectClient) control(ctx context.Context, p *directPair) (*tls.Conn, e
 	if r := p.routeOf(); r != "" {
 		return d.handshake(ctx, func() (net.Conn, error) { return d.cfg.Relayed(ctx, r) }, d.controlTLS(r, p.machine))
 	}
-	svc, group, ok := groupName(p.group)
+	proto, _, ok := dialledName(p.group)
 	if !ok || d.cfg.RelayedGroup == nil {
 		return nil, errors.New("direct path: no route to the session's agent")
 	}
@@ -998,7 +1016,7 @@ func (d *DirectClient) control(ctx context.Context, p *directPair) (*tls.Conn, e
 				return err
 			},
 		}
-		BindServiceTLS(cfg, GroupALPN(svc, group))
+		BindServiceTLS(cfg, proto)
 		tc, herr := d.handshake(ctx, func() (net.Conn, error) {
 			raw, err := d.cfg.RelayedGroup(ctx, p.group, exclude)
 			if err == nil {
