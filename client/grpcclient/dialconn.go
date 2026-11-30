@@ -41,6 +41,7 @@ func dialConn(ctx context.Context, proxy *url.URL, secure bool, tlsCfg *tls.Conf
 	if err != nil {
 		return nil, err
 	}
+	keepRelayConn(nc)
 	pinned := tlsCfg == nil // the relay pin applies, so its hint does
 	if tlsCfg = RelayTLS(secure, tlsCfg, host); tlsCfg == nil {
 		return nc, nil

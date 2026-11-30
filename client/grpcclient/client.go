@@ -291,6 +291,9 @@ func (w *dialWatch) dial(ctx context.Context, addr string) (net.Conn, error) {
 	seq := w.started
 	w.mu.Unlock()
 	c, err := relayDial(ctx, addr)
+	if err == nil {
+		keepRelayConn(c)
+	}
 	w.mu.Lock()
 	w.ended++
 	if err == nil && seq > w.okSeq {
