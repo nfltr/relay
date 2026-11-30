@@ -203,7 +203,7 @@ func TestForgedNameRefused(t *testing.T) {
 	// The issuer's own key signing a name outside the organisation's domain
 	// (the root's NameConstraints bound a misbehaving or stolen issuer).
 	tmpl, _ = machineTemplate("o-elsewhere", "web-1", []string{"web"}, "", Device{}, o.iss.Cert(), t0)
-	outside, err := x509.CreateCertificate(rand.Reader, tmpl, o.iss.Cert(), newKey(t).Public(), o.iss.key)
+	outside, err := x509.CreateCertificate(rand.Reader, tmpl, o.iss.Cert(), web.PublicKey, o.iss.key) // web-1's key, which the log admits: only the name refuses
 	if err != nil {
 		t.Fatal(err)
 	}
