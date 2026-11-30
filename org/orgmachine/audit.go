@@ -29,6 +29,10 @@ func (m *Machine) Audit(certs []*x509.Certificate, service string, services []st
 		By: orgid.AdmittedBy(m.ver, &m.rules, certs, self, services, opened)})
 }
 
+// ReserveAudit lists a session id in the owner file ahead of the next
+// session (agent.AuditReserver, orgaudit.Log.Reserve).
+func (m *Machine) ReserveAudit() { m.log.Reserve() }
+
 // AuditRefused records that certs were refused service at at, why
 // (agent.OrgAuditor): a refused line of the log for a client the
 // organisation issued (orgid.AuditRefused).
