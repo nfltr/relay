@@ -951,6 +951,7 @@ CONSTANTS
     Sess <- TraceSess
     MaxRot <- TraceMaxRot
     MaxRef <- TraceMaxRef
+    Targets = FALSE
     Mutant = "none"
 INIT TraceInit
 NEXT TraceNext
@@ -961,6 +962,7 @@ INVARIANTS
     LiveOpenNotClosed
     NothingLost
     OpenIsAdmitted
+    ServedIsDurable
     OneLog
     TraceUnfinished
 CFG
@@ -1112,7 +1114,7 @@ CCTESTS='^(TestCallCreditBothWaysGrant|TestCallCreditCallerLeavesStuckHandler|Te
 DGDIRECT='^(TestDatagramDirectMovesAndFallsBack|TestDatagramDirectOnlyOnceTheAgentAttached)$'
 case ${1:-} in
 check)
-	cfgs="CallCredit CallCreditBoth CallCreditSenders CallLifecycle CallLifecycleRetry A2ASession UDPFlow UDPFlowLive DatagramAssoc DatagramAssocTwo DatagramAssocMove DatagramAssocLive BrowserPeer DirectPunch PunchRound PunchRoundSym PortMap Birthday AgentStop AgentStopNoDrain AgentStopLate AgentStopClose TLSEnd AuditLog AuditLogLive AuditLogRefused MoveAudit"
+	cfgs="CallCredit CallCreditBoth CallCreditSenders CallLifecycle CallLifecycleRetry A2ASession UDPFlow UDPFlowLive DatagramAssoc DatagramAssocTwo DatagramAssocMove DatagramAssocLive BrowserPeer DirectPunch PunchRound PunchRoundSym PortMap Birthday AgentStop AgentStopNoDrain AgentStopLate AgentStopClose TLSEnd AuditLog AuditLogLive AuditLogRefused AuditLogServe MoveAudit"
 	[ -z "${LARGE:-}" ] || cfgs="$cfgs CallCreditLarge CallCreditBothLarge UDPFlowLarge"
 	# check1 CFG MODULE: one configuration, side by side (scripts/pool.sh).
 	check1() {
@@ -1135,6 +1137,7 @@ check)
 		m=${m%Close}
 		m=${m%Sym}
 		m=${m%Refused}
+		m=${m%Serve}
 		pool check1 $c $m
 	done
 	pool_end
@@ -1422,6 +1425,13 @@ mutants)
 	cfg=AuditLogRefused
 	expect AUDIT:refused-as-open -e 's/Mutant = "none"/Mutant = "refused-as-open"/'
 	expect witness:W_Refused -e "s/^    OneLog\$/    W_Refused/"
+	# Lane CATSPEED: the open line beside the target's dial; a byte served
+	# before its open line is in the file.
+	cfg=AuditLogServe
+	expect AUDIT:serve-before-durable -e 's/Mutant = "none"/Mutant = "serve-before-durable"/'
+	for w in W_DialFirst W_LineFirst W_Served; do
+		expect witness:$w -e "s/^    OneLog\$/    $w/"
+	done
 	cfg=
 	model=MoveAudit
 	# The session audit across an organisation move (lane SA5GAPS).

@@ -3,7 +3,8 @@
 (* MoveAudit traces", lane SA5TRACE): the steps one machine directory's   *)
 (* audit log took in a run (-tags audittrace, client/orgaudit             *)
 (* trace_on.go), each logged under the log's lock, must be a behaviour of *)
-(* AuditLog, in order. Logged: the owner file's listing (intent), the     *)
+(* AuditLog, in order. Logged: the owner file's listing (intent), an     *)
+(* admitted session taking a listed id (admit, lane CATSPEED), the        *)
 (* open and close lines with their seq (OpenLine, CloseLine: the line's   *)
 (* index is its seq, one log), a refusal's line (refused, Refuse), the    *)
 (* owner file's prune (forget), a                                         *)
@@ -33,6 +34,7 @@ Wrote == Len(log') = E.seq
 
 Step ==
     CASE E.ev = "intent" -> Intent(E.p, E.s)
+      [] E.ev = "admit" -> Admit(E.p, E.s)
       [] E.ev = "open" -> OpenLine(E.p, E.s) /\ Wrote
       [] E.ev = "close" -> CloseLine(E.p, E.s) /\ Wrote
       [] E.ev = "forget" -> Forget(E.p, E.s)

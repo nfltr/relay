@@ -1,4 +1,5 @@
 {"ev":"intent","p":"a","s":"s1"}
+{"ev":"admit","p":"a","s":"s1"}
 {"ev":"open","p":"a","s":"s1","seq":1}
 {"ev":"refused","p":"a","seq":2}
 {"ev":"close","p":"a","s":"s1","seq":3}
