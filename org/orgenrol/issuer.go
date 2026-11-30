@@ -566,7 +566,10 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 			der, err = iss.Renew(*req.Renew, now)
 		case req.SignIn != nil:
 			// ponytail: fetches the IdP's keys (once per IdP, cached) under the directory's lock
-			der, err = iss.EnrolSignIn(ctx, *req.SignIn, now)
+			var r orgpki.LogAnswer
+			if der, r, err = iss.EnrolSignIn(ctx, *req.SignIn, now); req.SignIn.Entry != nil {
+				a.Log = &r // a join entry's: signed on an older head, the newer entries (JoinSignIn signs again)
+			}
 		default:
 			err = errors.New("neither an enrolment, a renewal, a sign-in, an order, a people act, a grant act nor the root's renewal")
 		}

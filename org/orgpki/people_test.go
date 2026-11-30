@@ -104,7 +104,7 @@ func TestInviteJoinsAPerson(t *testing.T) {
 	s := newSignInOrg(t, "alice@example.com")
 	d := newDevice(t)
 	noInvite := s.request(t, d, s.token(t, d, nil))
-	if _, err := s.iss.EnrolSignIn(context.Background(), noInvite, s.now); !errors.Is(err, ErrRefused) {
+	if _, _, err := s.iss.EnrolSignIn(context.Background(), noInvite, s.now); !errors.Is(err, ErrRefused) {
 		t.Fatalf("a sign-in alone: %v, want refused", err)
 	}
 	invite := s.ownerInvite(t, "alice@example.com", RoleAdmin)
@@ -116,7 +116,7 @@ func TestInviteJoinsAPerson(t *testing.T) {
 	if err := expired.ProveInvite(invite); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.iss.EnrolSignIn(context.Background(), expired, s.now); !errors.Is(err, ErrRefused) {
+	if _, _, err := s.iss.EnrolSignIn(context.Background(), expired, s.now); !errors.Is(err, ErrRefused) {
 		t.Fatalf("an invite past InviteLife: %v, want refused", err)
 	}
 	s.now = t0.Add(time.Hour)
@@ -124,7 +124,7 @@ func TestInviteJoinsAPerson(t *testing.T) {
 	if err := ok.ProveInvite(invite); err != nil {
 		t.Fatal(err)
 	}
-	der, err := s.iss.EnrolSignIn(context.Background(), ok, s.now)
+	der, _, err := s.iss.EnrolSignIn(context.Background(), ok, s.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestInviteJoinsAPerson(t *testing.T) {
 	if err := again.ProveInvite(invite); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.iss.EnrolSignIn(context.Background(), again, s.now); !errors.Is(err, ErrRefused) {
+	if _, _, err := s.iss.EnrolSignIn(context.Background(), again, s.now); !errors.Is(err, ErrRefused) {
 		t.Fatalf("the invite redeemed twice: %v, want refused", err)
 	}
 	re, err := Open(s.lines, s.iss.key, s.sink)
@@ -323,7 +323,7 @@ var peopleBindings = map[string]func(t *testing.T){
 		} {
 			r := honest()
 			edit(&r)
-			if _, err := s.iss.EnrolSignIn(context.Background(), r, s.now); !errors.Is(err, ErrRefused) {
+			if _, _, err := s.iss.EnrolSignIn(context.Background(), r, s.now); !errors.Is(err, ErrRefused) {
 				t.Errorf("%s: %v, want refused", what, err)
 			}
 		}
@@ -331,10 +331,10 @@ var peopleBindings = map[string]func(t *testing.T){
 		if err := bob.ProveInvite(invite); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.iss.EnrolSignIn(context.Background(), bob, s.now); !errors.Is(err, ErrRefused) {
+		if _, _, err := s.iss.EnrolSignIn(context.Background(), bob, s.now); !errors.Is(err, ErrRefused) {
 			t.Errorf("ana's invite with bob's sign-in: %v, want refused", err)
 		}
-		if _, err := s.iss.EnrolSignIn(context.Background(), honest(), s.now); err != nil {
+		if _, _, err := s.iss.EnrolSignIn(context.Background(), honest(), s.now); err != nil {
 			t.Errorf("the honest join: %v", err)
 		}
 	},

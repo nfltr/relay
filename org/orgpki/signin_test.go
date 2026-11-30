@@ -114,7 +114,8 @@ func (s *signInOrg) enrol(t *testing.T, d device, edit func(map[string]any)) ([]
 	if err := req.ProveInvite(s.inviteOf(t, email)); err != nil {
 		t.Fatal(err)
 	}
-	return s.iss.EnrolSignIn(context.Background(), req, s.now)
+	der, _, err := s.iss.EnrolSignIn(context.Background(), req, s.now)
+	return der, err
 }
 
 // inviteOf is email's invite as a member, made by the owner once.
@@ -151,7 +152,7 @@ func TestSignInEnrolsPersonAndApp(t *testing.T) {
 	if err := req.ProveInvite(s.inviteOf(t, "alice@example.com")); err != nil {
 		t.Fatal(err)
 	}
-	der, err := s.iss.EnrolSignIn(ctx, req, s.now)
+	der, _, err := s.iss.EnrolSignIn(ctx, req, s.now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +196,7 @@ var signInBindings = map[string]func(t *testing.T){
 			if err := req.ProveInvite(s.inviteOf(t, "alice@example.com")); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := s.iss.EnrolSignIn(context.Background(), req, s.now); !errors.Is(err, ErrRefused) {
+			if _, _, err := s.iss.EnrolSignIn(context.Background(), req, s.now); !errors.Is(err, ErrRefused) {
 				t.Errorf("%s: %v, want refused", what, err)
 			}
 		}
@@ -224,7 +225,7 @@ var signInBindings = map[string]func(t *testing.T){
 		d := newDevice(t)
 		nonce, _ := appenrol.Nonce(d.kr.Public(), d.ko.Public())
 		forged := idptest.SignWith(newP256(t), s.idp.Claims(client, nonce))
-		if _, err := s.iss.EnrolSignIn(context.Background(), s.request(t, d, forged), s.now); !errors.Is(err, ErrRefused) {
+		if _, _, err := s.iss.EnrolSignIn(context.Background(), s.request(t, d, forged), s.now); !errors.Is(err, ErrRefused) {
 			t.Errorf("another key's token: %v, want refused", err)
 		}
 		for what, edit := range map[string]func(map[string]any){
