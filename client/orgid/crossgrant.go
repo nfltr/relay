@@ -48,7 +48,7 @@ const RecSessions = "sessions"
 // first use (the engineer's head exchange carries them). Its caller feeds
 // it the vendor's log, checkpoint and CRLs (TakeLog, TakeCheckpoint,
 // TakeCRL, TakeIssuerCRL). Its log pins it: CheckCrossGrant uses it only
-// while that log's genesis is vorg and names its root (pinLog).
+// while that log's genesis is vorg and names its root (TakeLog).
 func (v *Verifier) Vendor(vorg string, root, recovery *x509.Certificate) (*Verifier, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
