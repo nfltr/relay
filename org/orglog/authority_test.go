@@ -194,3 +194,35 @@ func TestUndelegateKeepsTheMachine(t *testing.T) {
 	f.refused(kRoot, OpDelegate, Delegate{Key: enc(t, kAdmin), Person: "ad@example.com", Machine: "ad-1"})
 	f.refused(kAdmin, OpMachineRemove, MachineRemove{Key: kid(t, kAdmin)})
 }
+
+// TestMachineNameUnique: a machine name is one live machine's (machine:
+// rules name it); a removed machine's name may be taken again.
+func TestMachineNameUnique(t *testing.T) {
+	f := newOrg(t)
+	f.refused(kRoot, OpMachineAdd, MachineAdd{Key: enc(t, kNew), Machine: "ana-1", Person: "ana@example.com"})
+	f.must(kRoot, OpMachineRemove, MachineRemove{Key: kid(t, kAna)})
+	f.must(kRoot, OpMachineAdd, MachineAdd{Key: enc(t, kNew), Machine: "ana-1", Person: "ana@example.com"})
+}
+
+// TestRecoveryKeys: genesis names exactly two recovery keys apart from the
+// root; a rotate to a key the log has seen, or to a recovery key, is
+// refused.
+func TestRecoveryKeys(t *testing.T) {
+	for name, rec := range map[string][]string{
+		"one":     {enc(t, kRec1)},
+		"twice":   {enc(t, kRec1), enc(t, kRec1)},
+		"rootrec": {enc(t, kRoot), enc(t, kRec1)},
+	} {
+		body, _ := Body(Genesis{Name: "example", Root: enc(t, kRoot), Recovery: rec})
+		line, err := Sign(kRoot, Entry{V: 1, N: 1, Prev: ZeroID, Op: OpGenesis, At: at, Body: body})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := New(id(t, line)).Append(line, t0); err == nil {
+			t.Errorf("%s: a genesis with recovery keys %d was taken", name, len(rec))
+		}
+	}
+	f := newOrg(t)
+	f.refused(kRec1, OpRotate, Rotate{Root: enc(t, kAna)})
+	f.refused(kRec1, OpRotate, Rotate{Root: enc(t, kRec2)})
+}
