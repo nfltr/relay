@@ -202,6 +202,7 @@ spec-traces:
 	./scripts/spec-people.sh traces
 	PROVERIF_FULL=1 ./spec/proverif/run.sh
 	./scripts/spec-grant.sh traces
+	./scripts/spec-crossgrant.sh traces
 	./scripts/spec-onegroup.sh traces
 	./scripts/spec-rootheld.sh full
 	./scripts/spec-rootheld.sh traces
@@ -389,8 +390,9 @@ spec-grant-ci:
 	./scripts/spec-grant.sh ci
 
 # spec-crossgrant-ci (in make ci): a vendor's engineer on a customer's
-# cross-organisation grant (spec/crossgrant/README.md, a design): the
-# invariants, the liveness config, every mutant, the witnesses, -coverage 1.
+# cross-organisation grant (spec/crossgrant/README.md): the
+# invariants, the liveness config, every mutant, the witnesses, -coverage 1,
+# the trace fixtures (spec/crossgrant/traces; the recorded traces: spec-traces).
 .PHONY: spec-crossgrant-ci
 spec-crossgrant-ci:
 	./scripts/spec-crossgrant.sh ci
