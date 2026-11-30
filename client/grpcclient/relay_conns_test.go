@@ -37,12 +37,16 @@ func TestCloseRelayConnsNotOn(t *testing.T) {
 	defer c.Close() //nolint:errcheck
 	loop, other := netip.MustParseAddr("127.0.0.1"), netip.MustParseAddr("192.0.2.7")
 
-	CloseRelayConnsNotOn([]netip.Addr{loop, other})
+	if closed, kept := CloseRelayConnsNotOn([]netip.Addr{loop, other}); closed != 0 || kept < 1 {
+		t.Fatalf("closed %d, kept %d: want none closed, this one kept", closed, kept)
+	}
 	_ = c.SetReadDeadline(time.Now().Add(50 * time.Millisecond))
 	if _, err := c.Read(make([]byte, 1)); !isTimeout(err) {
 		t.Fatalf("a connection whose address stays: read %v, want it open (a timeout)", err)
 	}
-	CloseRelayConnsNotOn([]netip.Addr{other})
+	if closed, kept := CloseRelayConnsNotOn([]netip.Addr{other}); closed < 1 || kept != 0 {
+		t.Fatalf("closed %d, kept %d: want this one closed, none kept", closed, kept)
+	}
 	_ = c.SetReadDeadline(time.Now().Add(time.Second))
 	if _, err := c.Read(make([]byte, 1)); err == nil || isTimeout(err) {
 		t.Fatalf("a connection whose address went: read %v, want it closed", err)

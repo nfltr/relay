@@ -50,12 +50,21 @@ func TestAgentRedialsAtOnceWhenItsAddressGoes(t *testing.T) {
 		t.Fatal("the agent redialled after a change that kept its address")
 	case <-time.After(time.Second):
 	}
+	if a.park.goneFor() != 0 {
+		t.Fatal("the park says the TCP connections are gone after a change that kept the address")
+	}
 
 	// The address goes: the agent redials at once.
 	setHost("192.0.2.7")
 	mon.fire()
 	if took := waitConnected(t, f, 10*time.Second, "after the address went"); took > time.Second {
 		t.Errorf("redialled %v after the change; want under 1 s (not the liveness bound)", took)
+	}
+	// Its next primary says the old TCP connections are gone, so the relay
+	// closes the agent link's old one now (relay-core resumeToken).
+	a.park.park(parkedLink{token: "t", node: &drainCount{}, acc: &linkAccept{}})
+	if kv := a.park.resumeHeaders(); len(kv) != 4 || kv[0] != linkResumeHeader || kv[1] != "t" || kv[2] != linkGoneHeader {
+		t.Errorf("resume headers %q after the address went: want the token and %s", kv, linkGoneHeader)
 	}
 	if st := a.Stats(); st.Reconnects.Lost != 1 {
 		t.Errorf("reconnects %+v: want the one lost connection", st.Reconnects)
