@@ -34,7 +34,7 @@ spec=Grant
 temporal="SessionsEnd"
 actprops=""
 mfile=mutants.txt
-witnesses="WitnessOpened WitnessExpiredClosed WitnessRevokedClosed WitnessStaleClosed WitnessIssuerSigned"
+witnesses="WitnessOpened WitnessExpiredClosed WitnessRevokedClosed WitnessStaleClosed WitnessIssuerSigned WitnessAnyApproverOpened"
 tlc() {
 	cfg_=$1
 	shift

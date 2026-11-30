@@ -7,7 +7,8 @@
 (* line), keyed by organisation o:                                         *)
 (*   req     request id by who for where/svc, d seconds (Grant.tla Request) *)
 (*   sign    grant sn of request id for who, where/svc, until, approved by  *)
-(*           by, whom the root's policy names approvers ap of it (Sign)     *)
+(*           by, whom the root's policy names approvers ap of it, or who   *)
+(*           approves any (any: an admin's or the owner's machine) (Sign)  *)
 (*   deny    request id denied by by (Deny)                                 *)
 (*   revoke  grant sn revoked (Revoke)                                      *)
 (*   crl     the issuer's CRL num, next, listing the grant serials rev      *)
@@ -48,7 +49,7 @@ SignBad ==
     ELSE (IF R.st = "denied" THEN {"issuer-signs-denied"} ELSE IF R.st # "open" THEN {"issuer-no-replay-set"} ELSE {})
          \cup (IF E.who = R.who /\ E.where = R.where /\ E.svc = R.svc THEN {} ELSE {"widened"})
          \cup (IF E.until <= E.t + R.d THEN {} ELSE {"dur-from-request"})
-         \cup (IF E.by \in Set(E.ap) THEN {} ELSE {"issuer-any-approver"})
+         \cup (IF E.by \in Set(E.ap) \/ ("any" \in DOMAIN E /\ E.any) THEN {} ELSE {"issuer-any-approver"})
          \cup (IF E.who # "person:" \o E.by THEN {} ELSE {"self-approve"})
          \cup (IF GK \in DOMAIN grants THEN {"diverged"} ELSE {})
 
