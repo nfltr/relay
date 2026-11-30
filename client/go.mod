@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	github.com/flynn/noise v1.1.0
 	github.com/jackpal/gateway v1.2.0
-	github.com/nfltr/link v0.14.1
+	github.com/nfltr/link v0.14.2
 	github.com/nfltr/link/pathswitch v0.1.7-0.20261130063808-8d992e59ef81
 	github.com/nfltr/link/peerlink/quiclink v0.10.1
 	github.com/nfltr/quic-go v0.63.1-nfltr.11
