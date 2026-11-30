@@ -70,42 +70,42 @@ a2a_machine sess,mach-resp-clear TTTTTTTTTTTTTTTTTTFFFFFFTFTT
 # client mutant that takes the relay's certificate gives it the session's
 # key, so the re-attached bytes too (28); an agent mutant that admits the
 # relay's client lets it attach its own session (27).
-e2ee_tcp - TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp downgrade-plain FTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp client-no-chain-check FFFTFTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTF
-e2ee_tcp no-name-check FFFTTTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTF
-e2ee_tcp client-no-expiry-check FFTTFTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTF
-e2ee_tcp client-no-crl-check FFTFTTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTF
-e2ee_tcp agent-no-chain-check TTTTTFFFTFTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFF
-e2ee_tcp no-group-check TTTTTFFFTTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFF
-e2ee_tcp agent-no-expiry-check TTTTTFFTTFTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFF
-e2ee_tcp agent-no-crl-check TTTTTFFTFTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFF
-e2ee_tcp downgrade-any-client TFTTTFFTTTTTTTFFFFFFTTTTFFTTFTTFTFFTFTTFFTF
-e2ee_tcp skip-certificate-verify TTTTTFFTTTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFF
-e2ee_tcp relay-names-target FTTTTTTTTTTTTTFFFFFFTTTTFFTTFFTTTFFTFTTFFTF
-e2ee_tcp relay-names-target-with-forward FTTTTTTTTTTTTTFFFFFFTTTTFFTTFFTTTFFTFTTFFTF
-e2ee_tcp agreement-without-key-check TFTTTTTTTTTTTTFFTFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp clear-end TTTTTTTTTTFTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp agent-clear-end TTTTTTTTTTTFTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp abort-as-close TTTTTTTTTTTTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp client-abort-as-close TTTTTTTTTTTTTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
+e2ee_tcp - TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp downgrade-plain FTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp client-no-chain-check FFFTFTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp no-name-check FFFTTTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp client-no-expiry-check FFTTFTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp client-no-crl-check FFTFTTTTTTFTFTFFFFFFTTTTFFTFFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp agent-no-chain-check TTTTTFFFTFTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFFTTTTTFF
+e2ee_tcp no-group-check TTTTTFFFTTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFFTTTTTFF
+e2ee_tcp agent-no-expiry-check TTTTTFFTTFTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFFTTTTTFF
+e2ee_tcp agent-no-crl-check TTTTTFFTFTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFFTTTTTFF
+e2ee_tcp downgrade-any-client TFTTTFFTTTTTTTFFFFFFTTTTFFTTFTTFTFFTFTTFFTFTTTTTFF
+e2ee_tcp skip-certificate-verify TTTTTFFTTTTFTFFFFFFFTTFTFFFTFTTTTFFTFTFFFFFTTTTTFF
+e2ee_tcp relay-names-target FTTTTTTTTTTTTTFFFFFFTTTTFFTTFFTTTFFTFTTFFTFFFTTTFF
+e2ee_tcp relay-names-target-with-forward FTTTTTTTTTTTTTFFFFFFTTTTFFTTFFTTTFFTFTTFFTFFFTTTFF
+e2ee_tcp agreement-without-key-check TFTTTTTTTTTTTTFFTFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp clear-end TTTTTTTTTTFTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp agent-clear-end TTTTTTTTTTTFTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp abort-as-close TTTTTTTTTTTTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp client-abort-as-close TTTTTTTTTTTTTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
 # Direct paths (lane DIRECTPATH): the answer at the relay's address taken
 # without the certificate check (21, 24; with direct-no-token too, 22), the
 # agent's token unchecked at the client (22), tokens without the QUIC key
 # (alone: the certificate check holds; without it a relay in the middle,
 # 21-24), one token for both roles (22: reflected), the agent binding a
 # connection on the relay's word (23).
-e2ee_tcp direct-no-cert-check TTTTTTTTTTTTTTFFFFFFFTTFFFTTFTTTTFFFFFFFFTF
-e2ee_tcp direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp direct-no-cert-check,direct-no-token TTTTTTTTTTTTTTFFFFFFFFTFFFTTFTTTTFFFFFFFFTF
-e2ee_tcp token-unbound TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp direct-no-cert-check,token-unbound TTTTTTTTTTTTTTFFFFFFFFFFFFTTFTTTTFFFFFFFFTF
-e2ee_tcp token-no-role TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp agent-direct-no-token TTTTTTTTTTTTTTFFFFFFTTFTFFTTFTTTTFFTFTFFFTF
+e2ee_tcp direct-no-cert-check TTTTTTTTTTTTTTFFFFFFFTTFFFTTFTTTTFFFFFFFFTFTTTTTFF
+e2ee_tcp direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp direct-no-cert-check,direct-no-token TTTTTTTTTTTTTTFFFFFFFFTFFFTTFTTTTFFFFFFFFTFTTTTTFF
+e2ee_tcp token-unbound TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp direct-no-cert-check,token-unbound TTTTTTTTTTTTTTFFFFFFFFFFFFTTFTTTTFFFFFFFFTFTTTTTFF
+e2ee_tcp token-no-role TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp agent-direct-no-token TTTTTTTTTTTTTTFFFFFFTTFTFFTTFTTTTFFTFTFFFTFTTTTTFF
 # The epoch in the token (gap G2): without it the relay replays ep2's
 # relayed OPEN as ep3's and the agent attaches (27), yet the bytes stay
 # secret (28 holds): a replay is denial only.
-e2ee_tcp token-no-epoch TTTTTTTTTTTTTTFFFFFFTTTTFFFTFTTTTFFTFTTFFTF
+e2ee_tcp token-no-epoch TTTTTTTTTTTTTTFFFFFFTTTTFFFTFTTTTFFTFTTFFTFTTTTTFF
 # Services by name (lane SVCBIND, 30-35; nfltr
 # docs/decisions/service-discovery-2026-11-12.md section 4): the client
 # ignoring the negotiated ALPN protocol lets the relay rewrite its offer and
@@ -116,17 +116,17 @@ e2ee_tcp token-no-epoch TTTTTTTTTTTTTTFFFFFFTTTTFFFTFTTTTFFTFTTFFTF
 # session's machine, the direct path to eve too (21, 22, 24); the agent
 # serving <s>@<g> for a service not published under g serves mal's pg,
 # published under ops (31).
-e2ee_tcp client-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFF
-e2ee_tcp agent-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFF
-e2ee_tcp group-dial-no-group-check TTTTTTTTTTTTTTFFFFFFFFTFFFTTFFTFTFFTFTTFFTF
-e2ee_tcp agent-no-publish-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTTFFTFTTFFTF
+e2ee_tcp client-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFFTTTTTFF
+e2ee_tcp agent-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFFTTTFFFF
+e2ee_tcp group-dial-no-group-check TTTTTTTTTTTTTTFFFFFFFFTFFFTTFFTFTFFTFTTFFTFTTTTTFF
+e2ee_tcp agent-no-publish-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTTFFTFTTFFTFTTTTFFF
 # Direct paths under a group dial (lane DIRECTGROUP, 36-37): the group's
 # check on the direct answer instead of the session's machine holds alone
 # (the tokens bind the session); with the agent's token unchecked too the
 # relay moves the session's direct path to another instance, mal (36). The
 # certificate check off fails 36 with every direct-no-cert-check line.
-e2ee_tcp group-direct-no-name-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTF
-e2ee_tcp group-direct-no-name-check,direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFFFTTFFTF
+e2ee_tcp group-direct-no-name-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
+e2ee_tcp group-direct-no-name-check,direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFFFTTFFTFTTTTTFF
 # Datagram services (lane UDP1, queries 38-43): a direct datagram is secret
 # wherever a machine dial's direct path is (38 fails with its 21; the group
 # dial sends none) and handed only to its own session (39 fails with 23,
@@ -135,8 +135,12 @@ e2ee_tcp group-direct-no-name-check,direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTT
 # agent's admission holds (it fails with 7) and the ALPN is checked at both
 # ends (client-no-alpn-check, agent-no-alpn-check); the kind ignored by the
 # agent fails 42 alone, a datagram taken on an unbound connection 39 alone.
-e2ee_tcp agent-ignores-kind TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFFF
-e2ee_tcp dgram-tag-unbound TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTFFFTF
+e2ee_tcp agent-ignores-kind TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFFFTTTTTFF
+e2ee_tcp dgram-tag-unbound TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTFFFTFTTTTTFF
+# The relay resolves the name at the open (lane CATOPEN3, BIND:org.open):
+# the name-resolving client checks where by the negotiated form.
+e2ee_tcp open-client-no-name-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFFFFTTFF
+e2ee_tcp open-client-no-group-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFFFFTTFF
 #
 # Part 5: the capability address nf1... (cap_address; a design, no code
 # yet; queries in README "cap_address.pv"). Every query holds; each mutant

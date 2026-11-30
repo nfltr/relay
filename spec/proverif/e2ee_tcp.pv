@@ -108,6 +108,23 @@
      BIND:org.group       the group: in the certificate's OU (the client's check; the agent's own)
      BIND:org.publish     the agent serves <service>@<group> only for a service it publishes under group
 
+   The relay resolves the name at the open (lane CATOPEN3: nfltr
+   docs/decisions/cat-parity-2026-11-30.md "Design: the relay resolves the
+   name at the open"). The client looks nothing up: its open carries
+   <where>/<service> as the user typed it, and the relay resolves where (a
+   machine of the account by name, else a group of the organisation: its
+   choice, as its Names answer's was) and routes the open to an agent of
+   its choice. alpnM names the machine (where), never the agent: one agent
+   per machine serves all of its services, and the agent accepts alpnM
+   only for its own machine's name (alpnOK's name). Not knowing which of
+   the two where is, the client (OClient) offers both forms, alpnM(where,
+   service) and alpnG(service, where), and checks the server by the form
+   negotiated: the machine form needs the certificate to name where, the
+   group form its OU to hold where (44-50; mutants
+   open-client-no-name-check, open-client-no-group-check, the relay
+   routing a dial of web/pg or db/pg to eve).
+     BIND:org.open        the open names <where>/<service>; the client checks where by the negotiated form
+
    Datagram services (lane UDP1: nfltr docs/decisions/nf1-udp-2026-11-14.md
    section 3). A service has a kind, stream or datagram, and one name may
    serve both (dns over tcp and udp): web serves pg as a stream and as a
@@ -179,7 +196,7 @@ const ep1, ep2, ep3, noEpoch: bitstring.      (* attach epochs: ep1 direct, ep2 
 const nameMal, serMal, grpOps, noGroup: bitstring.
 const svcPg, svcVault: bitstring.             (* service names *)
 const eeTag: bitstring.                       (* EncryptedExtensions: the negotiated ALPN protocol *)
-fun alpnM(bitstring, bitstring, bitstring): bitstring [data].   (* <kind prefix><agent>/<service> *)
+fun alpnM(bitstring, bitstring, bitstring): bitstring [data].   (* <kind prefix><machine>/<service> *)
 fun alpnG(bitstring, bitstring, bitstring): bitstring [data].   (* <kind prefix><service>@<group> *)
 const kindS, kindDg: bitstring.               (* the ALPN prefixes: nfltr-svc/ a stream, nfltr-dg/ a datagram service *)
 const labD: bitstring.                        (* a datagram frame's label *)
@@ -194,6 +211,8 @@ free dirData: bitstring [private].            (* what the client sends on a dire
 free attData: bitstring [private].            (* what the client sends on a relayed stream it re-attached *)
 free uData: bitstring [private].              (* what a datagram client sends web/pg's datagram service *)
 free dgData: bitstring [private].             (* a datagram a client sends on its direct connection *)
+free oMData: bitstring [private].             (* what a name-resolving client sends web/pg *)
+free oGData: bitstring [private].             (* what a name-resolving client sends db/pg (group db) *)
 
 (* The direct answer's name check: the machine the client named (a machine
    dial) or its session's certificate names (a group dial, grouped).
@@ -218,6 +237,7 @@ letfun alpnOK(offer: bitstring, kind: bitstring, name: bitstring, svc: bitstring
   let alpnM(ok, =name, =svc) = offer in kindOK(ok, kind) else
   let alpnG(ok, =svc, g) = offer in (if g = ou then (if kindOK(ok, kind) then published(g, pub) else false) else false) else false.
 
+event OAccepted(bitstring, bitstring, bitstring).   (* where, the certificate's name and OU *)
 event ClientAccepted(bitstring).                       (* the serial of the server certificate the client took *)
 event ClientSent(bitstring, bitstring).                (* its own serial, its bytes *)
 event ClientRecv(bitstring, bitstring).                (* session key, response *)
@@ -398,6 +418,40 @@ let GClient(certCli: bitstring) =
   in(c, e: bitstring);
   let (=s2c, =appData, r: bitstring) = sdec(e, k) in
   event GClientRecv(k, r)).
+
+(* The name-resolving client (BIND:org.open), enrolled: dials
+   <where>/pg, where a machine or a group as the relay resolves it; no
+   direct path here (a session it takes is a machine or a group dial's,
+   above). *)
+let OSend(certCli: bitstring, k: bitstring, spk: pkey, data: bitstring) =
+  out(c, (certCli, sign(h((k, spk)), skCli)));
+  event ClientSent(serCli, data);
+  out(c, senc((c2s, appData, data), k)).
+let OClient(certCli: bitstring, where: bitstring, data: bitstring) =
+  event Dials(kindS, data);
+  out(c, (where, svcPg, true));                        (* the open: <where>/<service>, E2Ee; no lookup *)
+  in(c, answer: bitstring);
+  if answer = answerOK then
+  let offerM = alpnM(kindS, where, svcPg) in
+  let offerG = alpnG(kindS, svcPg, where) in
+  out(c, (offerM, offerG));                            (* ClientHello: ALPN, both forms *)
+  in(c, (scert: bitstring, spk: pkey, ns: bitstring));
+  let (sn: bitstring, sg: bitstring, =spk, ss: bitstring, se: bitstring) = checksign(scert, pk(orgk)) in
+  if se = live then
+  if ss <> serWebRev && ss <> serLost then
+  new k: bitstring;
+  out(c, aenc((k, ns), spk));
+  in(c, ee: bitstring);
+  let (=eeTag, np: bitstring) = sdec(ee, k) in
+  if np = offerM then (
+    if sn = where then                                 (* the machine form: the name *) (* NOT:open-client-no-name-check *)
+    event OAccepted(where, sn, sg);
+    OSend(certCli, k, spk, data)
+  ) else if np = offerG then (
+    if sg = where then                                 (* the group form: OU *) (* NOT:open-client-no-group-check *)
+    event OAccepted(where, sn, sg);
+    OSend(certCli, k, spk, data)
+  ).
 
 (* Web's agent: a tcp service in organisation mode, the root's rule lets group db use it. fixed:
    the agent has a target of its own (a service table, --forward); a
@@ -620,6 +674,29 @@ query kd: bitstring, m: bitstring; event(ServedKind(kd, m)) ==> event(Dials(kd, 
 (* expect false *)
 query m: bitstring; event(ServedKind(kindDg, m)).
 
+(* The relay resolves the name at the open (lane CATOPEN3, BIND:org.open).
+   44, 45. what a name-resolving client sends web/pg, db/pg stays secret:
+   not eve's (mutants open-client-no-name-check, -no-group-check) *)
+(* expect true *)
+query attacker(oMData).
+(* expect true *)
+query attacker(oGData).
+(* 46. a session it takes is the machine named where, or one whose OU
+   holds where *)
+(* expect true *)
+query w: bitstring, n: bitstring, g: bitstring; event(OAccepted(w, n, g)) ==> (n = w || g = w).
+(* 47. web/pg reaches only web's pg; 48. db/pg only a pg its machine
+   publishes under db *)
+(* expect true *)
+query n: bitstring, s: bitstring; event(Served(n, s, oMData)) ==> (n = nameWeb && s = svcPg).
+(* expect true *)
+query n: bitstring, s: bitstring; event(Served(n, s, oGData)) ==> event(Publishes(n, s, grpDb)).
+(* 49, 50. witnesses: both reach a pg *)
+(* expect false *)
+query n: bitstring; event(Served(n, svcPg, oMData)).
+(* expect false *)
+query n: bitstring; event(Served(n, svcPg, oGData)).
+
 process
   new skEve: skey; new skLost: skey; new skOld: skey; new skWebOld: skey; new skWebRev: skey;
   let certWeb = sign((nameWeb, grpDb, pk(skWeb), serWeb, live), orgk) in
@@ -634,4 +711,5 @@ process
   ((!Agent(certWeb, skWeb, nameWeb, grpDb, svcPg, kindS, grpDb, true)) | (!Agent(certWeb, skWeb, nameWeb, grpDb, svcPg, kindS, grpDb, false)) |
    (!Agent(certWeb, skWeb, nameWeb, grpDb, svcVault, kindS, noGroup, true)) | (!Agent(certMal, skMal, nameMal, grpDb, svcPg, kindS, grpOps, true)) |
    (!Agent(certWeb, skWeb, nameWeb, grpDb, svcPg, kindDg, grpDb, true)) |
-   (!Client(certCli, svcPg, kindS, payload)) | (!Client(certCli, svcVault, kindS, vData)) | (!Client(certCli, svcPg, kindDg, uData)) | (!GClient(certCli)))
+   (!Client(certCli, svcPg, kindS, payload)) | (!Client(certCli, svcVault, kindS, vData)) | (!Client(certCli, svcPg, kindDg, uData)) | (!GClient(certCli)) |
+   (!OClient(certCli, nameWeb, oMData)) | (!OClient(certCli, grpDb, oGData)))
