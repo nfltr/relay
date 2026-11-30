@@ -21,3 +21,4 @@ Compatible changes:
 - ./orgid.TakeLogFile: added
 - package github.com/nfltr/relay/client/orglog: added
 - package github.com/nfltr/relay/client/orggossip: added
+- ./grpcclient.CloseRelayConnsNotOn: added
