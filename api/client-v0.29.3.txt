@@ -1,0 +1,4 @@
+Compatible changes:
+- ./orgaudit.(*Log).Reserve: added
+- ./agent.AuditReserver: added
+- ./orgid.(*Identity).ReserveAudit: added
