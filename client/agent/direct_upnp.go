@@ -45,9 +45,10 @@ var ssdpGroup = netip.MustParseAddrPort("239.255.255.250:1900")
 // gateway's address) and service type, and this machine's LAN address
 // toward the gateway (the mapping's internal client).
 type upnpCtl struct {
-	url  string
-	st   string
-	self netip.Addr
+	url   string
+	st    string
+	self  netip.Addr
+	bound time.Duration // each HTTP request's (askBound)
 }
 
 // askUPnP maps this endpoint's UDP port at gw for life seconds through
@@ -96,7 +97,7 @@ func (ctl upnpCtl) unmapUPnP(port int) {
 // discoverIGD finds gw's InternetGatewayDevice: an M-SEARCH to gw's SSDP
 // port (and the SSDP group), the first answer from gw whose description
 // has a WAN connection service. errNoAnswer: no answer from gw within
-// upnpBound.
+// upnpBound (askBound).
 func (e *DirectEndpoint) discoverIGD(gw netip.Addr) (upnpCtl, error) {
 	c, err := net.ListenUDP("udp4", nil)
 	if err != nil {
@@ -119,7 +120,8 @@ func (e *DirectEndpoint) discoverIGD(gw netip.Addr) (upnpCtl, error) {
 	if e.ssdp == 0 && ssdpGroup.IsValid() {
 		_, _ = c.WriteToUDPAddrPort(msg, ssdpGroup) // some IGDs answer only the group
 	}
-	end := time.Now().Add(upnpBound)
+	bound, _ := e.askBound(protoUPnP, upnpBound)
+	end := time.Now().Add(bound)
 	if err := c.SetReadDeadline(end); err != nil {
 		return upnpCtl{}, err
 	}
@@ -141,7 +143,7 @@ func (e *DirectEndpoint) discoverIGD(gw netip.Addr) (upnpCtl, error) {
 		}
 		ctl, err := igdService(gw, ssdpLocation(string(b[:n])), end)
 		if err == nil {
-			ctl.self = self
+			ctl.self, ctl.bound = self, bound
 			return ctl, nil
 		}
 		errs = append(errs, err)
@@ -225,7 +227,7 @@ func (ctl upnpCtl) soap(action, args string) (string, error) {
 	}
 	req.Header.Set("Content-Type", `text/xml; charset="utf-8"`)
 	req.Header.Set("SOAPAction", `"`+ctl.st+"#"+action+`"`)
-	resp, err := upnpClient(upnpBound).Do(req)
+	resp, err := upnpClient(ctl.bound).Do(req)
 	if err != nil {
 		return "", fmt.Errorf("upnp %s: %w", action, err)
 	}

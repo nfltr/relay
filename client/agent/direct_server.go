@@ -87,6 +87,11 @@ type directSession struct {
 	cutOnce      sync.Once
 	aborted, cut chan struct{}
 	tr           stopTraceSession // spec/AgentStop.tla's trace (-tags relaytrace)
+	// resetAt: when this end reset it (abort: the stop's, a refusal's or
+	// its target's reset), and refusedBy: its last attach's refusal; for
+	// a test's failure dump (directSessionStates)
+	resetAt   atomic.Pointer[time.Time]
+	refusedBy atomic.Pointer[string]
 }
 
 // reset resets s at its first call (an ABORT on its current path): the
@@ -123,7 +128,15 @@ func (s *directSession) refuse() {
 	})
 }
 
+// refused records an attach on path refused with err (refusedBy).
+func (s *directSession) refused(path string, err error) {
+	why := fmt.Sprintf("%s attach at %s: %v", path, time.Now().Format("15:04:05.000000"), err)
+	s.refusedBy.Store(&why)
+}
+
 func (s *directSession) abort() {
+	now := time.Now()
+	s.resetAt.Store(&now)
 	s.tr.abort(s.c.Done())
 	s.c.Abort()
 	close(s.aborted)
@@ -409,6 +422,7 @@ func (d *directServer) acceptDirect(peer string, _ []byte, s peerlink.Session) {
 		(*h)()
 	}
 	if err := sess.c.Attach(o, PathDirect); err != nil {
+		sess.refused("direct", err)
 		_ = s.Reset()
 		return
 	}
@@ -485,6 +499,7 @@ func (d *directServer) reattach(s pathStream) {
 		return
 	}
 	if err := sess.c.Attach(o, PathRelayed); err != nil {
+		sess.refused("relayed", err)
 		d.logger.Info("direct path: a relayed re-attach refused", "error", err)
 		_ = s.Reset()
 	}

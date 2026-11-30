@@ -47,7 +47,8 @@ func (e *DirectEndpoint) askPCP(at netip.AddrPort, nonce [12]byte, life uint32) 
 	self := c.LocalAddr().(*net.UDPAddr).AddrPort().Addr() // the client address the gateway sees (RFC 6887 8.1)
 	port := uint16(ua.Port)                                // #nosec G115 -- a UDP port
 	req := pcpMapRequest(self, nonce, port, life)
-	b, err := udpAsk(c, req, pcpBound)
+	bound, try := e.askBound(protoPCP, pcpBound)
+	b, err := udpAsk(c, req, bound, try)
 	if err != nil {
 		return netip.AddrPort{}, err
 	}
@@ -94,11 +95,11 @@ func pcpMapAnswer(b []byte, nonce [12]byte, port uint16) (netip.AddrPort, error)
 
 // udpAsk sends req on c (connected to the gateway, so it hears only the
 // gateway) and returns the first answer, resending (RFC 6886 3.1: 250 ms,
-// doubling; RFC 6887 8.1.1) within bound. errNoAnswer: silence.
-func udpAsk(c *net.UDPConn, req []byte, bound time.Duration) ([]byte, error) {
+// doubling from try; RFC 6887 8.1.1) within bound. errNoAnswer: silence.
+func udpAsk(c *net.UDPConn, req []byte, bound, try time.Duration) ([]byte, error) {
 	end := time.Now().Add(bound)
 	b := make([]byte, 1100) // RFC 6887 7: at most 1100 bytes
-	for wait := min(250*time.Millisecond, bound/2); time.Now().Before(end); wait *= 2 {
+	for wait := try; time.Now().Before(end); wait *= 2 {
 		d := time.Now().Add(wait)
 		if d.After(end) {
 			d = end

@@ -114,6 +114,7 @@ func upnpEndpoint(t *testing.T, g *fakeIGD) *DirectEndpoint {
 func TestDirectPortMapUPnP(t *testing.T) {
 	g := serveIGD(t, false, "")
 	ep := upnpEndpoint(t, g)
+	ep.bounds = answering(protoUPnP)
 	port := ep.pc.LocalAddr().(*net.UDPAddr).Port
 	for range 2 {
 		a, ok := ep.mapped()
@@ -141,6 +142,7 @@ func TestDirectPortMapUPnP(t *testing.T) {
 func TestDirectPortMapUPnPPermanentOnly(t *testing.T) {
 	g := serveIGD(t, true, "")
 	ep := upnpEndpoint(t, g)
+	ep.bounds = answering(protoUPnP)
 	defer ep.Close() //nolint:errcheck
 	if a, ok := ep.mapped(); ok {
 		t.Fatalf("permanent-only IGD mapped %v", a)
@@ -164,6 +166,7 @@ func TestDirectPortMapUPnPNoExternalAddress(t *testing.T) {
 	g := serveIGD(t, false, "")
 	g.ext = ""
 	ep := upnpEndpoint(t, g)
+	ep.bounds = answering(protoUPnP)
 	defer ep.Close() //nolint:errcheck
 	port := ep.pc.LocalAddr().(*net.UDPAddr).Port
 	_, _, err := ep.askUPnP(netip.MustParseAddr("127.0.0.1"), upnpCtl{}, portMapLifetime)

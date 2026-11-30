@@ -5,8 +5,11 @@ package agent
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"net"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -37,10 +40,35 @@ func TestDatagramDirectOnlyOnceTheAgentAttached(t *testing.T) {
 	roundTrip(t, f, "relayed-0")
 
 	entered, release := make(chan struct{}), make(chan struct{})
-	hook := func() { close(entered); <-release }
+	var mu sync.Mutex
+	var log []string // what the failure dump prints, each with its time
+	note := func(format string, a ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		log = append(log, time.Now().Format("15:04:05.000000")+" "+fmt.Sprintf(format, a...))
+	}
+	t.Cleanup(func() {
+		if !t.Failed() {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		t.Logf("dump: %d events (the agent's token is computed just before its attach is held, sent once the attach succeeds; the client uses it at its direct event):\n\t%s", len(log), strings.Join(log, "\n\t"))
+		t.Logf("dump: the client's session: epoch %d, path %s, done %v", ds.c.Epoch(), ds.c.Path(), isDone(ds.c.Done()))
+		for _, s := range directSessionStates(r.l.targets.services.direct) {
+			t.Logf("dump: the agent's session: %s", s)
+		}
+	})
+	hook := func() {
+		note("agent: OPEN read, its token computed, attach held")
+		close(entered)
+		<-release
+		note("agent: attach released")
+	}
 	r.l.targets.services.direct.beforeAttach.Store(&hook)
 	events := make(chan PathEvent, 16)
-	if err := ds.Run(tc.ConnectionState(), "web", "web", r.svc, DirectOn, pathSink(events)); err != nil {
+	sink := pathSink(events)
+	if err := ds.Run(tc.ConnectionState(), "web", "web", r.svc, DirectOn, func(e PathEvent) { note("client: path event %+v", e); sink(e) }); err != nil {
 		t.Fatal(err)
 	}
 	select {
@@ -124,5 +152,40 @@ func TestDatagramTargetEndsCleanlyAtTheClientsEnd(t *testing.T) {
 	}
 	if err := <-joined; err != nil {
 		t.Fatalf("join: %v", err)
+	}
+}
+
+// directSessionStates is each of d's sessions' state for a failure dump:
+// its path, whether it ended, and who reset it: this end (abort, at
+// resetAt), else, if done, the client's ABORT or the session's own
+// close; and its last refused attach.
+func directSessionStates(d *directServer) []string {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	var out []string
+	for s := range d.sessions {
+		by := "nobody"
+		switch at := s.resetAt.Load(); {
+		case at != nil:
+			by = "the agent (its stop, a refusal or its target's reset) at " + at.Format("15:04:05.000000")
+		case isDone(s.c.Done()):
+			by = "not the agent's abort: the client's ABORT, or the session's own close or reset"
+		}
+		refused := "none"
+		if r := s.refusedBy.Load(); r != nil {
+			refused = *r
+		}
+		out = append(out, fmt.Sprintf("epoch %d, path %s, done %v, ended %v, reset by %s; last refused attach: %s",
+			s.c.Epoch(), s.c.Path(), isDone(s.c.Done()), s.ended.Load(), by, refused))
+	}
+	return out
+}
+
+func isDone(c <-chan struct{}) bool {
+	select {
+	case <-c:
+		return true
+	default:
+		return false
 	}
 }

@@ -182,6 +182,16 @@ func (e *DirectEndpoint) askAny(m *portMap, gw net.IP, life uint32) (netip.AddrP
 	return netip.AddrPort{}, "", upnpCtl{}, errSilent
 }
 
+// askBound is protocol p's bound on one ask and on its first try (udpAsk):
+// d and RFC 6886 3.1's 250 ms, or a test's bound for both (e.bounds), so a
+// fake gateway on a loaded machine answers within it, once.
+func (e *DirectEndpoint) askBound(p string, d time.Duration) (bound, try time.Duration) {
+	if b := e.bounds[p]; b > 0 {
+		return b, b
+	}
+	return d, min(250*time.Millisecond, d/2)
+}
+
 // gatewayPort is gw's PCP and NAT-PMP port (5351, or a test's).
 func (e *DirectEndpoint) gatewayPort(gw net.IP) netip.AddrPort {
 	ip, _ := netip.AddrFromSlice(gw.To4())
@@ -227,11 +237,11 @@ func (e *DirectEndpoint) askMap(gw net.IP, life uint32) (netip.AddrPort, error) 
 	req = binary.BigEndian.AppendUint16(req, uint16(ua.Port)) // #nosec G115 -- a UDP port
 	req = binary.BigEndian.AppendUint16(req, uint16(ua.Port)) // #nosec G115 -- a UDP port
 	req = binary.BigEndian.AppendUint32(req, life)
-	r, err := natpmpAsk(at, req, 16)
+	r, err := e.natpmpAsk(at, req, 16)
 	if err != nil || life == 0 {
 		return netip.AddrPort{}, err
 	}
-	x, err := natpmpAsk(at, []byte{0, 0}, 12) // RFC 6886 3.2: the external address
+	x, err := e.natpmpAsk(at, []byte{0, 0}, 12) // RFC 6886 3.2: the external address
 	if err != nil {
 		return netip.AddrPort{}, err
 	}
@@ -241,13 +251,14 @@ func (e *DirectEndpoint) askMap(gw net.IP, life uint32) (netip.AddrPort, error) 
 // natpmpAsk sends req to the gateway at and returns its answer, size
 // bytes, resending within portMapBound (udpAsk). The connected socket
 // hears only the gateway.
-func natpmpAsk(at netip.AddrPort, req []byte, size int) ([]byte, error) {
+func (e *DirectEndpoint) natpmpAsk(at netip.AddrPort, req []byte, size int) ([]byte, error) {
 	c, err := net.DialUDP("udp", nil, net.UDPAddrFromAddrPort(at))
 	if err != nil {
 		return nil, err
 	}
 	defer c.Close() //nolint:errcheck
-	b, err := udpAsk(c, req, portMapBound)
+	bound, try := e.askBound(protoNATPMP, portMapBound)
+	b, err := udpAsk(c, req, bound, try)
 	n := len(b)
 	switch {
 	case err != nil:

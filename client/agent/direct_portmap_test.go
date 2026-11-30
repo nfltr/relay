@@ -182,6 +182,19 @@ func serveGateway(t *testing.T, mapsPort int, pcp bool) *natpmpGateway {
 // server a test serves), set on the endpoint, never in discoverGateway.
 func localGateway() (net.IP, error) { return net.IPv4(127, 0, 0, 1), nil }
 
+// answering is an endpoint's bounds (askBound) for protocols ps, the ones
+// its fake gateway answers: it waits for each answer, unresent, bounded
+// only against a hang. A loaded machine schedules the fake late; resent or
+// timed out, an ask the test counts would be recorded twice or not at all
+// (make test-under-load). A silent protocol keeps its own bound.
+func answering(ps ...string) map[string]time.Duration {
+	b := map[string]time.Duration{}
+	for _, p := range ps {
+		b[p] = time.Minute
+	}
+	return b
+}
+
 func (g *natpmpGateway) lifetimes() []uint32 {
 	g.mu.Lock()
 	defer g.mu.Unlock()
@@ -196,7 +209,7 @@ func (g *natpmpGateway) lifetimes() []uint32 {
 func TestDirectMappedAgentGoesDirect(t *testing.T) {
 	r := newDirectRig(t, directReflexive) // no host candidates
 	ep := r.l.targets.services.direct.ep
-	ep.gateway, ep.ssdp = localGateway, quietSSDP(t)
+	ep.gateway, ep.ssdp, ep.bounds = localGateway, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	g := serveNATPMP(t, ep.pc.LocalAddr().(*net.UDPAddr).Port)
 	ep.natpmp = g.port
 	r.l.targets.qad.Store(&qadTarget{addr: symmetricQAD(t, nil, blackhole(t)), tls: &tls.Config{InsecureSkipVerify: true}}) // #nosec G402 -- a test's relay
@@ -218,7 +231,7 @@ func TestDirectPortMapLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	ep.loopback = true
-	ep.gateway, ep.ssdp = localGateway, quietSSDP(t)
+	ep.gateway, ep.ssdp, ep.bounds = localGateway, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	g := serveNATPMP(t, ep.pc.LocalAddr().(*net.UDPAddr).Port)
 	ep.natpmp = g.port
 	for range 2 {
@@ -239,7 +252,7 @@ func TestDirectPortMapLease(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer other.Close() //nolint:errcheck
-	other.gateway, other.natpmp, other.ssdp = localGateway, g.port, quietSSDP(t)
+	other.gateway, other.natpmp, other.ssdp, other.bounds = localGateway, g.port, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	for range 2 {
 		if a, ok := other.mapped(); ok {
 			t.Fatalf("refused port mapped to %v", a)
@@ -284,7 +297,7 @@ func TestPortMapNoMapAfterClose(t *testing.T) {
 		t.Fatal(err)
 	}
 	ep.loopback = true
-	ep.gateway, ep.ssdp = localGateway, quietSSDP(t)
+	ep.gateway, ep.ssdp, ep.bounds = localGateway, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	g := serveNATPMP(t, ep.pc.LocalAddr().(*net.UDPAddr).Port)
 	ep.natpmp = g.port
 	if err := ep.Close(); err != nil {
@@ -307,7 +320,7 @@ func TestDirectPortMapPCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	ep.loopback = true
-	ep.gateway, ep.ssdp = localGateway, quietSSDP(t)
+	ep.gateway, ep.ssdp, ep.bounds = localGateway, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	g := servePCP(t, ep.pc.LocalAddr().(*net.UDPAddr).Port)
 	ep.natpmp = g.port
 	for range 2 {
@@ -341,7 +354,7 @@ func TestDirectPortMapSwitchDeletesOld(t *testing.T) {
 	}
 	defer ep.Close() //nolint:errcheck
 	ep.loopback = true
-	ep.gateway, ep.ssdp = localGateway, quietSSDP(t)
+	ep.gateway, ep.ssdp, ep.bounds = localGateway, quietSSDP(t), answering(protoPCP, protoNATPMP)
 	g := servePCP(t, ep.pc.LocalAddr().(*net.UDPAddr).Port)
 	ep.natpmp = g.port
 	if _, ok := ep.mapped(); !ok {
