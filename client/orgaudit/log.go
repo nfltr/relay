@@ -275,7 +275,7 @@ func withLog(dir string, fn func(*os.File) error) error {
 		return err
 	}
 	defer unlock()
-	f, err := os.OpenFile(filepath.Join(dir, LogFile), os.O_RDWR|os.O_CREATE, 0o600) // #nosec G304 -- the machine's own directory
+	f, err := os.OpenFile(filepath.Join(dir, LogFile), os.O_RDWR|os.O_CREATE|durableWrites, 0o600) // #nosec G304 -- the machine's own directory
 	if err != nil {
 		return err
 	}
@@ -398,8 +398,14 @@ func appendLine(f *os.File, r Record, cert *x509.Certificate, key ed25519.Privat
 	if err != nil {
 		return 0, err
 	}
-	if err := f.Truncate(end); err != nil {
+	// A torn last line is cut; a whole log is not touched (a truncate to
+	// its own size is still a metadata write to the disk; lane CATOPEN3).
+	if fi, err := f.Stat(); err != nil {
 		return 0, err
+	} else if end < fi.Size() {
+		if err := f.Truncate(end); err != nil {
+			return 0, err
+		}
 	}
 	s := Signing{Log: randomHex(16), Seq: 1, Machine: cert.Subject.CommonName, Cert: cert, Key: key, At: now}
 	// A last line that does not verify (edited) starts a new log: every
@@ -415,6 +421,9 @@ func appendLine(f *os.File, r Record, cert *x509.Certificate, key ed25519.Privat
 		return 0, err
 	}
 	traceWrite(s.Seq)
+	if durableWrites != 0 {
+		return s.Seq, nil // the write returned durable (O_DSYNC)
+	}
 	return s.Seq, f.Sync()
 }
 
