@@ -159,7 +159,7 @@ grant-any-service | ../../client/orgid/grant.go | 	case gr.Where != a.Where || g
 grant-no-expiry-check | ../../client/orgid/grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case false: | TestGrantRequestApproveAdmit
 grant-no-rev-check | ../../client/orgid/grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestGrantRevokedAndRemoved
 grant-stale-list-admits | ../../client/orgid/grant.go | 	case !now.Before(crl.next): // the issuer's deny, as for its leaf | 	case false: | TestGrantStaleListRefused
-grant-until-uncapped | ../../client/orgid/grant.go | 	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until)) | 	until := minTime(a.Until, g.NotAfter) | TestGrantUntilCappedByTheCRL
+grant-until-uncapped | ../../client/orgid/grant.go | 	until := minTime(minTime(a.Until, g.NotAfter), minTime(next, client.Until)) | 	until := minTime(a.Until, g.NotAfter); _ = next | TestGrantUntilCappedByTheCRL
 # grant-as-machine (verify.go isGrant) is equivalent since lane RH3: a grant's key is its holder's machine key, whose log entry names a machine the grant does not, so the log refuses it too (two guards).
 issuer-no-replay-set | grant.go | 	case req.answered != "": // Grant.tla Sign: ap.id \notin used (issuer-no-replay-set, issuer-signs-denied) | 	case false: | TestGrantRefusals
 issuer-any-approver | grant.go | 	case !(owner && a.Act == GrantDeny) && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver) | 	case false: | TestGrantRefusals
