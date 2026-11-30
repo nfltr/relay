@@ -110,7 +110,7 @@ IssuerSigns(i, d) ==
     /\ approvals' = approvals \cup {[id |-> i, by |-> Issuer, p |-> reqs[i].p, s |-> reqs[i].s, until |-> now + d]}
     /\ UNCHANGED <<now, reqs, rev, pubs, acrl, sess, opened>>
 
-\* An approver denies, or an approver or the owner revokes, request i at
+\* An approver denies, or an approver, an admin or the owner revokes, request i at
 \* the issuer: the request on its revocation list (deny only).
 Revoke(i) ==
     /\ reqs[i] # None /\ rev[i] = -1
