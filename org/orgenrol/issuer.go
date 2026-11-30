@@ -544,6 +544,7 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 			a.Log = &r
 			return nil
 		case req.Enrol != nil && req.Enrol.Entry != nil: // a join's or redeem's entry (People.tla AppendJoin, AppendRedeem)
+			iss.SetMovePolicy(s.movePolicy(ctx)) // binds the join's stated id (Join.tla Issue)
 			var r orgpki.LogAnswer
 			der, r, err = iss.EnrolByLog(*req.Enrol, now)
 			a.Log = &r
