@@ -210,6 +210,6 @@ removal-not-listed | memberlog.go | 		case !ok: | 		case !ok && false: | TestLog
 # alone changes no outcome; removal-not-listed and move-keeps-old-cert plant
 # the first (log-move-keeps-old-cert: GroupIssuer.tla move-keeps-old-cert on the log path; the order path keeps the name).
 log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.groups): | 		case false: | TestLogMoveRenewsIntoItsGroups
-issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, i.orgID, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
+issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
 seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
 owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer

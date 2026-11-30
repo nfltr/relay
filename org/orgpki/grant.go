@@ -297,7 +297,8 @@ func validPlace(s string) bool {
 // root): its person in the member log the issuer sequences (since lane RH3
 // the log, not the certificate, says whose a machine is: one enrolled
 // before people is the owner's there), and whether its key approves any
-// service (orgid.ApprovesAny: an admin's or the owner's; lane ADMINANY2).
+// service (orgid.ApprovesAny: an admin's, the owner's own machine among
+// them; lane ADMINANY2).
 // Without a log, the certificate's person. Callers hold mu.
 func (i *Issuer) approverOf(person string, cert *x509.Certificate) (string, bool) {
 	if cert == nil || !i.held() {
@@ -309,7 +310,7 @@ func (i *Issuer) approverOf(person string, cert *x509.Certificate) (string, bool
 	}
 	st := i.mlog.log.State()
 	if m, ok := st.Admits(key); ok {
-		return m.Person, orgid.ApprovesAny(st, i.orgID, key)
+		return m.Person, orgid.ApprovesAny(st, key)
 	}
 	return person, false
 }
@@ -324,7 +325,7 @@ func (i *Issuer) notApprover(name, person, where, service string) string {
 	case person != "":
 		return fmt.Sprintf("%s is not an approver of %s/%s (nfltr access approvers)", person, where, service)
 	case !i.held():
-		return fmt.Sprintf("machine %s belongs to no person, so it approves nothing: on the root's machine run %s (it names the owner's machines, which approve any request), then approve again", name, orgid.UpgradeCommand)
+		return fmt.Sprintf("machine %s belongs to no person, so it approves nothing: on the root's machine run %s (it makes the root's machine an admin, which approves any request), then approve again", name, orgid.UpgradeCommand)
 	}
 	return fmt.Sprintf("machine %s is not in the organisation's member log, so it approves nothing: approve on a machine of the owner, of an admin, or of an approver of %s/%s (nfltr access approvers)", name, where, service)
 }
@@ -332,8 +333,8 @@ func (i *Issuer) notApprover(name, person, where, service string) string {
 // grantAnswer is an approver's approval or denial of a request, or the
 // owner's denial (Grant.tla Sign, Deny): the request open, the act over
 // its whole body, the signer an approver the root's policy names for its
-// service, or one who approves any (anyService: an admin's or the owner's
-// machine), and not the requester. An approval signs the grant: the
+// service, or one who approves any (anyService: an admin's machine, the
+// owner's own among them), and not the requester. An approval signs the grant: the
 // requester's key and principal, the request's service, until now plus the
 // request's duration (capped by the issuer certificate's NotAfter).
 // Callers hold mu.
