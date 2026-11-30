@@ -157,7 +157,7 @@ func (v *Verifier) TakeCRL(der []byte, issuer *x509.Certificate, now time.Time) 
 		return err
 	}
 	if !now.Before(crl.NextUpdate) {
-		traceLine(map[string]any{"ev": "take", "v": fmt.Sprintf("%p", v), "k": KeyFingerprint(issuer.PublicKey), "num": crl.Number.Int64(), "next": crl.NextUpdate.Unix(), "t": now.Unix(), "rev": []string{}, "ok": false})
+		traceLine(map[string]any{"ev": "take", "v": traceID(v), "k": KeyFingerprint(issuer.PublicKey), "num": crl.Number.Int64(), "next": crl.NextUpdate.Unix(), "t": now.Unix(), "rev": []string{}, "ok": false})
 		return errors.New("CRL is past its NextUpdate")
 	}
 	fp := KeyFingerprint(issuer.PublicKey)
@@ -165,7 +165,7 @@ func (v *Verifier) TakeCRL(der []byte, issuer *x509.Certificate, now time.Time) 
 	for _, e := range crl.RevokedCertificateEntries {
 		rev = append(rev, hex.EncodeToString(e.SerialNumber.Bytes()))
 	}
-	line := map[string]any{"ev": "take", "v": fmt.Sprintf("%p", v), "k": fp, "num": crl.Number.Int64(), "next": crl.NextUpdate.Unix(), "t": now.Unix(), "rev": rev, "ok": false}
+	line := map[string]any{"ev": "take", "v": traceID(v), "k": fp, "num": crl.Number.Int64(), "next": crl.NextUpdate.Unix(), "t": now.Unix(), "rev": rev, "ok": false}
 	if held := v.crls[fp]; held != nil && crl.Number.Cmp(held.number) <= 0 {
 		traceLine(line)
 		return fmt.Errorf("CRL %s is not newer than the one held (%s): a replay", crl.Number, held.number)
@@ -221,7 +221,7 @@ func (v *Verifier) TakeIssuerCRL(der []byte) error {
 	for _, e := range crl.RevokedCertificateEntries {
 		rev = append(rev, hex.EncodeToString(e.SerialNumber.Bytes()))
 	}
-	line := map[string]any{"ev": "itake", "v": fmt.Sprintf("%p", v), "num": int64(0), "rev": rev, "ok": false, "why": "sig"}
+	line := map[string]any{"ev": "itake", "v": traceID(v), "num": int64(0), "rev": rev, "ok": false, "why": "sig"}
 	err = crl.CheckSignatureFrom(v.root)
 	if err == nil && crl.Number == nil {
 		err = errors.New("no number")
@@ -450,7 +450,7 @@ func (v *Verifier) TakeRotation(der []byte) error {
 		return err
 	}
 	v.root, v.crls, v.issuers, v.floorCRL = c, map[string]*crlState{}, nil, 0
-	traceLine(map[string]any{"ev": "rotate", "v": fmt.Sprintf("%p", v)})
+	traceLine(map[string]any{"ev": "rotate", "v": traceID(v)})
 	return nil
 }
 
@@ -493,7 +493,7 @@ func (v *Verifier) Check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	if err == nil {
 		u = id.Until.Unix()
 	}
-	traceLine(map[string]any{"ev": "check", "v": fmt.Sprintf("%p", v), "k": k, "s": hex.EncodeToString(leaf.SerialNumber.Bytes()),
+	traceLine(map[string]any{"ev": "check", "v": traceID(v), "k": k, "s": hex.EncodeToString(leaf.SerialNumber.Bytes()),
 		"exp": leaf.NotAfter.Unix(), "t": now.Unix(), "ok": err == nil, "why": why, "is": is, "ie": ie, "u": u})
 	return id, err
 }
