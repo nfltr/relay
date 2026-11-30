@@ -209,8 +209,7 @@ func (i *Issuer) appendLog(line []byte, now time.Time) (LogAnswer, error) {
 
 // onChain: e is on the log's chosen chain. Callers hold mu.
 func (i *Issuer) onChain(e *orglog.Entry) bool {
-	ch := i.mlog.log.Chain()
-	return e.N >= 1 && int(e.N) <= len(ch) && bytes.Equal(ch[e.N-1], e.Line())
+	return slices.ContainsFunc(i.mlog.log.Chain(), func(line []byte) bool { return bytes.Equal(line, e.Line()) })
 }
 
 // logAnswer is the answer to e: the head, and when e was not appended the
@@ -224,9 +223,9 @@ func (i *Issuer) logAnswer(appended bool, e *orglog.Entry) LogAnswer {
 	}
 	ch := i.mlog.log.Chain()
 	from := 0
-	if k := int(e.N) - 1; k >= 1 && k <= len(ch) {
-		if p, err := orglog.Parse(ch[k-1]); err == nil && p.ID() == e.Prev {
-			from = k
+	for k, line := range ch {
+		if p, err := orglog.Parse(line); err == nil && p.ID() == e.Prev {
+			from = k + 1
 		}
 	}
 	a.Newer = ch[from:]
