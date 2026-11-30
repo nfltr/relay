@@ -19,8 +19,9 @@ import (
 )
 
 // Audit records a session certs opened to service (agent.OrgAuditor):
-// its open line now, its close line at the end it returns.
-func (m *Machine) Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) func(orgaudit.End) {
+// its open line now, its close line at the end it returns; an open line
+// not written is its error (the session is refused).
+func (m *Machine) Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) (func(orgaudit.End), error) {
 	m.mu.Lock()
 	leaf := m.cert.Leaf
 	m.mu.Unlock()

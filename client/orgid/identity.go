@@ -405,8 +405,9 @@ func (m *Identity) current() (*x509.Certificate, ed25519.PrivateKey) {
 // Keeper: in nfltr up and nfltr cat serve, or in the SDK program itself on
 // a machine without nfltr) ships it to the issuer at its next round
 // (orgaudit.ShipEvery) and closes the sessions of a process that ended
-// without closing them.
-func (m *Identity) Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) func(orgaudit.End) {
+// without closing them. An open line not written is its error: the
+// session is refused (agent.OrgAuditor).
+func (m *Identity) Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) (func(orgaudit.End), error) {
 	leaf, _ := m.current()
 	self := Checked{Name: leaf.Subject.CommonName, Groups: leaf.Subject.OrganizationalUnit}
 	return m.log.Audit(orgaudit.Session{Service: service, Who: orgaudit.WhoOf(certs[0]), Opened: opened,

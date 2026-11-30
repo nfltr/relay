@@ -33,7 +33,10 @@ import (
 func (f *fleet) session(t *testing.T, service string, closed bool) {
 	t.Helper()
 	leaf, _ := f.m.Current()
-	end := f.m.Audit([]*x509.Certificate{leaf, f.m.Issuer()}, service, []string{service}, f.clk.Now())
+	end, err := f.m.Audit([]*x509.Certificate{leaf, f.m.Issuer()}, service, []string{service}, f.clk.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	if closed {
 		end(orgaudit.End{Closed: f.clk.Now().Add(time.Second), In: 5, Out: 7, Reason: orgaudit.ReasonClosed, Path: "relayed"})
 	}
@@ -407,8 +410,15 @@ func TestSDKOnlyMachineShipsItsAudit(t *testing.T) {
 	check(t, err)
 	leaf, _ := f.m.Current()
 	certs := []*x509.Certificate{leaf, f.m.Issuer()}
-	id.Audit(certs, "pg", []string{"pg"}, f.clk.Now())(orgaudit.End{Closed: f.clk.Now().Add(time.Second), In: 3, Reason: orgaudit.ReasonClosed})
-	end := id.Audit(certs, "ssh", []string{"ssh"}, f.clk.Now())
+	pg, err := id.Audit(certs, "pg", []string{"pg"}, f.clk.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	pg(orgaudit.End{Closed: f.clk.Now().Add(time.Second), In: 3, Reason: orgaudit.ReasonClosed})
+	end, err := id.Audit(certs, "ssh", []string{"ssh"}, f.clk.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
 	defer runtime.KeepAlive(end)
 	keep(t, f.ctx, f.keeper())
 	eventually(t, "the SDK's sessions at the issuer", func() bool { return len(f.audit(t, f.clk.Now()).Sessions) == 2 })

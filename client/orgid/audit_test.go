@@ -37,7 +37,10 @@ func TestIdentitySessionAudited(t *testing.T) {
 	if _, err := web.CheckClient(certs, []string{"svc"}, now); err != nil {
 		t.Fatal(err)
 	}
-	end := web.Audit(certs, "svc", []string{"svc"}, now) // as client/agent's org.go: admitted, then audited
+	end, err := web.Audit(certs, "svc", []string{"svc"}, now) // as client/agent's org.go: admitted, then audited
+	if err != nil {
+		t.Fatal(err)
+	}
 	end(orgaudit.End{Closed: time.Now(), In: 3, Out: 4, Reason: orgaudit.ReasonClosed})
 	data, err := os.ReadFile(filepath.Join(d, "web", orgaudit.LogFile))
 	if err != nil {
