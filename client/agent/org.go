@@ -11,11 +11,13 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"strings"
 	"sync/atomic"
 	"time"
 
 	"github.com/nfltr/link/peerlink"
 	"github.com/nfltr/relay/client/orgaudit"
+	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/tlsend"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
@@ -103,10 +105,14 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 	if err != nil {
 		return nil, err
 	}
+	protos := bind.protos(cert)
+	if _, ok := o.(orgid.Gossiper); ok {
+		protos = gossipProtos(protos)
+	}
 	return &tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		Certificates:           []tls.Certificate{*cert},
-		NextProtos:             bind.protos(cert),
+		NextProtos:             protos,
 		ClientAuth:             tls.RequireAnyClientCert,
 		SessionTicketsDisabled: true,
 		VerifyConnection: func(cs tls.ConnectionState) error {
@@ -127,6 +133,33 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 			return nil
 		},
 	}, nil
+}
+
+// gossipProtos are protos, each a stream service's offered first with
+// orgid.GossipALPNSuffix: a client that offers it runs the session's head
+// exchange (serverGossip), an older one meets the plain protocol.
+func gossipProtos(protos []string) []string {
+	var out []string
+	for _, p := range protos {
+		if !strings.HasPrefix(p, DatagramALPNPrefix) {
+			out = append(out, p+orgid.GossipALPNSuffix)
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// serverGossip runs the head exchange on an admitted session whose
+// protocol asked for it (nfltr root-held-membership section 2): o takes the
+// client's entries and CRL of issuers, then admit checks the client again
+// before the session's first byte; its refusal is the session's.
+func serverGossip(tc *tlsend.Conn, o Org, admit func() error) error {
+	g, ok := o.(orgid.Gossiper)
+	if !ok || !strings.HasSuffix(tc.ConnectionState().NegotiatedProtocol, orgid.GossipALPNSuffix) {
+		return nil
+	}
+	_, err := orgid.ExchangeHeads(tc, g, true, admit)
+	return err
 }
 
 // holdAdmission ends a session at its admission's end: cut is called at
@@ -253,6 +286,21 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 	if err := tc.Handshake(); err != nil {
 		logger.Debug("e2ee tcp: handshake failed", "error", err)
 		_ = s.Close()
+		return
+	}
+	if err := serverGossip(tc, p.org, func() error {
+		u, err := p.org.CheckClient(adm.certs, p.services, time.Now())
+		if err == nil {
+			adm.until = u
+		}
+		return err
+	}); err != nil {
+		logger.Warn("e2ee tcp: organisation client refused after the head exchange", "error", err)
+		if a, ok := p.org.(OrgAuditor); ok {
+			a.AuditRefused(adm.certs, p.bind.service, err, time.Now())
+		}
+		dropTarget(target)
+		_ = tc.Close()
 		return
 	}
 	_ = tc.SetDeadline(time.Time{})
