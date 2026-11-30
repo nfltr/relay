@@ -519,6 +519,30 @@ func (m *Identity) GroupClientTLS(group string, admitted func(certs []*x509.Cert
 	}, admitted)
 }
 
+// NameClientTLS is ClientTLS for an open by name, <where>/<service>
+// (BIND:org.open): the relay resolved where to a machine or a group, and
+// the protocol the server negotiates says which (group: its group form).
+// The check follows it: the machine named where (CheckServer), or any
+// machine of group where (CheckServerGroup); admitted learns which.
+func (m *Identity) NameClientTLS(where string, group func(tls.ConnectionState) bool, admitted func(certs []*x509.Certificate, until time.Time, group bool)) *tls.Config {
+	cfg := m.clientTLS("", nil, nil)
+	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
+		g := group(cs)
+		var until time.Time
+		var err error
+		if g {
+			if until, err = m.CheckServerGroup(cs.PeerCertificates, where, time.Now()); err != nil {
+				return fmt.Errorf("the server is not a machine of group %s: %w", where, err)
+			}
+		} else if until, err = m.CheckServer(cs.PeerCertificates, where, time.Now()); err != nil {
+			return fmt.Errorf("the server is not machine %s of the organisation: %w", where, err)
+		}
+		admitted(cs.PeerCertificates, until, g)
+		return nil
+	}
+	return cfg
+}
+
 func (m *Identity) clientTLS(serverName string, check func([]*x509.Certificate, time.Time) (time.Time, error), admitted func([]*x509.Certificate, time.Time)) *tls.Config {
 	return &tls.Config{
 		MinVersion:             tls.VersionTLS13,

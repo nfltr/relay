@@ -17,6 +17,7 @@ import (
 
 	"github.com/nfltr/relay/client/agent"
 	"github.com/nfltr/relay/client/orgid"
+	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 )
 
 // An organisation-mode service of the SDK's own identity is audited
@@ -287,6 +288,37 @@ func TestRetryGroup(t *testing.T) {
 			t.Fatalf("%d opens (excludes %v): %v", len(excludes), excludes, err)
 		}
 	})
+}
+
+// TestNameDialThroughTheRelay (cat-parity "Lane CATOPEN4"): an open by
+// name carries <where>/<service> as typed and no agent; the machine the
+// relay routed it to answers under its machine form. A relay that does not
+// know the field (an empty agent_id refused) is named, and nothing else is
+// tried.
+func TestNameDialThroughTheRelay(t *testing.T) {
+	r := newDataRelay(t, true)
+	cfg := r.config(true)
+	cfg.Org = r.org.cli
+	d := dialer(t, cfg)
+	c, err := dial(t, d, Target{Kind: NameTarget, Where: "web", Service: "pg"}, DialOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	echoAndHalfClose(t, c, "by name")
+	if open := <-r.opens; open.GetName() != "web/pg" || open.GetAgentId() != "" || open.GetTargetAddr() != "pg" || !open.GetE2Ee() {
+		t.Fatalf("open %v, want name web/pg, no agent, target pg", open)
+	}
+	_, err = dial(t, d, Target{Kind: NameTarget, Where: "old", Service: "pg"}, DialOptions{})
+	e := wantCode(t, "old/pg at an old relay", err, CodeUsage, relayv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT.String())
+	if !strings.Contains(e.Message, "does not resolve names at the open") {
+		t.Fatalf("%q, want the relay named as too old", e.Message)
+	}
+	<-r.opens
+	select {
+	case o := <-r.opens:
+		t.Fatalf("a second open %v after the old relay's refusal", o)
+	default:
+	}
 }
 
 // TestGroupDialThroughTheRelay: a group dial's open names <service>@<group>
