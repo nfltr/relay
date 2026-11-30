@@ -1,0 +1,20 @@
+# <mutant> <property> [cfg]: TLC with that Mutant must report <property>
+# violated (scripts/spec-crossgrant.sh mutants).
+issuer-grants CustomerOnly
+vendor-grants CustomerOnly
+approver-any-service CustomerOnly
+any-service NamedOnly
+vorg-unpinned NamedOnly
+who-unchecked NamedOnly
+issuer-leaf-admits LogOnly
+no-start-check InWindow
+no-end-check InWindow
+expiry-refuses-only InWindow
+expiry-refuses-only SessionsEnd CrossGrantLive.cfg
+vremove-ignored VRemoveBound
+vcp-no-lapse VRemoveBound
+vcrl-no-lapse VRemoveCrlBound
+revoke-refuses-only HeldCuts
+no-life-cap CRevokeBound
+flow-before-record Recorded
+record-fail-open Recorded

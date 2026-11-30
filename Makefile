@@ -388,6 +388,13 @@ spec-rootheld-ci:
 spec-grant-ci:
 	./scripts/spec-grant.sh ci
 
+# spec-crossgrant-ci (in make ci): a vendor's engineer on a customer's
+# cross-organisation grant (spec/crossgrant/README.md, a design): the
+# invariants, the liveness config, every mutant, the witnesses, -coverage 1.
+.PHONY: spec-crossgrant-ci
+spec-crossgrant-ci:
+	./scripts/spec-crossgrant.sh ci
+
 # Early-exit pipes under pipefail (scripts/check-grepq.sh, a copy of
 # nfltr's, kept identical): `producer | grep -q` reads SIGPIPE (141) as "not
 # found"; the self-test reproduces the race.
