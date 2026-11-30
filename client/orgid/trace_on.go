@@ -57,7 +57,7 @@ func traceCarry(via string, m any, der []byte, t time.Time, took bool, err error
 	case took:
 		res = "taken"
 	}
-	l := map[string]any{"ev": "take", "via": via, "v": fmt.Sprintf("%p", m), "k": "", "num": int64(0), "next": int64(0), "t": t.Unix(), "res": res}
+	l := map[string]any{"ev": "take", "via": via, "v": traceID(m), "k": "", "num": int64(0), "next": int64(0), "t": t.Unix(), "res": res}
 	if c, perr := x509.ParseRevocationList(der); perr == nil && c.Number != nil {
 		l["k"], l["num"], l["next"] = hex.EncodeToString(c.AuthorityKeyId), c.Number.Int64(), c.NextUpdate.Unix()
 	}
@@ -131,4 +131,16 @@ func xgTrace(f xgFacts) {
 	if _, err := fl.Write(append(b, '\n')); err != nil {
 		panic(err)
 	}
+}
+
+// traceIDs keeps every object traceID named alive: its address, the id,
+// is then never another's (a collected verifier's address is reused, and
+// TraceEnrol.tla read the new verifier's first CRL as an older one: lane
+// ENROLTRACE). Trace builds only.
+var traceIDs sync.Map
+
+// traceID is p's id in the trace: its address, p kept alive.
+func traceID(p any) string {
+	traceIDs.Store(p, nil)
+	return fmt.Sprintf("%p", p)
 }

@@ -13,6 +13,9 @@ import "time"
 // compiles away.
 func traceLine(map[string]any) {}
 
+// traceID names a verifier in its trace lines (trace_on.go).
+func traceID(any) string { return "" }
+
 // traceCarry records a CRL message's take through a carrier (via:
 // "mailbox", the push; "copy", the relay's copy) for
 // spec/enrol/TraceCrlCarriers.tla (README "Traces"); built only with
