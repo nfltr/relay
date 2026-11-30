@@ -20,3 +20,4 @@ offboard-unlogged AuditComplete
 rejoin-old-invite RemovedStaysOut
 cancel-ignored CancelledNeverRedeemed
 admin-cancels-admin AuthorizedActs
+append-stale NoOrphan

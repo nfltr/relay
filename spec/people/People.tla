@@ -56,12 +56,17 @@ VARIABLES
     revAt,      \* revAt[m]: when m was revoked
     audit,      \* the issuer's log: [actor, arole, act, subj, srole, mach]
     kind,       \* kind[m]: how m got its relay credential: "none", "join" (a person row), "code" (a relay machine id)
-    grants      \* grants in force: [h |-> holder, a |-> approver]
+    grants,     \* grants in force: [h |-> holder, a |-> approver]
+    pend        \* a join or redeem entry its one-shot key signed, not appended yet;
+                \* fresh while the issuer's log (it is its sequencer: lane RH3) is
+                \* still on the head it was signed on
 
-vars == <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants>>
+vars == <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants, pend>>
 
 Entry(a, ar, act, p, sr, m) == [actor |-> a, arole |-> ar, act |-> act, subj |-> p, srole |-> sr, mach |-> m]
 Log(e) == audit' = audit \cup {e}
+\* An entry appended: a pending one is signed on an old head now.
+Bump == pend' = {[x EXCEPT !.fresh = FALSE] : x \in pend}
 
 \* Who may do what: the owner anything; an admin invites and offboards
 \* and cancels the invites of members only; joining and adding one's own
@@ -101,6 +106,7 @@ Init ==
     /\ audit = {}
     /\ kind = [m \in Machines |-> "none"]
     /\ grants = {}
+    /\ pend = {}
 
 Active(p) == status[p] = "active"
 Free(m) == owner[m] = NoOne /\ code[m] = NoOne
@@ -117,6 +123,7 @@ Invite(a, p, r) ==
     /\ invite' = [invite EXCEPT ![p] = [st |-> "open", role |-> r]]
     /\ Log(Entry(a, role[a], "invite", p, r, NoOne))
     /\ UNCHANGED <<now, status, role, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
+    /\ Bump
 
 \* The owner, or an admin for a member's invite, cancels p's open invite:
 \* it is void, never redeemed (a join presenting it is refused). One
@@ -130,13 +137,32 @@ Cancel(a, p) ==
     /\ invite' = [invite EXCEPT ![p].st = "void"]
     /\ Log(Entry(a, role[a], "cancel", p, invite[p].role, NoOne))
     /\ UNCHANGED <<now, status, role, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
+    /\ Bump
 
-\* p's device signs in and proves the invite: p becomes a person with the
-\* invite's role and m its first machine.
-Join(p, m) ==
+\* p's device signs in and signs a join entry with the invite's one-shot
+\* key on the log's head it holds (orglog OpJoin: its machine key and
+\* name). The issuer, the log's sequencer, appends it only on that head
+\* (AppendJoin). One entry waits at a time (the state stays small).
+SignJoin(p, m) ==
+    /\ pend = {}
     /\ \/ status[p] = "none" /\ (Mutant = "idp-alone-enrols" \/ invite[p].st = "open" \/ (Mutant = "cancel-ignored" /\ invite[p].st = "void"))
        \/ Mutant = "rejoin-old-invite" /\ status[p] = "removed" /\ invite[p].st = "used"
     /\ Free(m)
+    /\ pend' = {[k |-> "join", p |-> p, m |-> m, fresh |-> TRUE]}
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants>>
+
+\* The issuer appends the join on the head it was signed on (Issuer.AppendLog:
+\* orglog.Log.Append's compare-and-set) and enrols the device: p becomes a
+\* person with the invite's role and m its first machine. Mutant
+\* append-stale: the issuer appends it on a newer head (it reorders the
+\* entry after a cancel or a removal it was not signed over).
+AppendJoin(x) ==
+    LET p == x.p
+        m == x.m
+    IN
+    /\ x \in pend /\ x.k = "join"
+    /\ x.fresh \/ Mutant = "append-stale"
+    /\ pend' = {}
     /\ LET r == IF Mutant = "role-from-request" THEN "admin" ELSE invite[p].role
        IN /\ role' = [role EXCEPT ![p] = r]
           /\ Log(Entry(p, r, "join", p, r, m))
@@ -148,17 +174,39 @@ Join(p, m) ==
     /\ kind' = [kind EXCEPT ![m] = "join"]
     /\ UNCHANGED <<now, code, crl, sess, addr, revAt, grants>>
 
+\* The issuer refuses an entry signed on another head than its own
+\* (orglog.ErrStale, with the newer entries): the device catches up and
+\* signs again (SignJoin, SignRedeem), or no longer may.
+Stale(x) ==
+    /\ x \in pend /\ ~x.fresh
+    /\ pend' = {}
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants>>
+
 \* A person makes a machine code for a new machine of theirs ...
 Mint(p, m) ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ Active(p) /\ Free(m)
     /\ code' = [code EXCEPT ![m] = p]
-    /\ UNCHANGED <<now, status, role, invite, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants>>
+    /\ UNCHANGED <<now, status, role, invite, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants, pend>>
 
-\* ... and the machine redeems it: the issuer decides by the person's
-\* status when it answers, not when the code was made.
-Redeem(m) ==
+\* ... and the machine signs a redeem entry with the code's one-shot key
+\* on the log's head it holds: valid only while the code's person is
+\* active then (orglog: a removal ends the person's codes).
+SignRedeem(m) ==
+    /\ pend = {}
     /\ code[m] # NoOne /\ owner[m] = NoOne
     /\ (Mutant = "code-outlives-offboard" \/ Active(code[m]))
+    /\ pend' = {[k |-> "redeem", p |-> code[m], m |-> m, fresh |-> TRUE]}
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants>>
+
+\* The issuer appends the redeem on its head and certifies the machine.
+\* Mutant append-stale as in AppendJoin: a redeem signed before the
+\* person's removal, appended after it.
+AppendRedeem(x) ==
+    LET m == x.m IN
+    /\ x \in pend /\ x.k = "redeem"
+    /\ x.fresh \/ Mutant = "append-stale"
+    /\ pend' = {}
     /\ owner' = [owner EXCEPT ![m] = code[m]]
     /\ cert' = [cert EXCEPT ![m] = "live"]
     /\ relay' = [relay EXCEPT ![m] = "live"]
@@ -168,27 +216,30 @@ Redeem(m) ==
 
 \* A machine serves an nf1 address through the relay.
 Serve(m) ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ cert[m] = "live" /\ relay[m] = "live" /\ addr[m] = "none"
     /\ addr' = [addr EXCEPT ![m] = "live"]
-    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, revAt, audit, kind, grants>>
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, revAt, audit, kind, grants, pend>>
 
 \* A verifier admits a session of m: its certificate is live, or listed
 \* in a CRL that has not reached the verifier yet (the window).
 Open(m) ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ ~sess[m]
     /\ cert[m] = "live" \/ (cert[m] = "listed" /\ ~crl[m])
     /\ sess' = [sess EXCEPT ![m] = TRUE]
-    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, relay, addr, revAt, audit, kind, grants>>
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, relay, addr, revAt, audit, kind, grants, pend>>
 
 \* An approver grants a holder access (Grant.tla Sign, abstracted to the
 \* pair: the approver is not the holder). One grant at a time, between two
 \* people who can be removed, is enough to hold or approve one here (the
 \* state stays small).
 Approve(a, h) ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ Active(a) /\ Active(h) /\ a # h /\ h # Owner /\ a # Owner
     /\ grants = {}
     /\ grants' = grants \cup {[h |-> h, a |-> a]}
-    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind>>
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, pend>>
 
 \* The owner (the root, Touch ID) changes an active person's role.
 ChangeRole(a, p, r) ==
@@ -198,6 +249,7 @@ ChangeRole(a, p, r) ==
     /\ role' = [role EXCEPT ![p] = r]
     /\ IF Mutant = "role-unlogged" THEN UNCHANGED audit ELSE Log(Entry(a, role[a], "role", p, r, NoOne))
     /\ UNCHANGED <<now, status, invite, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
+    /\ Bump
 
 \* The relay applies a revoke the issuer's status lists (relay-server
 \* PersonEnrol.tla ApplyStatus): a removed person's joined devices by
@@ -243,6 +295,7 @@ Offboard(a, p) ==
     /\ grants' = {g \in grants : (g.h # p \/ Mutant = "removal-keeps-grants") /\ (g.a # p \/ Mutant = "removal-keeps-approvals")}
     /\ IF Mutant = "offboard-unlogged" THEN UNCHANGED audit ELSE Log(Entry(a, role[a], "offboard", p, role[p], NoOne))
     /\ UNCHANGED <<now, role, invite, code, owner, crl, kind>>
+    /\ Bump
 
 \* One machine revoked (a lost laptop: nfltr machines revoke on the
 \* issuer's machine, the root's act): its certificate listed and revoked in
@@ -257,32 +310,36 @@ RevokeOne(m) ==
     /\ RelayCut({m}, status)
     /\ revAt' = [revAt EXCEPT ![m] = now]
     /\ UNCHANGED <<now, status, role, invite, code, owner, crl, kind, grants, audit>>
+    /\ Bump
 
 \* The CRL push reaches the verifiers: they end m's sessions.
 Reach(m) ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ cert[m] = "listed" /\ ~crl[m]
     /\ crl' = [crl EXCEPT ![m] = TRUE]
     /\ sess' = [sess EXCEPT ![m] = FALSE]
-    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, relay, addr, revAt, audit, kind, grants>>
+    /\ UNCHANGED <<now, status, role, invite, code, owner, cert, relay, addr, revAt, audit, kind, grants, pend>>
 
 \* Time passes. A verifier whose CRL lapsed refuses (fail closed): by
 \* revAt + Bound every verifier has taken the listing or refuses m. The
 \* relay's apply is the code's (RelayCut): a revoke it skips stays filed
 \* past Bound.
 Tick ==
+    /\ pend = {}   \* independent of a pending entry: taken before or after it
     /\ now < MaxTime
     /\ now' = now + 1
     /\ IF Mutant = "no-fail-closed" THEN UNCHANGED <<crl, sess>>
        ELSE /\ crl' = [m \in Machines |-> crl[m] \/ (cert[m] = "listed" /\ Due(m))]
             /\ sess' = [m \in Machines |-> sess[m] /\ ~(cert[m] = "listed" /\ Due(m))]
-    /\ UNCHANGED <<status, role, invite, code, owner, cert, relay, addr, revAt, audit, kind, grants>>
+    /\ UNCHANGED <<status, role, invite, code, owner, cert, relay, addr, revAt, audit, kind, grants, pend>>
 
 Next ==
     \/ Tick
     \/ \E a, p \in People, r \in {"admin", "member"} : Invite(a, p, r) \/ ChangeRole(a, p, r)
     \/ \E a, p \in People : Offboard(a, p) \/ Approve(a, p) \/ Cancel(a, p)
-    \/ \E p \in People, m \in Machines : Join(p, m) \/ Mint(p, m)
-    \/ \E m \in Machines : Redeem(m) \/ Serve(m) \/ Open(m) \/ Reach(m) \/ RevokeOne(m)
+    \/ \E p \in People, m \in Machines : SignJoin(p, m) \/ Mint(p, m)
+    \/ \E m \in Machines : SignRedeem(m) \/ Serve(m) \/ Open(m) \/ Reach(m) \/ RevokeOne(m)
+    \/ \E x \in pend : AppendJoin(x) \/ AppendRedeem(x) \/ Stale(x)
 
 Spec == Init /\ [][Next]_vars
 
@@ -349,6 +406,8 @@ WitnessLostLaptop == ~\E m \in Machines : owner[m] # NoOne /\ Active(owner[m]) /
 WitnessReinvited == ~\E e \in audit : e.act = "cancel" /\ invite[e.subj].st = "used"
 \* a grant in force (its removal's cut is NoGrantOfRemoved's)
 WitnessGranted == grants = {}
+\* a join or redeem signed on a head the log has moved past (refused: Stale)
+WitnessStale == ~\E x \in pend : ~x.fresh
 
 Sym == Permutations(Machines) \cup Permutations(People \ {Owner})
 =============================================================================

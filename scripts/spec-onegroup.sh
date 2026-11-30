@@ -35,7 +35,7 @@ spec=GroupIssuer
 temporal=""
 actprops=""
 mfile=mutants.txt
-witnesses="W_Moved W_RenewedInto W_MovedBack W_WishRefused"
+witnesses="W_Moved W_Removed W_StaleRefused"
 tlc() {
 	cfg_=$1
 	shift
