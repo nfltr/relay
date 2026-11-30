@@ -124,6 +124,12 @@ type serviceBind struct {
 // agent-no-alpn-check, agent-no-publish-check).
 func (b serviceBind) protos(cert *tls.Certificate) []string {
 	p := []string{MachineALPN(b.agent, b.service)}
+	// The machine form also by cert's own machine name: the relay that
+	// resolves <machine>/<service> at the open picks the agent, and the
+	// client names the machine (BIND:org.open; lane CATOPEN3).
+	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) {
+		p = append(p, MachineALPN(m, b.service))
+	}
 	for _, g := range certGroups(cert) {
 		if g != "" && g == b.group {
 			p = append(p, GroupALPN(b.service, g))
@@ -140,14 +146,27 @@ func (b serviceBind) protos(cert *tls.Certificate) []string {
 // certGroups is cert's leaf's OU: the organisation groups the issuer
 // certified; none when the leaf does not parse.
 func certGroups(cert *tls.Certificate) []string {
+	if leaf := certLeaf(cert); leaf != nil {
+		return leaf.Subject.OrganizationalUnit
+	}
+	return nil
+}
+
+// certMachine is cert's leaf's machine name (its CN), "" when the leaf
+// does not parse.
+func certMachine(cert *tls.Certificate) string {
+	if leaf := certLeaf(cert); leaf != nil {
+		return leaf.Subject.CommonName
+	}
+	return ""
+}
+
+func certLeaf(cert *tls.Certificate) *x509.Certificate {
 	leaf := cert.Leaf
 	if leaf == nil && len(cert.Certificate) > 0 {
 		leaf, _ = x509.ParseCertificate(cert.Certificate[0])
 	}
-	if leaf == nil {
-		return nil
-	}
-	return leaf.Subject.OrganizationalUnit
+	return leaf
 }
 
 // checkPublish: a service published under a group needs organisation
