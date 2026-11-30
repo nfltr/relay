@@ -13,6 +13,7 @@ import (
 	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/x509"
 	"errors"
 	"os"
 	"path/filepath"
@@ -22,6 +23,7 @@ import (
 
 	"github.com/nfltr/relay/client/appenrol"
 	"github.com/nfltr/relay/client/appenrol/idptest"
+	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/orglog"
 	"github.com/nfltr/relay/org/orgissuer"
 	"github.com/nfltr/relay/org/orgmachine"
@@ -279,4 +281,25 @@ func TestServiceTakesAnotherProcesssAppend(t *testing.T) {
 	l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
 	check(t, err)
 	f.append(t, l, orglog.OpPersonAdd, orglog.PersonAdd{Email: "bob@example.com"})
+}
+
+// TestTrustTakesThePublishedLog: the root holder's view of the
+// organisation (Trust: a machine it keys under it) holds the log the
+// issuer published, so it admits a logged machine (lane RH3: a verifier
+// holding no log admits no one).
+func TestTrustTakesThePublishedLog(t *testing.T) {
+	f := newLogFleet(t)
+	c, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "machine"), f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	eventually(t, "the issuer publishes the redeem", func() bool {
+		l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+		return err == nil && l != nil && len(l.State().Machines) == 1
+	})
+	ver, err := Trust(f.ctx, f.relay, f.org.id, f.org.pins, hang, f.clk.Now)
+	check(t, err)
+	var iss *x509.Certificate
+	f.org.do(t, func(i *orgpki.Issuer, _ *orgissuer.Store) { iss = i.Cert() })
+	if _, err := ver.Check(c, iss, orgid.Peer{Name: "db-1"}, f.clk.Now()); err != nil {
+		t.Fatalf("the root holder's view refuses a logged machine: %v", err)
+	}
 }

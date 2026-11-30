@@ -207,12 +207,26 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 }
 
 // Trust is the organisation orgID as pins name it: its root and recovery
-// from the relay, checked against pins, and its issuer's current CRL
-// taken; wait bounds each read. The root holder checks a machine it keys
-// under it (a machine-key holder checking a machine).
+// from the relay, checked against pins, its issuer's current CRL and the
+// member log it published (lane RH3: a verifier holding no log admits no
+// one; the log is pinned to the root) taken; wait bounds each read. The
+// root holder checks a machine it keys under it (a machine-key holder
+// checking a machine).
 func Trust(ctx context.Context, mb Mailbox, orgID string, pins Pins, wait time.Duration, now func() time.Time) (*orgid.Verifier, error) {
-	ver, _, _, _, err := trust(ctx, mb, orgID, pins, time.Time{}, wait, now)
-	return ver, err
+	ver, root, _, _, err := trust(ctx, mb, orgID, pins, time.Time{}, wait, now)
+	if err != nil {
+		return nil, err
+	}
+	l, err := ReadLog(ctx, mb, orgID, root.PublicKey, min(pollWait, wait))
+	if err != nil {
+		return nil, err
+	}
+	if l != nil {
+		if _, err := ver.TakeLog(l.Lines()); err != nil {
+			return nil, err
+		}
+	}
+	return ver, nil
 }
 
 // trust is Trust with what Join keeps of it: the root and the messages.
