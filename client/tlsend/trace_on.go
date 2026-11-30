@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"sync"
 	"sync/atomic"
+	"time"
 )
 
 // Trace mode (go test -tags relaytrace, RELAYTRACE=<dir>) writes the steps
@@ -36,6 +37,9 @@ var (
 	traceN    atomic.Int64
 	traceIDs  = map[*rawEnd]int64{}
 )
+
+// traceTakeDelay holds Y's EOF line back (TestTraceTakeBeforeAck).
+var traceTakeDelay time.Duration
 
 type traceDir struct {
 	path string
@@ -114,5 +118,33 @@ func (c *Conn) trace(ev string, n int) {
 	}
 	if _, err := d.f.Write(append(b, '\n')); err != nil {
 		panic(err)
+	}
+}
+
+// endAcker is a link session's end acknowledgement (link Session).
+type endAcker interface {
+	HoldEndAck()
+	AckEnd()
+}
+
+// traceHold: link sends the ENDACK inside the Read that takes the end,
+// before takeEnd could log it, so X's End could come first in the trace,
+// the order of mutant ack-on-receipt (lane TRACEEND). In trace mode Y
+// holds the ENDACK (link Session.HoldEndAck) until traceTake logged the
+// take, then sends it (AckEnd): the trace's order is the code's (take,
+// then ack). Release builds hold nothing (trace_off.go).
+func (c *Conn) traceHold() {
+	if a, ok := c.raw.Conn.(endAcker); ok && os.Getenv("RELAYTRACE") != "" {
+		a.HoldEndAck()
+	}
+}
+
+// traceTake logs Y's take of the transport's end (EOF), then sends the
+// ENDACK traceHold held.
+func (c *Conn) traceTake() {
+	time.Sleep(traceTakeDelay)
+	c.trace("EOF", 0) // spec/TraceTLSEnd.tla YTake
+	if a, ok := c.raw.Conn.(endAcker); ok && os.Getenv("RELAYTRACE") != "" {
+		a.AckEnd()
 	}
 }

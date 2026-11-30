@@ -6,3 +6,6 @@
 package tlsend
 
 func (c *Conn) trace(string, int) {}
+
+func (c *Conn) traceHold() {}
+func (c *Conn) traceTake() {}

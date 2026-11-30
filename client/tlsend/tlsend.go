@@ -212,8 +212,9 @@ func (c *Conn) takeEnd() {
 		c.raw.taking.Add(1)
 		go func() {
 			defer c.raw.taking.Done()
+			c.traceHold()
 			c.raw.readToEnd()
-			c.trace("EOF", 0) // spec/TraceTLSEnd.tla YTake
+			c.traceTake()
 		}()
 	})
 }

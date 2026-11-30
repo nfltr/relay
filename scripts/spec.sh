@@ -1481,7 +1481,7 @@ stoptraces)
 tetraces)
 	# A session's end under end-to-end TLS over a link session (lane
 	# ENDTRACE): its fixtures and client/tlsend's end tests.
-	terun "${TE_TRACE_TESTS:-^TestEndOverALinkSession\$}" || fail=1
+	terun "${TE_TRACE_TESTS:-^(TestEndOverALinkSession|TestTraceTakeBeforeAck)\$}" || fail=1
 	exit $fail
 	;;
 astraces)
@@ -1555,7 +1555,7 @@ traces)
 	prun "${P_TRACE_TESTS:-$PTESTS}" || exit 1
 	stoprun "${STOP_TRACE_TESTS:-$STOPTESTS}" fixtures || exit 1
 	bprun "${BP_TRACE_TESTS:-^(TestBrowserDirect|TestBrowserPeerModelBindings)}" || exit 1
-	terun "${TE_TRACE_TESTS:-^TestEndOverALinkSession\$}" || exit 1
+	terun "${TE_TRACE_TESTS:-^(TestEndOverALinkSession|TestTraceTakeBeforeAck)\$}" || exit 1
 	auditrun || exit 1
 	;;
 audittraces)

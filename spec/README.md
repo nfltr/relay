@@ -1543,8 +1543,15 @@ closed file and panicked, lane TLSENDTRACE). `TraceTLSEnd.tla` accepts a trace o
 and Y's Close returned, `NoFalseReset` checked on every state.
 `make spec-tetraces` (in `make ci`, and in `spec-traces`): every event the
 module maps is one tlsend records, the fixtures, then
-`TestEndOverALinkSession` (sync, closewrite, crossing) recorded and each
-direction checked. Fixtures (`spec/testdata/`): `accept-tlsend-sync`,
+`TestEndOverALinkSession` (sync, closewrite, crossing) and
+`TestTraceTakeBeforeAck` recorded and each direction checked. Y's `EOF`
+is logged before its ENDACK leaves: link sends the ENDACK inside the Read
+that takes the end, so in trace mode tlsend holds it
+(`Session.HoldEndAck`) until `EOF` is logged, then sends it (`AckEnd`;
+`trace_on.go` `traceHold`, guard `//go:build relaytrace`, release builds
+hold nothing). Logged after that Read, correct code showed `End` before
+`EOF` in about 1 trace of 60, the ack-on-receipt order (lane TRACEEND;
+`TestTraceTakeBeforeAck` delays the log to force it). Fixtures (`spec/testdata/`): `accept-tlsend-sync`,
 `accept-tlsend-crossing` (recorded), `reject-tlsend-ack-on-receipt`
 (was `accept-tlsend-end-before-eof`: `End` before `EOF`, an ENDACK
 before Y took the FIN, lane ENDACK), `accept-tlsend-keep` (X keeps its
