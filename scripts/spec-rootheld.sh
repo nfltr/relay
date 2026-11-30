@@ -11,7 +11,11 @@
 #   mutants   each line of spec/rootheld/mutants.txt must be caught.
 #   witnesses each W_* must be violated (reachable).
 #   coverage  check with -coverage 1; fails on an action never taken.
-#   ci        check, live, mutants, witnesses, coverage (make spec-rootheld-ci).
+#   traces    org/orglog's tests (TRACE_TESTS) built -tags relaytrace, each
+#             log's trace checked against spec/rootheld/TraceMemberLog.tla,
+#             and each spec/rootheld/testdata/reject-*.ndjson rejected.
+#   ci        check, live, mutants, witnesses, coverage, traces
+#             (make spec-rootheld-ci).
 # TLC_WORKERS (default 2) caps TLC's threads. Java (its heap capped) and
 # tla2tools.jar come from scripts/fetch-tla.sh.
 set -eu
@@ -142,6 +146,84 @@ coverage() {
 	echo "coverage: every action taken"
 }
 
+# The tests whose logs use only what the spec models (no machine signers,
+# no person removals, no entry off its n): their every step is checked.
+TRACE_TESTS='^(TestRotate|TestOldRootForkRefused|TestRevokedForkRefused|TestForkChoice|TestIssuerMember|TestVectors|TestUndelegateKeepsTheMachine|TestRemovalFromAnyBranch)$'
+
+# trace1 FILE: TraceMemberLog.tla accepts FILE (TLC reaches its end).
+trace1() {
+	cfg=$work/$(basename "$1").cfg
+	cat >"$cfg" <<CFG
+CONSTANTS
+    TraceFile = "$1"
+    Keys = {}
+    Admins = {"a1", "a2", "a3", "a4"}
+    OneShot = {"j1", "j2", "j3", "j4"}
+    V = {}
+    Names <- CfgNames
+    MaxLen = 0
+    MaxForge = 0
+    ForgeOps = {}
+    Rotation = TRUE
+    Mutant = "none"
+INIT TraceInit
+NEXT TraceNext
+INVARIANTS
+    TraceUnfinished
+CFG
+	(cd $dir && "$cicache" tlc -- "$java" -XX:+UseParallelGC -cp "$jar" tlc2.TLC -workers 1 -noGenerateSpecTE -deadlock \
+		-metadir "$work/states-$(basename "$1")" -config "$cfg" TraceMemberLog.tla) >"$1.out" 2>&1 || true
+	grep -q '^Error: Invariant TraceUnfinished is violated' "$1.out"
+}
+
+traces() {
+	d=$work/traces
+	mkdir -p "$d"
+	(cd org && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$TRACE_TESTS" ./orglog/) >"$work/tracetest.out" 2>&1 || {
+		cat "$work/tracetest.out"
+		return 1
+	}
+	n=0
+	pool_start "$work/pool"
+	for f in "$d"/*.ndjson; do
+		[ -s "$f" ] || continue
+		n=$((n + 1))
+		pool accept1 "$f"
+	done
+	[ "$n" -gt 0 ] || { echo "traces: none recorded"; return 1; }
+	for f in $dir/testdata/reject-*.ndjson; do
+		cp "$f" "$work/"
+		pool reject1 "$work/$(basename "$f")"
+	done
+	pool_end
+}
+
+# accept1 FILE: a test's trace, accepted (a pool check).
+accept1() {
+	if trace1 "$1"; then
+		echo "trace $(basename "$1"): $(wc -l <"$1" | tr -d ' ') lines: accepted"
+	else
+		echo "trace $(basename "$1"): REJECTED"
+		grep -E 'Error|unknown' "$1.out" | head -5
+		return 1
+	fi
+}
+
+# reject1 FILE: a fixture, rejected: its steps end before its last line
+# (TLC completes without reaching TraceUnfinished), not a parse error.
+reject1() {
+	if trace1 "$1"; then
+		echo "fixture $(basename "$1"): ACCEPTED (must be rejected)"
+		return 1
+	elif grep -q 'No error has been found' "$1.out"; then
+		echo "fixture $(basename "$1"): rejected"
+	else
+		echo "fixture $(basename "$1"): TLC failed"
+		grep -E 'Error' "$1.out" | head -5
+		return 1
+	fi
+}
+
 checkall() { for c in $checks; do run $c || return 1; done; }
 
 case ${1:-} in
@@ -151,6 +233,7 @@ live) run MemberLogLive.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
 coverage) coverage ;;
-ci) checkall && run MemberLogLive.cfg && mutants && witnesses && coverage ;;
-*) sed -n '4,13p' "$0" >&2; exit 2 ;;
+traces) traces ;;
+ci) checkall && run MemberLogLive.cfg && mutants && witnesses && coverage && traces ;;
+*) sed -n '4,17p' "$0" >&2; exit 2 ;;
 esac

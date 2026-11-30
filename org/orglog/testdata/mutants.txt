@@ -1,0 +1,27 @@
+# Planted bugs of orglog (scripts/go-mutants.sh org/orglog/testdata/mutants.txt, make test-go-mutants):
+# each line "<mutant> | <file> | <exact line text> | <replacement> | <test>". Lines of one
+# mutant are applied together; the test must then fail. Models: spec/rootheld/MemberLog.tla
+# (its mutants of the same names) and spec/proverif/rootheld.pv (issuer-member).
+issuer-member | state.go | 	if !ok || s.Removed[e.By] { | 	if s.Removed[e.By] { | TestIssuerMember
+issuer-member | state.go | 	if !verified[e.id] { | 	if ok && !verified[e.id] { | TestIssuerMember
+issuer-member | state.go | 	rootOrAdmin := root || admin | 	rootOrAdmin := root || admin || !ok | TestIssuerMember
+join-twice | state.go | 		if o.used { | 		if false { | TestAuthority
+old-root-signs | state.go | 		s.Root, s.keys[id] = id, p | 		s.keys[id] = p | TestRotate
+old-root-signs | state.go | 		s.Removed[old] = true |  | TestRotate
+rotate-not-retroactive | state.go | 		return []revocation{{old, e.id}}, nil | 		return nil, nil | TestOldRootForkRefused
+admin-delegates | state.go | 		if !root { // PEOPLE: an admin never delegates | 		if !rootOrAdmin { | TestAuthority
+undelegate-ignored | state.go | 		delete(s.Admins, b.Key)                 // undelegated |  | TestRevokedForkRefused
+undelegate-ignored | state.go | 		s.Undelegated[b.Key] = true             // undelegated: never an admin again |  | TestRevokedForkRefused
+undelegate-ignored | state.go | 		return []revocation{{b.Key, e.id}}, nil // undelegated: on every branch | 		return nil, nil | TestRevokedForkRefused
+undelegate-ignored | log.go | 				st.Undelegated[b.Key] = true |  | TestRevokedForkRefused
+undelegate-ignored | log.go | 				delete(st.Admins, b.Key) // undelegated on any branch |  | TestRevokedForkRefused
+revoke-not-retroactive | log.go | 			if err != nil || final && !l.inPrefixOfAll(e, revoked[e.By]) { | 			if err != nil { | TestRevokedForkRefused
+redeem-after-expiry | log.go | 		if o := l.result().state.oneShots[e.By]; o != nil && !now.Before(o.expires) { | 		if o := l.result().state.oneShots[e.By]; false && o != nil { | TestRedeemAfterExpiry
+first-seen | log.go | 			l.res = nil |  | TestConverge
+root-rank-ignored | log.go | 			if best == nil || better(st, c, best) { | 			if best == nil { | TestForkChoice
+rm-in-copy-only | log.go | 	l.removeEverywhere(st, res) |  | TestRemovalFromAnyBranch
+append-no-cas | log.go | 	if e.Prev != head || e.N != n+1 { | 	if e.N != n+1 { | TestChain
+no-n-check | state.go | 	} else if e.Op == OpGenesis || e.Prev != parent || e.N != n+1 || e.Org != s.Org { | 	} else if e.Op == OpGenesis || e.Prev != parent || e.Org != s.Org { | TestChain
+no-canonical | entry.go | 	if b, err := encode(&e); err != nil || !bytes.Equal(b, line) { | 	if false { | TestChain
+code-any-groups | state.go | 		if !rootOrAdmin && !(mine && own.Person == b.Person && subset(b.Groups, own.Groups)) { | 		if !rootOrAdmin && !(mine && own.Person == b.Person) { | TestAuthority
+removed-person-returns | state.go | 	if _, ok := s.Persons[email]; ok || s.RemovedPersons[email] { | 	if _, ok := s.Persons[email]; ok { | TestPersonRemovalFromAnyBranch
