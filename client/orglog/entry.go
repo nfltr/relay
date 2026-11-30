@@ -116,10 +116,11 @@ type (
 		Groups []string `json:"groups"`
 	}
 	Invite struct {
-		Key     string `json:"key"`
-		Email   string `json:"email"`
-		Guest   bool   `json:"guest"`
-		Expires string `json:"expires"` // RFC 3339
+		Key     string   `json:"key"`
+		Email   string   `json:"email"`
+		Guest   bool     `json:"guest"`
+		Expires string   `json:"expires"`          // RFC 3339
+		Groups  []string `json:"groups,omitempty"` // the joining machine's (lane RH3: the sign-in rule's); none: no group
 	}
 	// Join and Redeem: the device's own machine key and name, signed by
 	// the invite or code key.
