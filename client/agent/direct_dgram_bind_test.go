@@ -189,3 +189,31 @@ func isDone(c <-chan struct{}) bool {
 		return false
 	}
 }
+
+// orderConn records what was written on it, in order.
+type orderConn struct {
+	net.Conn
+	log *[]string
+}
+
+func (c orderConn) Write(p []byte) (int, error) {
+	*c.log = append(*c.log, string(p))
+	return len(p), nil
+}
+
+// TestFirstWriteRecordsBeforeTheTokenLeaves: the agent's BindA is recorded
+// as its token leaves, ahead of the path layer's first frame (written by
+// pathswitch's writer as soon as Attach starts it), not after Attach
+// returns: the client checks the token and records BindC at once, and
+// spec-dgtraces rejected BindC before BindA (1 of about 1500 runs of
+// TestDatagramDirectOnlyOnceTheAgentAttached under load).
+func TestFirstWriteRecordsBeforeTheTokenLeaves(t *testing.T) {
+	var log []string
+	ps := pathStream{Conn: orderConn{log: &log}, first: &firstWrite{b: []byte("token")}}
+	ps.first.sending = func() { log = append(log, "BindA") }
+	_, _ = ps.Write([]byte("RESUME"))
+	_ = ps.first.send(ps.Conn) // acceptDirect's own send after Attach: nothing more
+	if got := strings.Join(log, " "); got != "BindA token RESUME" {
+		t.Fatalf("order %q, want BindA token RESUME", got)
+	}
+}

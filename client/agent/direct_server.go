@@ -415,6 +415,11 @@ func (d *directServer) acceptDirect(peer string, _ []byte, s peerlink.Session) {
 		ps.end.set(anonLost(sess.c, ps, sess.lost))
 	}
 	ps.first.b = pathToken(sess.key, roleServer, o.Epoch, qk)
+	// BindA as the token leaves, not after Attach returns: Attach starts
+	// the path layer's writer, whose first frame (RESUME) may take the
+	// token out at once, and the client recorded BindC before this end's
+	// BindA (spec/testdata/reject-datagramassoc-client-binds-first.ndjson).
+	ps.first.sending = func() { sess.dg.traceBind("BindA") }
 	if q, ok := s.(*quiclink.Session); ok {
 		sess.dg.take(ps, q, nil) // its client's token checked (find): bound by both
 	}
@@ -426,7 +431,6 @@ func (d *directServer) acceptDirect(peer string, _ []byte, s peerlink.Session) {
 		_ = s.Reset()
 		return
 	}
-	sess.dg.traceBind("BindA")
 	if err := ps.first.send(s); err != nil {
 		_ = s.Reset() // the session's stream ended: it re-attaches or ends
 		return
