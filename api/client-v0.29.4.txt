@@ -11,10 +11,12 @@ Compatible changes:
 - ./orgid.(*Verifier).Gossip: added
 - ./orgid.(*Verifier).GossipLines: added
 - ./orgid.(*Verifier).LogLines: added
+- ./orgid.(*Verifier).SignCheckpoint: added
 - ./orgid.(*Verifier).TakeCheckpoint: added
 - ./orgid.(*Verifier).TakeLog: added
 - ./orgid.CheckpointFile: added
 - ./orgid.ErrLogDisagrees: added
+- ./orgid.ErrNotAdmin: added
 - ./orgid.Grant.Approval: added
 - ./orgid.GrantAct: added
 - ./orgid.GrantActPrefix: added
