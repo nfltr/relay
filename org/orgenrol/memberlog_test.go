@@ -291,6 +291,43 @@ func TestJoinSignInUnderTheLog(t *testing.T) {
 	}
 }
 
+// TestJoinSignInOnAStaleCopyOfTheLog: the relay's copy of the log lags the
+// issuer's (it publishes on its next pass; here the publish of the invite
+// is lost), so the device signs its join on an older head: the issuer's
+// refusal carries the newer entries and the device signs again on the
+// head and joins (People.tla Stale). Before lane ENROLTRACE a sign-in's
+// refusal carried none and the join failed "not on the log's head"
+// (TestJoinSignInUnderTheLog's intermittent red under load).
+func TestJoinSignInOnAStaleCopyOfTheLog(t *testing.T) {
+	f := newLogFleet(t)
+	idp := idptest.New("alice@example.com")
+	defer idp.Close()
+	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) {
+		check(t, iss.AddSignInRule(orgpki.SignInRule{ID: "people", Issuer: idp.URL, ClientIDs: []string{"send-desktop"}, App: "send", Groups: []string{"web"}}, f.clk.Now()))
+	})
+	f.relay.mu.Lock()
+	f.relay.drop = func(box string, _ []byte) bool { return box == orgpki.MemberLogMailbox(f.org.id) }
+	f.relay.mu.Unlock()
+	invite, ipub, err := orgpki.NewInvite(f.org.id)
+	check(t, err)
+	ik, err := orglog.EncodeKey(ipub)
+	check(t, err)
+	f.append(t, f.log, orglog.OpInvite, orglog.Invite{Key: ik, Email: "alice@example.com", Expires: f.clk.Now().Add(time.Hour).Format(time.RFC3339)})
+	kr, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	check(t, err)
+	_, ko, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	nonce, err := appenrol.Nonce(kr.Public(), ko.Public())
+	check(t, err)
+	pins := f.org.pins
+	pins.Name = "send-"
+	c, err := JoinSignIn(f.ctx, f.relay, filepath.Join(t.TempDir(), "device"), pins, f.org.id, "people", idp.Token(idp.Claims("send-desktop", nonce)), invite, ko, kr.Public(), hang, f.clk.Now)
+	check(t, err)
+	if c.Subject.CommonName != "send-1" {
+		t.Fatalf("certificate %s", c.Subject.CommonName)
+	}
+}
+
 // holdLog gives the fleet's machine a member log the root signed admitting
 // its token-enrolled key (the issuer of these fixtures sequences none):
 // lane RH3's verifier admits no one without one. rotate appends the

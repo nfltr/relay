@@ -217,8 +217,10 @@ func (i *Issuer) verifyIDToken(ctx context.Context, rule SignInRule, raw string,
 // request's), the token's person, the rule's app and groups and the
 // invite's role. A key the person enrolled by sign-in for that app is certified
 // again (a sign-in again, or an answer lost) and renews by itself
-// AuthLife on; any other enrolled key is refused.
-func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Time) ([]byte, error) {
+// AuthLife on; any other enrolled key is refused. A join entry signed on
+// an older head than the log's is refused with the answer's Newer, as
+// EnrolByLog's (People.tla Stale: the device signs again on the head).
+func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Time) ([]byte, LogAnswer, error) {
 	i.mu.Lock()
 	rule, ok := i.rules[req.Rule]
 	i.mu.Unlock()
@@ -232,6 +234,8 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 	i.mu.Lock()
 	defer i.mu.Unlock()
 	var kr crypto.PublicKey
+	// A join entry's answer: on a stale head, the newer entries (People.tla Stale).
+	var la LogAnswer
 	tr := func(ev, name, why string, k crypto.PublicKey) { // spec/appenrol/TraceAppEnrol.tla
 		l := map[string]any{"ev": ev, "o": i.orgID, "n": name, "why": why, "u": strings.ToLower(si.email), "a": rule.App,
 			"exp": si.exp.Unix(), "nonce": si.nonce, "au": now.Add(AuthLife).Unix(), "t": now.Unix()}
@@ -244,32 +248,32 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 	refusal := Entry{Time: now}
 	switch {
 	case !ok:
-		return nil, i.refuse(refusal, "no sign-in rule "+req.Rule)
+		return nil, la, i.refuse(refusal, "no sign-in rule "+req.Rule)
 	case verr != nil:
 		tr("refuse", "", "token", nil)
-		return nil, i.refuse(refusal, "ID token: "+verr.Error())
+		return nil, la, i.refuse(refusal, "ID token: "+verr.Error())
 	}
 	refusal.Person, refusal.App, refusal.IdP, refusal.Subject = si.email, rule.App, si.idp, si.sub
 	cr, err := parseCSR(req.CSR)
 	if err != nil {
-		return nil, i.refuse(refusal, "CSR: "+err.Error())
+		return nil, la, i.refuse(refusal, "CSR: "+err.Error())
 	}
 	kr, err = x509.ParsePKIXPublicKey(req.RelayKey)
 	if err != nil {
-		return nil, i.refuse(refusal, "relay key: "+err.Error())
+		return nil, la, i.refuse(refusal, "relay key: "+err.Error())
 	}
 	pub := cr.PublicKey
 	if err := appenrol.CheckNonce(si.nonce, kr, pub); err != nil {
 		tr("refuse", "", "nonce", pub)
-		return nil, i.refuse(refusal, err.Error())
+		return nil, la, i.refuse(refusal, err.Error())
 	}
 	dev, err := Device{Person: si.email, App: rule.App}.valid()
 	if err != nil {
-		return nil, i.refuse(refusal, err.Error())
+		return nil, la, i.refuse(refusal, err.Error())
 	}
 	if i.deniedDev(dev) { // AppEnrol.tla EnrolSSO, Reauth: the deny lists
 		tr("refuse", "", "denied", pub)
-		return nil, i.refuse(refusal, "the person or the app is revoked")
+		return nil, la, i.refuse(refusal, "the person or the app is revoked")
 	}
 	name, groups := i.nameOfKey(pub), rule.Groups
 	var inv *inviteRec
@@ -279,13 +283,13 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		switch {
 		case n.revoked:
 			tr("refuse", name, "revoked", pub)
-			return nil, i.refuse(refusal, name+" is revoked")
+			return nil, la, i.refuse(refusal, name+" is revoked")
 		case n.authUntil.IsZero():
 			tr("refuse", name, "code", pub)
-			return nil, i.refuse(refusal, name+" was enrolled by a code, not a sign-in")
+			return nil, la, i.refuse(refusal, name+" was enrolled by a code, not a sign-in")
 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user)
 			tr("refuse", name, "other", pub)
-			return nil, i.refuse(refusal, name+" is another person's or app's")
+			return nil, la, i.refuse(refusal, name+" is another person's or app's")
 		}
 		groups = n.groups
 	} else if req.Entry != nil && i.held() {
@@ -293,8 +297,9 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		// invite, for the person the IdP signed in, names the machine.
 		var why string
 		if name, why = i.joinEntry(req.Entry, pub, dev.Person); why == "" {
-			if _, err := i.appendLog(req.Entry, now); err != nil {
-				why = err.Error()
+			var aerr error
+			if la, aerr = i.appendLog(req.Entry, now); aerr != nil {
+				why = aerr.Error()
 			}
 		}
 		if why == "" && req.Invite != nil { // the roster, the issuer's copy for its people acts, records the join it carried
@@ -302,7 +307,7 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		}
 		if why != "" {
 			tr("refuse", "", "invite", pub)
-			return nil, i.refuse(refusal, why)
+			return nil, la, i.refuse(refusal, why)
 		}
 	} else {
 		// A new key is a join (People.tla Join, JoinNeedsInvite): the
@@ -310,10 +315,10 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		var why string
 		if inv, why = i.checkInvite(req, dev.Person, now); why != "" {
 			tr("refuse", "", "invite", pub)
-			return nil, i.refuse(refusal, why)
+			return nil, la, i.refuse(refusal, why)
 		}
 		if name = i.freeName(rule.App); name == "" {
-			return nil, i.refuse(refusal, "no free name for app "+rule.App)
+			return nil, la, i.refuse(refusal, "no free name for app "+rule.App)
 		}
 	}
 	refusal.Name = name
@@ -326,7 +331,7 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 	if err == nil {
 		tr("sso", name, "", pub)
 	}
-	return der, err
+	return der, la, err
 }
 
 // nameOfKey is the name whose newest certificate is for pub, "" if none.
