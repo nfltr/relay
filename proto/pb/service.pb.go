@@ -921,8 +921,7 @@ type TCPData struct {
 	// target_addr is the backend address the agent should dial.
 	// Format: "host:port".  Present only when open=true.
 	// For LAN gateway use: any address reachable from the agent, e.g.
-	//
-	//	"192.168.1.42:22"  — SSH to a LAN machine via the gateway agent.
+	//   "192.168.1.42:22"  — SSH to a LAN machine via the gateway agent.
 	TargetAddr string `protobuf:"bytes,4,opt,name=target_addr,json=targetAddr,proto3" json:"target_addr,omitempty"`
 	// open=true signals a new incoming TCP connection on the server side.
 	// The agent must dial target_addr and begin relaying bytes.
@@ -982,7 +981,19 @@ type TCPData struct {
 	// to the one live agent whose service declaration carries the rid
 	// (agentservices ";nf1="), and refuses anything else as an unknown rid
 	// (nfltr docs/decisions/nf1-rendezvous-2026-11-13.md).
-	Nf1Rid        []byte `protobuf:"bytes,14,opt,name=nf1_rid,json=nf1Rid,proto3" json:"nf1_rid,omitempty"`
+	Nf1Rid []byte `protobuf:"bytes,14,opt,name=nf1_rid,json=nf1Rid,proto3" json:"nf1_rid,omitempty"`
+	// name, on a client's open, is its target as the user typed it,
+	// "<where>/<service>" (nfltr's dial name), with agent_id empty and
+	// target_addr the session target (the service, or its udp kind's
+	// agentservices.DatagramTarget). The relay resolves <where> at the open:
+	// a machine of the caller's account (by id or name), else an
+	// organisation group publishing the service, and routes the open as it
+	// routes a ref's or a <service>@<group>'s (relay-core
+	// session.ResolveName). The client checks the serving machine by the
+	// TLS form it negotiates, never by the relay's choice (BIND:org.open).
+	// A relay that does not know the field refuses the open (an empty
+	// agent_id: INVALID_ARGUMENT).
+	Name          string `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1115,6 +1126,13 @@ func (x *TCPData) GetNf1Rid() []byte {
 	return nil
 }
 
+func (x *TCPData) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
 var File_service_proto protoreflect.FileDescriptor
 
 const file_service_proto_rawDesc = "" +
@@ -1199,7 +1217,7 @@ const file_service_proto_rawDesc = "" +
 	"\vstatus_code\x18\a \x01(\x05R\n" +
 	"statusCode\x12#\n" +
 	"\rstatus_detail\x18\b \x01(\tR\fstatusDetail\x12\"\n" +
-	"\fcontinuation\x18\t \x01(\bR\fcontinuation\"\x84\x03\n" +
+	"\fcontinuation\x18\t \x01(\bR\fcontinuation\"\x98\x03\n" +
 	"\aTCPData\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
@@ -1218,7 +1236,8 @@ const file_service_proto_rawDesc = "" +
 	"\x05abort\x18\v \x01(\bR\x05abort\x126\n" +
 	"\x06caller\x18\f \x01(\v2\x1e.nfltr.relay.v1.CallerIdentityR\x06caller\x12\x18\n" +
 	"\aexclude\x18\r \x03(\tR\aexclude\x12\x17\n" +
-	"\anf1_rid\x18\x0e \x01(\fR\x06nf1Rid*S\n" +
+	"\anf1_rid\x18\x0e \x01(\fR\x06nf1Rid\x12\x12\n" +
+	"\x04name\x18\x0f \x01(\tR\x04name*S\n" +
 	"\x04Move\x12\x14\n" +
 	"\x10MOVE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eMOVE_RECONNECT\x10\x01\x12\x12\n" +

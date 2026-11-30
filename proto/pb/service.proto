@@ -292,6 +292,18 @@ message TCPData {
   // (agentservices ";nf1="), and refuses anything else as an unknown rid
   // (nfltr docs/decisions/nf1-rendezvous-2026-11-13.md).
   bytes nf1_rid = 14;
+  // name, on a client's open, is its target as the user typed it,
+  // "<where>/<service>" (nfltr's dial name), with agent_id empty and
+  // target_addr the session target (the service, or its udp kind's
+  // agentservices.DatagramTarget). The relay resolves <where> at the open:
+  // a machine of the caller's account (by id or name), else an
+  // organisation group publishing the service, and routes the open as it
+  // routes a ref's or a <service>@<group>'s (relay-core
+  // session.ResolveName). The client checks the serving machine by the
+  // TLS form it negotiates, never by the relay's choice (BIND:org.open).
+  // A relay that does not know the field refuses the open (an empty
+  // agent_id: INVALID_ARGUMENT).
+  string name = 15;
 }
 
 // ---------------------------------------------------------------------------
