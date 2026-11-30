@@ -309,6 +309,7 @@ func (i *Issuer) applyLogged(before, after *orglog.State, now time.Time) error {
 			if err := i.commit(Entry{Time: now, Act: ActRegrouped, Name: m.Machine, Groups: slices.Clone(a.Groups), Serial: n.serials[len(n.serials)-1]}); err != nil {
 				return err
 			}
+			traceLine(map[string]any{"ev": "regroup", "o": i.orgID, "n": m.Machine, "t": now.Unix()})
 			groupLine(map[string]any{"ev": "move", "o": i.orgID, "n": m.Machine, "s": n.serials[len(n.serials)-1], "gs": a.Groups, "t": now.Unix()})
 		}
 	}
