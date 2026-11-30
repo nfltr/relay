@@ -32,6 +32,7 @@ attacker key `X` an admin might delegate.
 | `Deliver(v, e)` | the relay hands a verifier any entry, any order, or none | the log mailbox, the status copy |
 | `Sync(v)` | an honest carrier (a session with a member holding the log: head exchange) gives a verifier the whole log | `orgid.ExchangeHeads` (lane RH2: at most 256 entries a session, the rest in the next; a model step takes the whole log) |
 | `Open(v, k)` (lane RH2) | a serving machine admits `k`'s session: the log it holds admits `k` | `client/orgid` `Verifier.Check` (`logAdmits`) |
+| `Recheck(v)` (lane RH2, part of `Deliver` and `Sync`) | entries a serving machine takes mid-session re-check its open sessions: one its new copy no longer admits is cut | `Identity.Changed`, `holdAdmission`; `serverGossip`'s check after the exchange |
 | `Restart(v)` (lane RH2) | a serving machine restarts: its sessions end, it reads back every entry it held, on every branch (`log.jsonl`) | `orgid.Identity` / `orgmachine.Machine` `Reload` (`TakeLogFile`) |
 
 The verifier's copy is the chain its fork choice picks from the valid
