@@ -375,8 +375,8 @@ svc_access audit-machine-unbound TTTTTTFFFFFF
 # approver the root named approved; 3-4 an admitted session is its key
 # holder's; 5 its secret is not the attacker's; 6-8 witnesses; 9 a
 # checkpoint taken is one the root or a delegated admin signed, every
-# field (lane CHECKPOINT); 10 its witness; 11 an admin's or the owner's
-# approval admits (lane ADMINANY2). Each mutant fails the queries it
+# field (lane CHECKPOINT); 10 its witness; 11 an admin's approval admits
+# (lane ADMINANY2; the owner's own machine is an admin). Each mutant fails the queries it
 # targets.
 rootheld - TTTTTFFFTFF
 rootheld issuer-member FTFTFFFFTFF
@@ -386,4 +386,3 @@ rootheld grant-issuer TFTTTFFFTFF
 rootheld cp-issuer TTTTTFFFFFF
 rootheld cp-at-unbound TTTTTFFFFFF
 rootheld admin-unchecked TFTTTFFFTFF
-rootheld owner-any-person TFTTTFFFTFF

@@ -11,7 +11,7 @@
 \* agent admits a session only on such an approval by one of the
 \* service's approvers in its own copy of the member log (the root's
 \* `approvers` entry) or by one who approves any service (an admin the
-\* root delegated, or a machine of the owner: lane ADMINANY2), not the requester, for the approval's principal and
+\* root delegated, the owner's own machine among them: lane ADMINANY2), not the requester, for the approval's principal and
 \* service, before its until, while the request is not on the issuer's
 \* revocation list and that list is fresh (younger than CrlLife: RFC 5280
 \* nextUpdate). The issuer signs nothing that admits: it carries the
@@ -32,7 +32,7 @@ CONSTANTS
     P,          \* principals (persons' devices, machines)
     S,          \* services
     Approvers,  \* Approvers[s]: who may approve access to s (the log's approvers entry)
-    AnyApprovers, \* who may approve access to any service: the root's delegated admins, the owner's machines
+    AnyApprovers, \* who may approve access to any service: the root's delegated admins (the owner's own machine is one)
     Durs,       \* durations a request may ask for
     MaxReq,     \* requests (state bound)
     MaxGrants,  \* approvals signed, the issuer's included (state bound)
