@@ -9,8 +9,13 @@
 #   mutants   each line of spec/crossgrant/mutants.txt must be caught.
 #   witnesses each Witness* must be violated (reachable).
 #   coverage  check with -coverage 1; fails on an action never taken.
-#   ci        all of them (make spec-crossgrant-ci).
-# No traces yet: the recorder comes with the code (phase 2).
+#   fixtures  spec/crossgrant/traces/*.ndjson against TraceCrossGrant.tla:
+#             accept-* accepted, <Property>-<mutant> rejected by Property.
+#   trace F   one trace file.
+#   traces    client/orgid's cross-organisation tests built -tags
+#             enroltrace (XGTRACE), each trace checked, then the fixtures
+#             (make spec-traces).
+#   ci        all but traces (make spec-crossgrant-ci).
 # TLC_WORKERS (default 2) caps TLC's threads. Java (its heap capped) and
 # tla2tools.jar come from scripts/fetch-tla.sh.
 set -eu
@@ -113,12 +118,75 @@ coverage() {
 	echo "coverage: every action taken"
 }
 
+# trace F: F against TraceCrossGrant.tla; 0 when accepted.
+trace() {
+	t=$work/$(basename "$1")
+	cat "$1" >"$t"
+	[ -s "$t" ] || { echo "$1: no lines"; return 0; }
+	printf 'CONSTANTS\n    TraceFile = "%s"\nINIT Init\nNEXT Next\nINVARIANTS\n    Conforms\n    CustomerOnly\n    NamedOnly\n    InWindow\n    CRevokeBound\n    CRevokeCrlBound\n    VRemoveBound\n    VRemoveCrlBound\n    HeldCuts\n    TraceDone\n' "$t" >"$t.cfg"
+	(cd $dir && "$java" -cp "$jar" tlc2.TLC -workers 1 -noGenerateSpecTE -deadlock \
+		-metadir "$t.states" -config "$t.cfg" TraceCrossGrant.tla) >"$t.out" 2>&1 || true
+	if grep -q '^Error: Invariant TraceDone is violated' "$t.out"; then
+		echo "$(basename "$1"): $(wc -l <"$t" | tr -d ' ') lines: accepted"
+		return 0
+	fi
+	grep -m1 '^Error' "$t.out" || tail -20 "$t.out"
+	echo "$(basename "$1"): $(wc -l <"$t" | tr -d ' ') lines: REJECTED"
+	return 1
+}
+
+fixtures() {
+	: >"$work/ffails"
+	for f in $dir/traces/*.ndjson; do
+		want=$(basename "$f" | cut -d- -f1)
+		if [ "$want" = accept ]; then
+			trace "$f" || echo x >>"$work/ffails"
+		elif trace "$f" >"$work/m.out"; then
+			echo "$(basename "$f"): NOT rejected"
+			echo x >>"$work/ffails"
+		elif grep -q "^Error: Invariant $want is violated" "$work/m.out"; then
+			echo "$(basename "$f"): rejected by $want"
+		else
+			echo "$(basename "$f"): rejected, not by $want: $(grep -m1 '^Error' "$work/m.out")"
+			echo x >>"$work/ffails"
+		fi
+	done
+	[ ! -s "$work/ffails" ]
+}
+
+# traces: client/orgid's cross-organisation tests, one trace directory
+# each; the verdicts seen (no admitted line: a test gap).
+traces() {
+	: >"$work/fails"
+	(cd client && go test -tags enroltrace -c -o "$work/orgid.test" ./orgid/)
+	"$work/orgid.test" -test.list '^TestCrossGrant' >"$work/tests"
+	while read -r name; do
+		mkdir -p "$work/unit/$name"
+		(cd client/orgid && XGTRACE=$work/unit/$name "$work/orgid.test" -test.run "^$name\$" -test.count 1 -test.timeout 10m >"$work/unit/$name.out" 2>&1) ||
+			{ echo "$name: test failed"; tail -20 "$work/unit/$name.out"; echo x >>"$work/fails"; }
+	done <"$work/tests"
+	n=0
+	for f in "$work"/unit/*/*.ndjson; do
+		[ -f "$f" ] || continue
+		n=$((n + 1))
+		trace "$f" >"$work/t.out" || { echo "$f"; cat "$work/t.out"; echo x >>"$work/fails"; }
+	done
+	cat "$work"/unit/*/*.ndjson 2>/dev/null | grep -q '"ok":true' || { echo "traces: no admission recorded"; echo x >>"$work/fails"; }
+	echo "verdicts: $(cat "$work"/unit/*/*.ndjson 2>/dev/null | sed -E 's/.*"ok":(true|false).*/\1/' | sort | uniq -c | tr -s ' ' | tr '\n' ' ')"
+	echo "$n traces, $(wc -l <"$work/fails" | tr -d ' ') failed"
+	fixtures || echo x >>"$work/fails"
+	[ ! -s "$work/fails" ]
+}
+
 case ${1:-} in
 check) run CrossGrant.cfg ;;
 live) run CrossGrantLive.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
 coverage) coverage ;;
-ci) run CrossGrant.cfg && run CrossGrantLive.cfg && mutants && witnesses && coverage ;;
-*) sed -n '4,14p' "$0" >&2; exit 2 ;;
+fixtures) fixtures ;;
+trace) trace "$2" ;;
+traces) traces ;;
+ci) run CrossGrant.cfg && run CrossGrantLive.cfg && mutants && witnesses && coverage && fixtures ;;
+*) sed -n '4,20p' "$0" >&2; exit 2 ;;
 esac
