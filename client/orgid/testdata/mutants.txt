@@ -116,3 +116,8 @@ xg-no-window | crossgrant.go | 	case a.At.IsZero() || a.NB.Before(a.At) || a.Unt
 xg-rec-unchecked | crossgrant.go | 	case a.Rec != RecSessions: // BIND:xg.rec | 	case false: | TestCrossGrantModelBindings
 xg-approver-unchecked | crossgrant.go | 	if !slices.Contains(v.log.State().ApproversOf(a.Service, a.Where), person) { | 	if false { | TestCrossGrantModelBindings
 xg-root-unchecked | crossgrant.go | 		if !RootSigned(v.root, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) { | 		if false { | TestCrossGrantModelBindings
+# The vendor from the head exchange (lane VENDORFLOW2, phase 2 step 2):
+# only an organisation a customer-signed grant named, only under the root
+# its log's genesis pins.
+vendor-unwanted | crossgrant.go | 	if !now.Before(until) { | 	if until.IsZero() && false { | TestCrossGrantVendorFromTheHeadExchange
+vendor-unpinned | crossgrant.go | 	if vd.logOrg() != org { | 	if false { | TestCrossGrantVendorFromTheHeadExchange

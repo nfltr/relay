@@ -27,6 +27,8 @@ import (
 	"fmt"
 	"slices"
 	"time"
+
+	"github.com/nfltr/relay/client/orggossip"
 )
 
 // MaxCrossGrantLife bounds a cross-organisation grant's end after its
@@ -121,11 +123,13 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	}
 	vd := v.vendors[a.VOrg]
 	if vd == nil || vd.logOrg() != a.VOrg { // BIND:xg.vorg
-		return gr, time.Time{}, "vorg", fmt.Errorf("this machine holds no member log of organisation %s, the grant's", a.VOrg)
+		v.want(a.VOrg, a.Until)
+		return gr, time.Time{}, "vorg", fmt.Errorf("%w: this machine holds no member log of organisation %s, the grant's", orggossip.ErrVendorUnheld, a.VOrg)
 	}
 	id, err := vd.Check(leaf, vissuer, Peer{}, now) // BIND:xg.vmember: the vendor's log admits this key; its CRL, checkpoint
 	if err != nil {
-		return gr, time.Time{}, "vendor", fmt.Errorf("the vendor's organisation does not admit %s: %w", leaf.Subject.CommonName, err)
+		v.want(a.VOrg, a.Until)
+		return gr, time.Time{}, "vendor", fmt.Errorf("%w: the vendor's organisation does not admit %s: %v", orggossip.ErrVendorUnheld, leaf.Subject.CommonName, err)
 	}
 	f["korg"], f["person"], f["groups"] = vd.logOrg(), id.Person, append([]string{}, id.Groups...)
 	f["vnext"], f["vrev"], f["vcp"] = vd.heldFor(leaf, vissuer)
@@ -153,6 +157,86 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	gr.By = by
 	gr.Until = minTime(a.Until, g.NotAfter)
 	return gr, minTime(gr.Until, minTime(next, id.Until)), "", nil
+}
+
+// want marks vorg as named by a grant this machine's root or approver
+// signed, until until. Callers hold mu.
+func (v *Verifier) want(vorg string, until time.Time) {
+	if v.wanted == nil {
+		v.wanted = map[string]time.Time{}
+	}
+	if until.After(v.wanted[vorg]) {
+		v.wanted[vorg] = until
+	}
+}
+
+// TakeVendor takes organisation org's root, recovery, log, checkpoint and
+// CRLs from a client's head exchange (orggossip.ServeVendor; peer, the
+// client's Gossip, carries the checkpoint and CRL of issuers) into its
+// Vendor verifier: only for an org a grant this machine's root or an
+// approver signed names (CheckCrossGrant), not yet ended at now, and
+// only when the log's genesis is org and names that root. Newer
+// statements are taken, older ones ignored.
+func (v *Verifier) TakeVendor(org string, peer orggossip.Gossip, p orggossip.VendorProof, now time.Time) error {
+	v.mu.Lock()
+	until := v.wanted[org]
+	v.mu.Unlock()
+	if !now.Before(until) {
+		return fmt.Errorf("org: no grant this machine holds names organisation %s", org)
+	}
+	root, err := x509.ParseCertificate(p.Root)
+	if err != nil {
+		return fmt.Errorf("org: organisation %s's root: %w", org, err)
+	}
+	rec, err := x509.ParseCertificate(p.Recovery)
+	if err != nil {
+		return fmt.Errorf("org: organisation %s's recovery: %w", org, err)
+	}
+	vd, err := v.Vendor(org, root, rec)
+	if err != nil {
+		return err
+	}
+	_, lerr := vd.TakeLog(p.Entries)
+	if vd.logOrg() != org {
+		v.mu.Lock()
+		delete(v.vendors, org) // pins nothing: the next proof starts again
+		v.mu.Unlock()
+		return fmt.Errorf("org: the client's member log is not organisation %s's under its root: %v", org, lerr)
+	}
+	if peer.Issuers != nil {
+		_ = vd.TakeIssuerCRL(peer.Issuers) // an older one is refused, the held one stays
+	}
+	if peer.Checkpoint != nil {
+		_, _ = vd.TakeCheckpoint(peer.Checkpoint, now)
+	}
+	if iss, err := x509.ParseCertificate(p.Issuer); err == nil && p.CRL != nil {
+		_ = vd.TakeCRL(p.CRL, iss, now)
+	}
+	return nil
+}
+
+// VendorProof is this machine's organisation as a serving machine of
+// another checks it (orggossip.VendorProver): its root, recovery, issuer,
+// that issuer's CRL and its log's entries (oldest first, within the
+// head exchange's frame).
+func (m *Identity) VendorProof() orggossip.VendorProof {
+	m.ver.mu.Lock()
+	root, rec := m.ver.root.Raw, m.ver.recovery.Raw
+	m.ver.mu.Unlock()
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p := orggossip.VendorProof{Root: root, Recovery: rec, CRL: m.crl}
+	if m.cert != nil && len(m.cert.Certificate) > 1 {
+		p.Issuer = m.cert.Certificate[1]
+	}
+	p.Entries = m.ver.GossipLines("", 0)
+	return p
+}
+
+// TakeVendor is Verifier.TakeVendor at the wall clock
+// (orggossip.VendorTaker).
+func (m *Identity) TakeVendor(org string, peer orggossip.Gossip, p orggossip.VendorProof) error {
+	return m.ver.TakeVendor(org, peer, p, time.Now())
 }
 
 // unix is t in Unix seconds, 0 for the zero time (a trace line's: TLC's

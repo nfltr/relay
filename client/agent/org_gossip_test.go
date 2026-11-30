@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nfltr/relay/client/orgaudit"
 	"github.com/nfltr/relay/client/orggossip"
 	"github.com/nfltr/relay/proto/pb"
 	"github.com/nfltr/relay/proto/wire/dataplane"
@@ -46,7 +47,7 @@ func (c clientGossip) TakeGossip([][]byte, []byte, []byte) (bool, error) { retur
 
 // gossipSession opens l's db with a client offering the head exchange
 // (BindServiceTLSGossip) and runs it with cg, then one echo.
-func gossipSession(t *testing.T, l *linkSessions, pool *x509.CertPool, cert tls.Certificate, cg clientGossip) error {
+func gossipSession(t *testing.T, l *linkSessions, pool *x509.CertPool, cert tls.Certificate, cg orggossip.Gossiper) error {
 	t.Helper()
 	s, c := sessionPair(t)
 	h, err := dataplane.OpenHeader(&pb.TCPData{TargetAddr: "db", E2Ee: true, Answer: true})
@@ -105,5 +106,76 @@ func TestOrgSessionHeadExchange(t *testing.T) {
 	}
 	if len(g.took) != 2 {
 		t.Fatalf("the server took %d exchanges, want 2", len(g.took))
+	}
+}
+
+// vendorOrg is a gossipOrg of organisation "customer" that admits a client
+// only once it took the client's organisation from the head exchange
+// (orggossip.VendorTaker; before: orggossip.ErrVendorUnheld), and audits.
+type vendorOrg struct {
+	*gossipOrg
+	took    bool
+	takeErr error
+	opened  []string
+}
+
+func (v *vendorOrg) Gossip() orggossip.Gossip {
+	return orggossip.Gossip{Head: v.head, N: 1, Org: "customer"}
+}
+func (v *vendorOrg) TakeVendor(org string, _ orggossip.Gossip, p orggossip.VendorProof) error {
+	if v.takeErr != nil {
+		return v.takeErr
+	}
+	v.took = org == "vendor" && string(p.Root) == "vendor-root"
+	return nil
+}
+func (v *vendorOrg) CheckClient(certs []*x509.Certificate, services []string, now time.Time) (time.Time, error) {
+	if !v.took {
+		return time.Time{}, orggossip.ErrVendorUnheld
+	}
+	return v.gossipOrg.CheckClient(certs, services, now)
+}
+func (v *vendorOrg) Audit(certs []*x509.Certificate, service string, _ []string, _ time.Time) (func(orgaudit.End), error) {
+	v.opened = append(v.opened, certs[0].Subject.CommonName+"/"+service)
+	return func(orgaudit.End) {}, nil
+}
+func (v *vendorOrg) AuditRefused([]*x509.Certificate, string, error, time.Time) {}
+
+// clientVendor is a vendor's engineer's side: its organisation's head and
+// its proof.
+type clientVendor struct{ clientGossip }
+
+func (clientVendor) VendorProof() orggossip.VendorProof {
+	return orggossip.VendorProof{Root: []byte("vendor-root")}
+}
+
+// A vendor's engineer whose organisation the serving machine does not
+// hold yet (phase 2 step 2): the handshake passes, the head exchange
+// brings its organisation, then the client is checked and its record
+// written before the first byte; a proof the machine refuses refuses the
+// session with no record; a client that does not offer the exchange is
+// refused at the handshake.
+func TestOrgVendorAdmittedAfterTheHeadExchange(t *testing.T) {
+	o := newTestOrg(t)
+	cli := o.machine(t, "cli", []string{"db"}, time.Hour, false)
+	newServer := func() (*vendorOrg, *linkSessions) {
+		g := &gossipOrg{fakeOrg: o.agentOrg(o.machine(t, "web", []string{"web"}, time.Hour, false)), head: "h1"}
+		g.allow = []string{"db"}
+		v := &vendorOrg{gossipOrg: g}
+		return v, orgSessions(t, v, "db")
+	}
+	eng := clientVendor{clientGossip{orggossip.Gossip{Head: "v1", N: 1, Org: "vendor"}}}
+	v, l := newServer()
+	if err := gossipSession(t, l, o.pool, cli, eng); err != nil || !v.took || len(v.opened) != 1 {
+		t.Fatalf("the vendor's engineer: %v, took %v, records %v", err, v.took, v.opened)
+	}
+	v, l = newServer()
+	v.takeErr = errors.New("no grant names organisation vendor")
+	if err := gossipSession(t, l, o.pool, cli, eng); !errors.Is(err, orggossip.ErrGossipRefused) || len(v.opened) != 0 {
+		t.Fatalf("a proof refused: %v, records %v", err, v.opened)
+	}
+	v, l = newServer()
+	if _, err := orgSessionTo(t, l, "db", o.pool, &cli); err == nil || v.took {
+		t.Fatalf("a client without the head exchange: %v", err)
 	}
 }

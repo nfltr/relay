@@ -81,6 +81,10 @@ type Verifier struct {
 	// cross-organisation grant names, by the genesis id of each one's log
 	// (Vendor, crossgrant.go).
 	vendors map[string]*Verifier
+	// wanted: the vendor organisations a grant this machine's root or an
+	// approver signed names, until each one's latest end: only these are
+	// taken from a client's head exchange (TakeVendor).
+	wanted map[string]time.Time
 }
 
 // NewVerifier pins an organisation from its root's and recovery's
