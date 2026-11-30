@@ -167,6 +167,19 @@ var serviceBindings = map[string]func(t *testing.T){
 			t.Fatalf("the client took a server that negotiated no protocol (%v)", err)
 		}
 	},
+	// The relay resolves <where>/<service> at the open and routes it to an
+	// agent of its choice (lane CATOPEN3): the machine form names the
+	// machine the user typed, never the agent, so the agent serves it for
+	// its own machine's name whatever its agent's name (pp1, as cat serve
+	// --agent pp1 runs it), and refuses another machine's name.
+	"org.open": func(t *testing.T) {
+		r := newSvcRig(t, []string{"db"}, "db")
+		r.l.targets.agent = "pp1"
+		served(t, "web/pg on agent pp1", r.session(t, "pg", MachineALPN("web", "pg")))
+		refused(t, "other/pg on agent pp1", r.session(t, "pg", MachineALPN("other", "pg")))
+		refused(t, "web/vault on agent pp1, routed to pg", r.session(t, "pg", MachineALPN("web", "vault")))
+		served(t, "pg@db on agent pp1", r.session(t, "pg", GroupALPN("pg", "db"), MachineALPN("web", "pg")))
+	},
 	// The group, in the certificate's OU: the agent refuses to start a
 	// service published under a group its certificate lacks, and refuses
 	// <service>@<group> once a renewed certificate lacks the group.
