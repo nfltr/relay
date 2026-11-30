@@ -23,7 +23,8 @@ import (
 // rhLater: the model's ids whose rows are the verifier's (client/orgid
 // TestRootHeldVerifierModelBindings, lane RH2; one string, so client's
 // TestEveryModelBindingHasARow does not take them for rows here).
-var rhLater = strings.Fields("rh.apprall rh.apprmember rh.apprpol rh.fresh rh.grantsvc rh.grantwho rh.memberkey rh.nogrant")
+var rhLater = strings.Fields("rh.apprall rh.apprmember rh.apprpol rh.fresh rh.grantsvc rh.grantwho rh.memberkey rh.nogrant" +
+	" rh.cpsigner rh.cporg rh.cphead rh.cpiss rh.cpat rh.cplife") // and the checkpoint's (lane CHECKPOINT: client/orgid checkpoint_bindings_test.go)
 
 // rootHeldBindings: each row signs the honest admin's machine add (or its
 // delegation) under another key and requires it refused.
