@@ -40,18 +40,31 @@ type logFleet struct {
 	clk   *clock
 	ctx   context.Context
 	log   *orglog.Log
+
+	keys      *machineKeys // the issuer's A2A root (Service.MachineKey); nil: none
+	machineOf func(context.Context, string) (string, error)
 }
 
-func newLogFleet(t *testing.T) *logFleet {
+func newLogFleet(t *testing.T) *logFleet { return newLogFleetWith(t, nil) }
+
+// newLogFleetWith is newLogFleet with prep run before the issuer serves.
+func newLogFleetWith(t *testing.T, prep func(*logFleet)) *logFleet {
 	t.Helper()
 	clk := &clock{t: time.Now().Truncate(time.Second)}
 	f := &logFleet{relay: newRelay(), org: newOrg(t, clk.Now()), clk: clk}
+	if prep != nil {
+		prep(f)
+	}
+	var mk func(string, string, time.Time) (string, []byte, error)
+	if f.keys != nil {
+		mk = f.keys.make
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	f.ctx = ctx
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = Service{Mailbox: f.relay, Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: 50 * time.Millisecond}.Run(ctx)
+		_ = Service{Mailbox: f.relay, Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: 50 * time.Millisecond, MachineKey: mk, MachineOf: f.machineOf}.Run(ctx)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	r1, _, _ := ed25519.GenerateKey(rand.Reader)
@@ -109,9 +122,9 @@ func (f *logFleet) code(t *testing.T, groups ...string) ed25519.PrivateKey {
 func TestJoinByCodeKeepsTheLog(t *testing.T) {
 	f := newLogFleet(t)
 	dir := filepath.Join(t.TempDir(), "machine")
-	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	j, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
 	check(t, err)
-	if c.Subject.CommonName != "db-1" || !slices.Equal(c.Subject.OrganizationalUnit, []string{"db"}) {
+	if c := j.Cert; c.Subject.CommonName != "db-1" || !slices.Equal(c.Subject.OrganizationalUnit, []string{"db"}) {
 		t.Fatalf("leaf %s %v", c.Subject.CommonName, c.Subject.OrganizationalUnit)
 	}
 	fi, err := os.Stat(filepath.Join(dir, orgmachine.LogFile))
@@ -123,6 +136,30 @@ func TestJoinByCodeKeepsTheLog(t *testing.T) {
 	check(t, err)
 	if !m.HoldsLog() {
 		t.Fatal("the machine holds no log")
+	}
+	if j.MachineKey != nil {
+		t.Fatalf("an issuer without an A2A root sealed key %s", j.KeyID)
+	}
+}
+
+// TestJoinByCodeTakesItsA2AKey (lane ADMINANY2; smoke-test-org-enrol's
+// a2a-machine.key): on the A2A root holder's issuer a code's redeem is
+// answered with the machine's A2A key, as a token's enrolment is
+// (a2a_keytransfer.pv Token: the seal to the certified key, signed with
+// the redeem entry), and the machine opens it.
+func TestJoinByCodeTakesItsA2AKey(t *testing.T) {
+	acct := &account{id: map[string]string{"db-1": web1}}
+	f := newLogFleetWith(t, func(f *logFleet) {
+		f.keys = &machineKeys{made: map[string]bool{}, names: map[string]string{}}
+		f.machineOf = acct.of
+		f.relay.from = web1
+	})
+	pins := f.org.pins
+	pins.MachineID = web1
+	j, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "machine"), pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	if j.KeyID != web1+".1" || string(j.MachineKey) != "km of "+web1 {
+		t.Fatalf("machine key %q %q, want %s.1", j.KeyID, j.MachineKey, web1)
 	}
 }
 
@@ -187,7 +224,8 @@ func TestSendLogRefusesAnUnsignedEntry(t *testing.T) {
 func TestKeeperFollowsTheLogAndRenewsIntoItsGroups(t *testing.T) {
 	f := newLogFleet(t)
 	dir := filepath.Join(t.TempDir(), "machine")
-	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	j, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	c := j.Cert
 	check(t, err)
 	m, err := orgmachine.Open(dir)
 	check(t, err)
@@ -327,7 +365,8 @@ func TestServiceTakesAnotherProcesssAppend(t *testing.T) {
 // holding no log admits no one).
 func TestTrustTakesThePublishedLog(t *testing.T) {
 	f := newLogFleet(t)
-	c, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "machine"), f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	j, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "machine"), f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	c := j.Cert
 	check(t, err)
 	eventually(t, "the issuer publishes the redeem", func() bool {
 		l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
@@ -377,7 +416,8 @@ func TestIssuerCarriesTheCheckpoint(t *testing.T) {
 func TestAdminMachineRenewsTheCheckpoint(t *testing.T) {
 	f := newLogFleet(t)
 	dir := filepath.Join(t.TempDir(), "adm")
-	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "adm-1", hang, f.clk.Now)
+	j, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "adm-1", hang, f.clk.Now)
+	c := j.Cert
 	check(t, err)
 	m, err := orgmachine.Open(dir)
 	check(t, err)

@@ -590,6 +590,12 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 		// before is not sealed again) leaves the answer without it, never unanswered.
 		switch {
 		case s.MachineKey == nil:
+		case req.Enrol != nil && req.Enrol.Entry != nil: // a code's or an invite's (lane ADMINANY2)
+			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
+				return iss.SealLoggedKey(*req.Enrol, der, keyID, km)
+			}); err != nil {
+				s.Logger.Warn("org issuer: enrolled without its A2A key", "error", err)
+			}
 		case req.Enrol != nil:
 			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
 				return iss.SealMachineKey(req.Enrol.TokenID, der, keyID, km)
