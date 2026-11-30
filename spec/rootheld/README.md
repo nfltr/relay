@@ -21,11 +21,11 @@ attacker key `X` an admin might delegate.
 |---|---|---|
 | `Delegate(a)`, `Undelegate(a)` | the root | `delegate`, `undelegate` entries |
 | `Rotate` | the recovery key (honest; either of genesis's two stands for both) names the new root `r1`; the genesis root `r0` becomes a revoked signer, by the position rule of an undelegated admin | `rotate` |
-| `Invite(s, j)` | the root or an admin authorises one-shot key `j` | `invite`, `code` |
+| `Invite(s, j)` | the root or an admin authorises one-shot key `j` | `invite`, `code` (an admin's `code` signed on whichever machine of theirs runs `nfltr machines add`, posted to the issuer over the relay: nfltr `orgcli` `remoteCode`, lane ADMINANY) |
 | `Join(j, k)` | the device holding `j` adds its own key `k`, once on a chain | `join`, `redeem` |
 | `Expire(j)` | time passes `j`'s expiry: the honest sequencer takes no use of `j` after it | `orglog.Log.Append`'s `now` |
 | `Append1(i)` | an honest signer's entry the honest issuer sequenced on its head (the step `Delegate` .. `Remove` take) | the compare-and-set append |
-| `Add(s, k)`, `Remove(s, k)` | the root or a delegated admin, on the head it holds | `machine-add`, `machine-remove` |
+| `Add(s, k)`, `Remove(s, k)` | the root or a delegated admin, on the head it holds | `machine-add`, `machine-remove` (an admin's removal from any machine of theirs: nfltr `orgcli` `remoteRemove`, lane ADMINANY; where the issuer runs is no part of the model: it is the sequencer `Append1` reaches through the relay) |
 | `StaleSign(s, k, n)` | an honest signer whose copy is stale (the R85PREP stale-head case) signs on an old prefix; the honest issuer's compare-and-set refuses it, the entry exists | the issuer's refusal and the signer's re-sign |
 | `Steal(a)` | the attacker takes an admin key, a one-shot key, or (with `Rotation`) the old root | - |
 | `Forge(p, o, k, b)` | the attacker signs an op of `ForgeOps` with the issuer key, its own key `X` or a stolen key on any prefix (a fork or a later entry) | - |
