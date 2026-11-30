@@ -37,6 +37,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -360,6 +361,8 @@ func New(cfg Config, opts ...Option) Agent {
 		routes:       routes,
 		logger:       logger.With("agent_id", cfg.AgentID),
 		moveRetryFor: moveRetryFor,
+		netMonitor:   NewNetMonitor,
+		hostAddrs:    hostAddrs,
 		done:         make(chan struct{}),
 		stats:        &stats{},
 	}
@@ -417,6 +420,11 @@ type agent struct {
 	logger *slog.Logger
 
 	moveRetryFor time.Duration // a move's new connection, all attempts (move.go)
+
+	// netMonitor and hostAddrs: this host's network changes and its
+	// addresses after one (relay_netchange.go); a test's fakes.
+	netMonitor func() (NetMonitor, error)
+	hostAddrs  func() ([]netip.Addr, error)
 
 	// client forwards HTTP tunnel requests to the backends (both ways
 	// they come); httpHandler serves the HTTP tunnel on link sessions.
