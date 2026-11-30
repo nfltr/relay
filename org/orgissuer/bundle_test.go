@@ -6,6 +6,7 @@ package orgissuer
 import (
 	"archive/tar"
 	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -62,8 +63,14 @@ func newOrgConfig(t *testing.T) (string, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	_, r2, _ := ed25519.GenerateKey(rand.Reader)
+	g, err := orgpki.MemberLogGenesis(rk, id, "org", [2]crypto.PublicKey{rec.Public(), r2.Public()}, t0) // the member log the issuer sequences (lane RH3)
+	if err != nil {
+		t.Fatal(err)
+	}
 	dir := Dir(conf)
 	files := map[string][]byte{
+		filepath.Join(dir, MemberLogFile):   append(g, '\n'),
 		filepath.Join(dir, LogFile):         append(bytes.Join(lines, []byte("\n")), '\n'),
 		filepath.Join(dir, "answers", "a1"): []byte(`{"id":"a1"}`),
 		filepath.Join(dir, "root-org.key"):  []byte("sealed root"),
@@ -131,7 +138,7 @@ func TestMoveRoundTrip(t *testing.T) {
 	if im.CRL != 1 {
 		t.Fatalf("CRL #%d imported, want #1 (signed at the fence)", im.CRL)
 	}
-	for _, rel := range []string{"org/answers/a1", "org/" + IssuerKeyFile, "org/" + CRLFile} {
+	for _, rel := range []string{"org/answers/a1", "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile} {
 		want, _ := os.ReadFile(filepath.Join(old, rel))
 		got, err := os.ReadFile(filepath.Join(conf, rel))
 		if err != nil || (want != nil && !bytes.Equal(got, want)) {
@@ -149,6 +156,9 @@ func TestMoveRoundTrip(t *testing.T) {
 	}
 	if _, err := iss.CRL(t0); err != nil {
 		t.Fatal(err)
+	}
+	if len(iss.MemberLog()) != 1 { // the moved issuer sequences the member log it carried (lane RH3)
+		t.Fatalf("the moved issuer holds %d member-log entries, want the genesis", len(iss.MemberLog()))
 	}
 	if n, _ := iss.LastCRL(); n != 2 {
 		t.Fatalf("CRL #%d after the move, want #2", n)
@@ -393,8 +403,8 @@ func TestBundleCarriesNoA2ARoot(t *testing.T) {
 }
 
 // The root stays with its owner (orgmove.pv query 2, mutants root-moves,
-// finish-deletes-root): the bundle holds the log, the issuer key, the CRL
-// and the spool only (nothing of a file root, and a Secure Enclave root has
+// finish-deletes-root): the bundle holds the log, the issuer key, the CRL,
+// the member log and the spool only (nothing of a file root, and a Secure Enclave root has
 // nothing on disk), finish keeps the root file, the new machine imports no
 // bundle that holds one, and when the organisation comes back the root
 // file is where it was.
@@ -414,7 +424,7 @@ func TestRootStaysWithItsOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	for name := range members {
-		if !slices.Contains([]string{"org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/answers/a1"}, name) {
+		if !slices.Contains([]string{"org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile, "org/answers/a1"}, name) {
 			t.Errorf("the bundle carries %s", name)
 		}
 	}

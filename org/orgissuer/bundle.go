@@ -133,7 +133,7 @@ func hpkeSuite() (hpke.KDF, hpke.AEAD) { return hpke.HKDFSHA256(), hpke.ChaCha20
 // nfltr's, which carried both).
 func bundleMember(name string) bool {
 	switch name {
-	case "org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile:
+	case "org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile: // the member log moves with its sequencer (lane RH3)
 		return true
 	}
 	if dir, base := path.Split(name); dir == "org/" && slices.Contains(auditFiles, base) {
@@ -451,7 +451,7 @@ func placeMembers(configDir string, members map[string][]byte, fp string) error 
 // the sealed bundle are gone by then (finish, or the move back above).
 // "answers" and "publish-failing.json" are orgenrol's spool and publish
 // state (its spoolDir, publishFailingFile).
-var tombstoneFiles = append(append([]string{"answers", CRLFile, KRLFile, SealedFile, "publish-failing.json"}, auditFiles...), LogFile)
+var tombstoneFiles = append(append([]string{"answers", CRLFile, KRLFile, SealedFile, "publish-failing.json", MemberLogFile}, auditFiles...), LogFile)
 
 // auditFiles are orgenrol's session audit files (SessionsFile, HeadsFile,
 // SinkCursorFile, ConfigFile: the lines the machines were answered for,
