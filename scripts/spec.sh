@@ -1105,7 +1105,7 @@ STOPTESTS='^(TestDirectStopsWaitOneGrace|TestDirectTargetResetResetsTheSession|T
 # The punch tests ptraces records: a learned winner, an offered winner, a
 # refused rogue, a re-punch, a retried round, a round that ends relayed,
 # the port mapping's rounds in PCP, NAT-PMP and UPnP-IGD.
-PTESTS='^(TestDirectSymmetricAgentGoesDirectPeerReflexively|TestDirectPunchPrefersLAN|TestDirectMappedAgentGoesDirect|TestDirectPortMapLease|TestDirectPortMapPCP|TestDirectPortMapSwitchDeletesOld|TestDirectPortMapUPnP|TestDirectPortMapUPnPPermanentOnly|TestPortMapNoMapAfterClose|TestDirectSessionMovesAndFallsBack|TestDirectModelBindings|TestDirectAgentRebindDirectAgain|TestDirectPunchRetriesAfterNoAnswer|TestDirectPunchRoundEndsRelayedAfterThreeAttempts|TestBirthdayHardClientGoesDirectOnTheWonSocket)$'
+PTESTS='^(TestDirectSymmetricAgentGoesDirectPeerReflexively|TestDirectPunchPrefersLAN|TestDirectMappedAgentGoesDirect|TestDirectPortMapLease|TestDirectPortMapPCP|TestDirectPortMapSwitchDeletesOld|TestDirectPortMapUPnP|TestDirectPortMapUPnPPermanentOnly|TestPortMapNoMapAfterClose|TestPortMapCloseDuringAnAskDeletesWhatItGets|TestDirectSessionMovesAndFallsBack|TestDirectModelBindings|TestDirectAgentRebindDirectAgain|TestDirectPunchRetriesAfterNoAnswer|TestDirectPunchRoundEndsRelayedAfterThreeAttempts|TestBirthdayHardClientGoesDirectOnTheWonSocket)$'
 # client/agent's tests that move an association direct: their DatagramAssoc
 # traces (BindA, BindC, the direct carriers, PathLoss).
 # The CallCredit tests of client/rpcclient whose two agents (or several

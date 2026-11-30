@@ -78,7 +78,15 @@ type portMap struct {
 	tr     portMapTrace // spec/TracePortMap.tla's steps (-tags relaytrace)
 	silent net.IP
 	until  time.Time
-	closed bool
+	closed bool // the close taken (under mu)
+	// cmu guards closing (Close came) and rounds (mapped calls past their
+	// closing check): Close never waits on mu, which a round holds over
+	// its asks (a silent gateway's silentBound); the last round to end
+	// after it takes the close (spec/PortMap.tla Close while an ask is in
+	// flight, then Mapped's closed branch; lane CATCP2).
+	cmu     sync.Mutex
+	closing bool
+	rounds  int
 }
 
 // mapped asks the gateway to map (or renew, the same request) this
@@ -86,7 +94,7 @@ type portMap struct {
 // router that restarted or a network that changed is asked again; only a
 // gateway that never answered is left alone for portMapRetry. ok false:
 // no gateway, no answer, or a refusal.
-func (e *DirectEndpoint) mapped() (netip.AddrPort, bool) {
+func (e *DirectEndpoint) mapped() (a netip.AddrPort, ok bool) {
 	discover := discoverGateway
 	if e.gateway != nil {
 		discover = e.gateway
@@ -96,8 +104,25 @@ func (e *DirectEndpoint) mapped() (netip.AddrPort, bool) {
 		return netip.AddrPort{}, false
 	}
 	m := &e.pm
+	m.cmu.Lock()
+	if m.closing {
+		m.cmu.Unlock()
+		return netip.AddrPort{}, false
+	}
+	m.rounds++
+	m.cmu.Unlock()
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	defer func() {
+		m.cmu.Lock()
+		m.rounds--
+		last := m.rounds == 0 && m.closing
+		m.cmu.Unlock()
+		if last { // Close came during this round: what it got is deleted, nothing offered
+			e.closeMap(m)
+			a, ok = netip.AddrPort{}, false
+		}
+	}()
 	if m.closed || gw.Equal(m.silent) && time.Now().Before(m.until) {
 		return netip.AddrPort{}, false
 	}
@@ -274,12 +299,27 @@ func (e *DirectEndpoint) natpmpAsk(at netip.AddrPort, req []byte, size int) ([]b
 }
 
 // unmap deletes a held mapping (del), once, bounded;
-// an unanswered delete leaves it to expire with its lease. An ask in
-// flight holds the lock, so its mapping is deleted here; none starts after.
+// an unanswered delete leaves it to expire with its lease. No round starts
+// after it. With a round in flight it returns at once: that round deletes
+// the held mapping and what it got when it ends (closeMap), so a Close
+// never waits out a silent gateway (TestPortMapCloseDoesNotWaitForASilentRound,
+// TestPortMapCloseDuringAnAskDeletesWhatItGets).
 func (e *DirectEndpoint) unmap() {
 	m := &e.pm
+	m.cmu.Lock()
+	m.closing = true
+	busy := m.rounds > 0
+	m.cmu.Unlock()
+	if busy {
+		return
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	e.closeMap(m)
+}
+
+// closeMap is the close (spec/PortMap.tla Close), once. m.mu held.
+func (e *DirectEndpoint) closeMap(m *portMap) {
 	if !m.closed {
 		m.tr.line("Close", m.proto, m.ext.IsValid(), 0)
 	}
