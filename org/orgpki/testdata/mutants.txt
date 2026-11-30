@@ -169,7 +169,7 @@ dur-from-request | grant.go | 	until := now.Add(time.Duration(req.ForS) * time.S
 revoke-not-listed | issuer.go | 	grantSNs := i.grantSerials(now)                                       // Grant.tla Publish: every revoked grant until it ends (RevokeBound) | 	grantSNs := []string(nil) | TestGrantRevokedAndRemoved
 removal-keeps-grants | issuer.go | 			i.grants.revokeOf(orgid.KindPerson + ":" + e.Person) // a removed person's grants (lead decision 2026-11-26) | 			_ = 0 | TestGrantRevokedAndRemoved
 removal-keeps-approvals | issuer.go | 			i.grants.revokeApprovedBy(e.Person)                  // and those they approved (lane ONEREVOKE) | 			_ = 0 | TestGrantApprovalsEndWithTheApprover
-revoke-by-anyone | grant.go | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case pol.Number < 0: | TestGrantRevokedAndRemoved
+revoke-by-anyone | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case pol.Number < 0: | TestGrantRevokedAndRemoved
 host-check-any-life | hostcert.go | 	case c.ValidBefore-c.ValidAfter > uint64((issueBackdate+HostLife)/time.Second): | 	case false: | TestHostCertLifeIsItsOwn
 host-no-backdate | hostcert.go | 	until := leaf.NotBefore.Add(issueBackdate + HostLife) // mutant host-life-equal | 	until := leaf.NotBefore.Add(HostLife) | TestStepAHostCertPassesTheOldCheck
 readpins-no-rules | renew.go | 	i := emptyIssuer(nil) | 	i := &Issuer{tokens: map[string]*tokenRec{}, names: map[string]*nameRec{}, certs: map[string]*certRec{}} | TestReadPinsReplaysSignInRules
@@ -212,3 +212,4 @@ removal-not-listed | memberlog.go | 		case !ok: | 		case !ok && false: | TestLog
 log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.groups): | 		case false: | TestLogMoveRenewsIntoItsGroups
 issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, i.orgID, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
 seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
+owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer
