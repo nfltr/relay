@@ -86,12 +86,18 @@ func (v *Verifier) logOrg() string {
 func (v *Verifier) CheckCrossGrant(g, issuer, leaf, vissuer *x509.Certificate, self Checked, services []string, now time.Time) (Grant, time.Time, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	gr, until, why, err := v.checkCross(g, issuer, leaf, vissuer, self, services, now)
-	xgTrace(v, gr, services, now, until, why, err)
+	f := xgFacts{"ev": "open", "o": v.orgID, "svcs": append([]string{}, services...), "t": now.Unix(), "ok": false}
+	gr, until, why, err := v.checkCross(g, issuer, leaf, vissuer, self, services, now, f)
+	f["req"], f["why"], f["u"], f["ok"] = gr.Request, why, unix(until), err == nil
+	xgTrace(f)
 	return gr, until, err
 }
 
-func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
+// xgFacts is what one CheckCrossGrant saw, for its trace line
+// (spec/crossgrant/TraceCrossGrant.tla).
+type xgFacts map[string]any
+
+func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self Checked, services []string, now time.Time, f xgFacts) (Grant, time.Time, string, error) {
 	gr, ok := GrantOf(g)
 	if !ok {
 		return gr, time.Time{}, "format", errors.New("not a grant certificate")
@@ -106,7 +112,10 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 		return gr, time.Time{}, "approval", errors.New("the grant carries no cross-organisation approval of this organisation")
 	}
 	gr.VOrg = a.VOrg
+	f["vorg"], f["who"], f["svc"], f["at"], f["nb"], f["until"] = a.VOrg, a.Who, a.Service, unix(a.At), unix(a.NB), unix(a.Until)
+	f["ap"] = append([]string{}, v.log.State().ApproversOf(a.Service, a.Where)...)
 	by, err := v.crossSigner(sa, a) // BIND:xg.signer, BIND:xg.notissuer
+	f["by"] = by
 	if err != nil {
 		return gr, time.Time{}, "signer", err
 	}
@@ -118,6 +127,8 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	if err != nil {
 		return gr, time.Time{}, "vendor", fmt.Errorf("the vendor's organisation does not admit %s: %w", leaf.Subject.CommonName, err)
 	}
+	f["korg"], f["person"], f["groups"] = vd.logOrg(), id.Person, append([]string{}, id.Groups...)
+	f["vnext"], f["vrev"], f["vcp"] = vd.heldFor(leaf, vissuer)
 	switch {
 	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo):
 		return gr, time.Time{}, "who", errors.New("the grant is another key's")
@@ -135,12 +146,37 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 		return gr, time.Time{}, "rec", errors.New("the grant does not require every session recorded")
 	}
 	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
+	f["cnext"], f["crev"] = unix(next), why == "revoked"
 	if err != nil {
 		return gr, time.Time{}, why, err
 	}
 	gr.By = by
 	gr.Until = minTime(a.Until, g.NotAfter)
 	return gr, minTime(gr.Until, minTime(next, id.Until)), "", nil
+}
+
+// unix is t in Unix seconds, 0 for the zero time (a trace line's: TLC's
+// integers are 32 bits).
+func unix(t time.Time) int64 {
+	if t.IsZero() {
+		return 0
+	}
+	return t.Unix()
+}
+
+// heldFor is what v holds for leaf of issuer: its issuer's CRL's
+// NextUpdate and whether it lists leaf, and until when its checkpoint is
+// fresh (zero: none); for the trace line.
+func (v *Verifier) heldFor(leaf, issuer *x509.Certificate) (next int64, rev bool, cp int64) {
+	v.mu.Lock()
+	if crl := v.crls[KeyFingerprint(issuer.PublicKey)]; crl != nil {
+		next, rev = unix(crl.next), crl.revoked[leaf.SerialNumber.String()]
+	}
+	v.mu.Unlock()
+	if _, until, ok := v.CheckpointTime(); ok {
+		cp = unix(until)
+	}
+	return next, rev, cp
 }
 
 // crossSigner is who signed a cross-organisation approval: the customer's
