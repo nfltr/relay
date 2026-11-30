@@ -63,6 +63,7 @@ type Entry struct {
 	Serials   []string    `json:"serials,omitempty"` // a restored line's: the published CRL's
 	From      string      `json:"from,omitempty"`
 	Key       string      `json:"key,omitempty"`
+	Pub       string      `json:"pub,omitempty"` // an issued leaf's key, orglog.EncodeKey (lane RH6: what RosterLog carries)
 	Digest    string      `json:"digest,omitempty"`
 	Token     string      `json:"token,omitempty"`
 	Rebind    bool        `json:"rebind,omitempty"` // a token: a rebind token (MakeRebindToken)

@@ -180,7 +180,7 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 		return gr, time.Time{}, "format", errors.New("not a grant certificate")
 	}
 	if v.log == nil { // lane RH3: no log held, no one admitted
-		return gr, time.Time{}, "log", errors.New("this machine holds no member log of its organisation: no grant admitted")
+		return gr, time.Time{}, "log", fmt.Errorf("%w: no grant admitted", ErrNoMemberLog)
 	}
 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now)
 }

@@ -11,6 +11,7 @@ Compatible changes:
 - ./orgpki.(*Issuer).EnrolByLog: added
 - ./orgpki.(*Issuer).MemberLog: added
 - ./orgpki.(*Issuer).MemberLogState: added
+- ./orgpki.(*Issuer).Roster: added
 - ./orgpki.(*Issuer).TakeCheckpoint: added
 - ./orgpki.(*Issuer).TakeMemberLog: added
 - ./orgpki.Answer.Checkpoint: added
@@ -18,6 +19,8 @@ Compatible changes:
 - ./orgpki.Answer.MemberLog: added
 - ./orgpki.CheckpointPost: added
 - ./orgpki.EnrolRequest.Entry: added
+- ./orgpki.Entry.Pub: added
+- ./orgpki.ErrKeyUnknown: added
 - ./orgpki.ErrNoMemberLog: added
 - ./orgpki.InviteKey: added
 - ./orgpki.LogAnswer: added
@@ -30,6 +33,8 @@ Compatible changes:
 - ./orgpki.PinMemberLog: added
 - ./orgpki.Request.Checkpoint: added
 - ./orgpki.Request.Log: added
+- ./orgpki.RosterLog: added
+- ./orgpki.RosterMachine: added
 - ./orgpki.SignInRequest.Entry: added
 - ./orgpki.SignLogEntry: added
 - ./orgissuer.(*Store).MemberLines: added
