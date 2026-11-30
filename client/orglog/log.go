@@ -185,6 +185,9 @@ func (l *Log) Valid(id string) bool { return l.result().valid[id] }
 // State is what the log admits (a copy).
 func (l *Log) State() *State { return l.result().state.clone() }
 
+// Org is the genesis id the log is pinned by (New).
+func (l *Log) Org() string { return l.org }
+
 func (l *Log) sorted() []*Entry {
 	es := make([]*Entry, 0, len(l.entries))
 	for _, e := range l.entries {

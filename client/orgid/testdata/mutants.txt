@@ -87,8 +87,8 @@ seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.
 log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf, iss) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
-approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
-self-approve | grant.go | 	case a.Who == KindPerson+":"+m.Person: | 	case false: | TestOrgGrantNeedsALoggedApproval
+approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
+self-approve | grant.go | 	case a.Who == KindPerson+":"+person: | 	case false: | TestOrgGrantNeedsALoggedApproval
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
 log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
 # unpinned-falls-open: equivalent since lane RH3 (a verifier holding no log admits no one,
@@ -111,3 +111,13 @@ admin-unchecked | grant.go | 	_, admin := st.Admins[key] | 	admin := true | Test
 # issuer's certificate only when the root's issuer certificate names no member log, and never once it holds one.
 relay-no-log | verify.go | 		if !NamesMemberLog(iss) { // MemberLog.tla PreLogMode: the root's certificate, never the relay's or the issuer's word | 		if true { | TestPreLogOnlyUnderTheRootsWord
 prelog-with-log | verify.go | 	logged, why, err := v.logAdmits(leaf, iss) | 	logged, why, err := v.logAdmits(leaf, iss); if v.log != nil && !NamesMemberLog(iss) { logged, why, err = nil, "", nil } | TestPreLogEndsWithTheLog
+# Cross-organisation grants (lane VENDORFLOW2, spec/proverif/crossgrant.pv
+# Admit; spec/crossgrant/CrossGrant.tla NamedOnly, LogOnly, InWindow,
+# CustomerOnly): each check of crossgrant.go removed.
+xg-vorg-unpinned | crossgrant.go | 	if vd == nil || vd.logOrg() != a.VOrg { // BIND:xg.vorg | 	if vd == nil { | TestCrossGrantModelBindings
+xg-who-unchecked | crossgrant.go | 	case a.Who != KindPerson+":"+id.Person && !(len(a.Who) > len(KindGroup)+1 && a.Who[:len(KindGroup)+1] == KindGroup+":" && slices.Contains(id.Groups, a.Who[len(KindGroup)+1:])): // BIND:xg.who | 	case false: | TestCrossGrantModelBindings
+xg-svc-unbound | crossgrant.go | 	case !slices.Contains(services, a.Service) || !matches(a.Where, self): // BIND:xg.svc | 	case false: | TestCrossGrantModelBindings
+xg-no-window | crossgrant.go | 	case a.At.IsZero() || a.NB.Before(a.At) || a.Until.Sub(a.At) > MaxCrossGrantLife: // BIND:xg.window | 	case false: | TestCrossGrantModelBindings
+xg-rec-unchecked | crossgrant.go | 	case a.Rec != RecSessions: // BIND:xg.rec | 	case false: | TestCrossGrantModelBindings
+xg-approver-unchecked | crossgrant.go | 	if !slices.Contains(v.log.State().ApproversOf(a.Service, a.Where), person) { | 	if false { | TestCrossGrantModelBindings
+xg-root-unchecked | crossgrant.go | 		if !RootSigned(v.root, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) { | 		if false { | TestCrossGrantModelBindings
