@@ -161,7 +161,7 @@ func TestEnrolByRedeem(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Subject.CommonName != "db-1" || !slices.Equal(c.Subject.OrganizationalUnit, []string{"db"}) || orgid.PersonOf(c) != o.owner {
+	if c.Subject.CommonName != "db-1" || !slices.Equal(c.Subject.OrganizationalUnit, []string{"db"}) || orgid.PersonOf(c) != "" { // a server's leaf names no person; the log names its owner
 		t.Fatalf("leaf %s %v %q", c.Subject.CommonName, c.Subject.OrganizationalUnit, orgid.PersonOf(c))
 	}
 	if err := o.admitted(t, c, t0); err != nil {
