@@ -12,18 +12,23 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/nfltr/relay/client/orggossip"
 	"github.com/nfltr/relay/client/orglog"
 )
 
-// gossipOf is the Gossip of a verifier and the CRL of issuers held.
+// gossipOf is the Gossip of a verifier, the CRL of issuers held and its
+// checkpoint.
 func (v *Verifier) gossipOf(issuers []byte) orggossip.Gossip {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	g := orggossip.Gossip{Issuers: issuers}
 	if v.log != nil {
 		g.Head, g.N = v.log.Head()
+	}
+	if v.cp != nil {
+		g.Checkpoint = v.cp.Line()
 	}
 	return g
 }
@@ -80,14 +85,14 @@ func (v *Verifier) takePeerLog(lines [][]byte) (changed bool, err error) {
 	return v.TakeLog(lines)
 }
 
-// TakeGossip takes a peer's entries and CRL of issuers (Verifier.TakeLog,
-// TakeIssuerCRL: only what the root or an admin signed counts), keeps
-// what it took (KeepGossip) and signals Changed, so open sessions are
-// checked again.
-func (m *Identity) TakeGossip(lines [][]byte, issuers []byte) (bool, error) {
+// TakeGossip takes a peer's entries, CRL of issuers and checkpoint
+// (Verifier.TakeLog, TakeIssuerCRL, TakeCheckpoint: only what the root or
+// an admin signed counts), keeps what it took (KeepGossip) and signals
+// Changed, so open sessions are checked again.
+func (m *Identity) TakeGossip(lines [][]byte, issuers, checkpoint []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	logFile, newIssuers, changed, err := KeepGossip(m.dir, m.ver, lines, issuers, m.issuers)
+	logFile, newIssuers, changed, err := KeepGossip(m.dir, m.ver, lines, issuers, m.issuers, checkpoint, time.Now())
 	if logFile != nil {
 		m.logFile = logFile
 	}
@@ -114,11 +119,13 @@ func (m *Identity) GossipLines(head string, n uint64) [][]byte { return m.ver.Go
 // caller took; ExchangeHeads).
 func (v *Verifier) Gossip(issuers []byte) orggossip.Gossip { return v.gossipOf(issuers) }
 
-// KeepGossip takes a peer's lines and CRL of issuers into v and writes what
-// it took to dir (LogFile: every entry v holds; IssuersFile), for a
-// machine identity's TakeGossip (held: the CRL of issuers it took last).
-// It returns the log file's new bytes (nil: unchanged).
-func KeepGossip(dir string, v *Verifier, lines [][]byte, issuers, held []byte) (logFile []byte, newIssuers, changed bool, err error) {
+// KeepGossip takes a peer's lines, CRL of issuers and checkpoint into v,
+// in that order (a checkpoint is taken only when v holds what it names),
+// and writes what it took to dir (LogFile: every entry v holds;
+// IssuersFile; CheckpointFile), for a machine identity's TakeGossip (held:
+// the CRL of issuers it took last). It returns the log file's new bytes
+// (nil: unchanged).
+func KeepGossip(dir string, v *Verifier, lines [][]byte, issuers, held, checkpoint []byte, now time.Time) (logFile []byte, newIssuers, changed bool, err error) {
 	var errs []error
 	if len(lines) > 0 {
 		took, err := v.takePeerLog(lines)
@@ -132,6 +139,12 @@ func KeepGossip(dir string, v *Verifier, lines [][]byte, issuers, held []byte) (
 	if issuers != nil && !bytes.Equal(issuers, held) && v.TakeIssuerCRL(issuers) == nil {
 		errs = append(errs, writeFile(filepath.Join(dir, IssuersFile), issuers))
 		newIssuers, changed = true, true
+	}
+	if checkpoint != nil {
+		if took, _ := v.TakeCheckpoint(checkpoint, now); took { // a peer's refused one changes nothing
+			errs = append(errs, writeFile(filepath.Join(dir, CheckpointFile), checkpoint))
+			changed = true
+		}
 	}
 	return logFile, newIssuers, changed, errors.Join(errs...)
 }

@@ -66,6 +66,8 @@ var hostedBindings = map[string]func(t *testing.T){
 		at := o.iss.NotAfter.Add(-time.Minute)
 		forged := o.logged(t, mint(t, leafTemplate(t, o.orgID, "web-1", []string{"web"}, at), o.iss, newKey(t).Public(), o.issKey)) // its key logged: the bound is the issuer's
 		o.takeCRL(t, at)
+		_, err := o.ver.TakeCheckpoint(o.ml.checkpointAt(at), at) // lane CHECKPOINT: fresh at at
+		check(t, err)
 		id, err := o.ver.Check(forged, o.iss, Peer{Name: "web-1"}, at)
 		check(t, err)
 		if id.Until.After(o.iss.NotAfter) {

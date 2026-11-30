@@ -182,11 +182,27 @@ func (o *Org) PublishCRL(t testing.TB, now time.Time) {
 	msg, err := json.Marshal(st)
 	check(t, err)
 	members := append(bytes.Join(o.Issuer.MemberLog(), []byte("\n")), '\n')
+	cp := o.Checkpoint(t)
 	for _, d := range o.dirs {
+		check(t, os.WriteFile(filepath.Join(d, orgid.CheckpointFile), cp, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.CRLFile), der, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.StatusFile), msg, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.LogFile), members, 0o600)) // the issuer's mailbox's (lane RH3)
 	}
+}
+
+// Checkpoint is the root's checkpoint of the issuer's log head, signed an
+// hour before the test runs (lane CHECKPOINT: a machine with none admits
+// no one), which the issuer then carries (enrolment answers).
+func (o *Org) Checkpoint(t testing.TB) []byte {
+	t.Helper()
+	l, err := orgpki.PinMemberLog(o.rootKey.Public(), o.Issuer.MemberLog())
+	check(t, err)
+	line, err := orglog.SignCheckpoint(o.rootKey, orglog.NewCheckpoint(l, nil, time.Now().Add(-time.Hour).Truncate(time.Second)))
+	check(t, err)
+	_, err = o.Issuer.TakeCheckpoint(line)
+	check(t, err)
+	return line
 }
 
 // Allow makes rules the organisation's access rules, as the root signs

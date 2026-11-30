@@ -28,15 +28,16 @@ import (
 
 // The files of the issuer's directory, and the PEM kinds of its keys.
 const (
-	LogFile       = "audit.jsonl"
-	MemberLogFile = "log.jsonl" // the member log the issuer sequences (orgpki.TakeMemberLog; lane RH3), 0600
-	IssuerKeyFile = "issuer.key"
-	CRLFile       = "crl.der"
-	IssuersFile   = "issuers.crl"        // the root's CRL of issuers (orgpki.SignIssuerCRL), once the owner revoked an issuer
-	KRLFile       = "revoked-hosts.krl"  // the CRL's OpenSSH KRL (orgpki.HostKRL), 0644
-	SignedFile    = "signed-issuers.pem" // issuer certificates the root here signed for an issuer elsewhere (KeepSigned)
-	PEMIssuer     = "NFLTR ORG ISSUER KEY"
-	PEMRecovery   = "NFLTR ORG RECOVERY KEY"
+	LogFile        = "audit.jsonl"
+	MemberLogFile  = "log.jsonl"  // the member log the issuer sequences (orgpki.TakeMemberLog; lane RH3), 0600
+	CheckpointFile = "checkpoint" // the newest checkpoint of the member log the issuer carries (orgpki.TakeCheckpoint; lane CHECKPOINT), 0600
+	IssuerKeyFile  = "issuer.key"
+	CRLFile        = "crl.der"
+	IssuersFile    = "issuers.crl"        // the root's CRL of issuers (orgpki.SignIssuerCRL), once the owner revoked an issuer
+	KRLFile        = "revoked-hosts.krl"  // the CRL's OpenSSH KRL (orgpki.HostKRL), 0644
+	SignedFile     = "signed-issuers.pem" // issuer certificates the root here signed for an issuer elsewhere (KeepSigned)
+	PEMIssuer      = "NFLTR ORG ISSUER KEY"
+	PEMRecovery    = "NFLTR ORG RECOVERY KEY"
 )
 
 // Dir is the issuer's directory under nfltr's config directory.
@@ -222,7 +223,19 @@ func (s *Store) takeMembers(iss *orgpki.Issuer) error {
 	if err != nil {
 		return err
 	}
-	return iss.TakeMemberLog(lines, s.MemberSink)
+	if err := iss.TakeMemberLog(lines, s.MemberSink); err != nil {
+		return err
+	}
+	if cp, err := os.ReadFile(s.Path(CheckpointFile)); err == nil {
+		_, _ = iss.TakeCheckpoint(cp) // one its log no longer supports is not carried
+	}
+	return nil
+}
+
+// WriteCheckpoint keeps line, the checkpoint the issuer carries
+// (orgpki.Issuer.TakeCheckpoint took it).
+func (s *Store) WriteCheckpoint(line []byte) error {
+	return orgfiles.Write(s.Path(CheckpointFile), line, 0o600)
 }
 
 // WriteCRL keeps der, signed by issuer, as the issuer's newest CRL, and

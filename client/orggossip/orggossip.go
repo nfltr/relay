@@ -4,7 +4,8 @@
 // Package orggossip is the head exchange of a member session (nfltr
 // docs/decisions/root-held-membership-2026-11-28.md section 2, lane RH2):
 // both ends of a session in organisation mode send their member-log head
-// and the root's CRL of issuers they hold, inside the session's TLS, before
+// the root's CRL of issuers and the newest checkpoint they hold (lane
+// CHECKPOINT), inside the session's TLS, before
 // its first byte; when they differ, each sends the other at most
 // MaxGossipEntries entries it may lack, each takes what it is sent (the log
 // checks every entry: a peer can only add what the root or an admin
@@ -49,15 +50,17 @@ var ErrGossipRefused = errors.New("org: the service refused this machine after t
 type Gossiper interface {
 	Gossip() Gossip
 	GossipLines(head string, n uint64) [][]byte
-	TakeGossip(lines [][]byte, issuers []byte) (changed bool, err error)
+	TakeGossip(lines [][]byte, issuers, checkpoint []byte) (changed bool, err error)
 }
 
 // Gossip is the first frame of each end: its log's head (id and n; empty
-// when it holds no log) and its CRL of issuers (DER; nil: none).
+// when it holds no log), its CRL of issuers (DER; nil: none) and its
+// newest checkpoint (an orglog.Checkpoint line; nil: none).
 type Gossip struct {
-	Head    string `json:"head"`
-	N       uint64 `json:"n"`
-	Issuers []byte `json:"issuers,omitempty"`
+	Head       string `json:"head"`
+	N          uint64 `json:"n"`
+	Issuers    []byte `json:"issuers,omitempty"`
+	Checkpoint []byte `json:"checkpoint,omitempty"`
 }
 
 type gossipEntries struct {
@@ -78,7 +81,7 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 	if err := exchange(rw, mine, &peer); err != nil {
 		return false, err
 	}
-	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) {
+	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) {
 		return false, nil
 	}
 	var in gossipEntries
@@ -88,7 +91,7 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 	if len(in.Entries) > MaxGossipEntries {
 		in.Entries = in.Entries[:MaxGossipEntries]
 	}
-	changed, _ = g.TakeGossip(in.Entries, peer.Issuers) // a peer's bad entry is refused, the rest taken
+	changed, _ = g.TakeGossip(in.Entries, peer.Issuers, peer.Checkpoint) // a peer's bad entry is refused, the rest taken
 	if !server {
 		var v gossipVerdict
 		if err := readFrame(rw, &v); err != nil {

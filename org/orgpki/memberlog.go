@@ -47,12 +47,55 @@ type LogAnswer struct {
 	Newer    [][]byte `json:"newer,omitempty"`
 }
 
+// CheckpointPost is a checkpoint of the member log for the issuer to
+// carry (Request.Checkpoint; lane CHECKPOINT): the root's or an admin's
+// (orglog.Checkpoint). The issuer signs none: it can only withhold one,
+// and a withheld checkpoint lapses (the fleet fails closed).
+type CheckpointPost struct {
+	Line []byte `json:"line"`
+}
+
 // memberLog is the issuer's copy of the member log.
 type memberLog struct {
 	log   *orglog.Log // nil: none yet (a genesis begins it)
 	org   string      // the genesis id
 	lines [][]byte    // every line kept (sink), genesis first
 	sink  Sink
+	cp    *orglog.Checkpoint // the newest checkpoint carried (TakeCheckpoint); nil: none
+}
+
+// TakeCheckpoint keeps line, a checkpoint the issuer's log supports
+// (orglog.Log.CheckCheckpoint), when it is newer than the one held: the
+// mailbox MemberLogMailbox and an enrolment's answer carry it. took: it
+// is the one held now.
+func (i *Issuer) TakeCheckpoint(line []byte) (took bool, err error) {
+	c, err := orglog.ParseCheckpoint(line)
+	if err != nil {
+		return false, fmt.Errorf("%w: %v", ErrRefused, err)
+	}
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if !i.held() {
+		return false, ErrNoMemberLog
+	}
+	if err := i.mlog.log.CheckCheckpoint(c); err != nil {
+		return false, fmt.Errorf("%w: %v", ErrRefused, err)
+	}
+	if h := i.mlog.cp; h != nil && !c.Time().After(h.Time()) && i.mlog.log.CheckCheckpoint(h) == nil {
+		return false, nil
+	}
+	i.mlog.cp = c
+	return true, nil
+}
+
+// Checkpoint is the newest checkpoint the issuer carries (nil: none).
+func (i *Issuer) Checkpoint() []byte {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	if !i.held() || i.mlog.cp == nil {
+		return nil
+	}
+	return i.mlog.cp.Line()
 }
 
 // held: the issuer sequences a member log. Callers hold mu.
