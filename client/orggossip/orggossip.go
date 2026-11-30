@@ -78,7 +78,7 @@ type Gossip struct {
 // VendorProof is a client's organisation as a serving machine of another
 // one checks it: its root and recovery certificates, the issuer that
 // certified the client and that issuer's CRL (DER), and its log's entries
-// (at most maxGossipFrame in all).
+// (one frame: at most 1 MiB in all).
 type VendorProof struct {
 	Root     []byte   `json:"root"`
 	Recovery []byte   `json:"recovery"`
@@ -220,7 +220,8 @@ var ErrNotCrossOrg = errors.New("org: the client named no organisation of its ow
 
 // ServeVendor is the serving end's exchange with a client whose
 // admission waits for its organisation (ErrVendorUnheld; g a VendorTaker):
-// crossOrg's, never a member's, so the client is sent none of g's log.
+// the cross-organisation exchange, never a member's, so the client is sent
+// none of g's log.
 // admit checks the client once its organisation was taken; its error is
 // the verdict and the session's refusal.
 func ServeVendor(rw io.ReadWriter, g Gossiper, admit func() error) error {
