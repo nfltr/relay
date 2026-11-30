@@ -30,7 +30,7 @@ attacker key `X` an admin might delegate.
 | `Steal(a)` | the attacker takes an admin key, a one-shot key, or (with `Rotation`) the old root | - |
 | `Forge(p, o, k, b)` | the attacker signs an op of `ForgeOps` with the issuer key, its own key `X` or a stolen key on any prefix (a fork or a later entry) | - |
 | `Deliver(v, e)` | the relay hands a verifier any entry, any order, or none | the log mailbox, the status copy |
-| `Sync(v)` | an honest carrier (a session with a member holding the log: head exchange) gives a verifier the whole log | the head exchange in member sessions |
+| `Sync(v)` | an honest carrier (a session with a member holding the log: head exchange) gives a verifier the whole log | `orgid.ExchangeHeads` (lane RH2: at most 256 entries a session, the rest in the next; a model step takes the whole log) |
 | `Open(v, k)` (lane RH2) | a serving machine admits `k`'s session: the log it holds admits `k` | `client/orgid` `Verifier.Check` (`logAdmits`) |
 | `Restart(v)` (lane RH2) | a serving machine restarts: its sessions end, it reads back every entry it held, on every branch (`log.jsonl`) | `orgid.Identity` / `orgmachine.Machine` `Reload` (`TakeLogFile`) |
 
@@ -143,5 +143,6 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | MemberLog.tla (the verifier's rule: `Authorised`, `NotRevoked`, `Valid`, `ChainFrom`, `Removed`, `Admit`; the sequencer's `Append1`) | `client/orglog/state.go`, `client/orglog/log.go`, `client/orglog/entry.go` |
 | TraceMemberLog.tla | `client/orglog/trace_on.go`, `client/orglog/trace.go` |
 | MemberLog.tla (the verifier after its check: `Open`, `Recheck`, `Restart`; lane RH2) | `client/orgid/verify.go`, `client/orgid/identity.go`, `org/orgmachine/orgmachine.go` |
+| MemberLog.tla (`Sync`: the head exchange of a member session; lane RH2) | `client/orgid/gossip.go`, `client/agent/org.go`, `client/nfnet/org.go` |
 
 Lane RH3 (the issuer as sequencer, `org/orgpki`) adds its package here.
