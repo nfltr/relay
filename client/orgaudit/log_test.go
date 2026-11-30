@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -195,5 +196,27 @@ func TestRefusedClientOneLineAMinute(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(m.Dir, LogFile))
 	if cut, err := Rotate(m.Dir, int64(len(data)), 1, func(int64) error { return nil }); err != nil || cut == 0 {
 		t.Fatalf("rotation stopped at a refusal: cut %d, %v", cut, err)
+	}
+}
+
+// TestTornLineCutBeforeTheNext: a line torn by a crash in its write is cut
+// before the next line is written, so the log stays whole lines that
+// chain (appendLine; lane CATOPEN3 cut only a torn tail, mutant
+// torn-line-kept).
+func TestTornLineCutBeforeTheNext(t *testing.T) {
+	l := logs(t, 1)[0]
+	end := opened(t, l, "pg")
+	f, err := os.OpenFile(filepath.Join(l.Dir, LogFile), os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// longer than the next line: written over, it would leave a tail
+	if _, err := f.WriteString(`{"v":1,"kind":"open","session":"` + strings.Repeat("x", 8<<10)); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	end(End{Closed: time.Now()})
+	if rs := records(t, l.Dir); len(rs) != 2 || rs[1].Kind != KindClose {
+		t.Fatalf("log after a torn line: %+v", rs)
 	}
 }
