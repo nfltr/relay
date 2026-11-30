@@ -26,6 +26,7 @@ func (v *Verifier) gossipOf(issuers []byte) orggossip.Gossip {
 	g := orggossip.Gossip{Issuers: issuers}
 	if v.log != nil {
 		g.Head, g.N = v.log.Head()
+		g.Org = v.log.Org()
 	}
 	if v.cp != nil {
 		g.Checkpoint = v.cp.Line()

@@ -10,9 +10,12 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/nfltr/relay/client/orggossip"
 )
 
 // xgOrg: a customer organisation (its CRL and log held by its serving
@@ -189,5 +192,41 @@ func TestCrossGrantCustomerRevokes(t *testing.T) {
 	x.c.takeCRL(t, t0.Add(time.Second))
 	if _, _, err := x.c.ver.CheckCrossGrant(gc, x.c.iss, x.eng, x.v.iss, x.self, []string{"pg"}, x.at); err == nil || !strings.Contains(err.Error(), "revoked") {
 		t.Fatalf("a revoked grant: %v", err)
+	}
+}
+
+// TestCrossGrantVendorFromTheHeadExchange (phase 2 step 2): a serving
+// machine that holds nothing of the vendor answers ErrVendorUnheld for a
+// grant its approver signed, then takes the vendor's root, log, checkpoint
+// and CRL from the client's head exchange and admits; it takes no
+// organisation no such grant named, and a proof whose log is another
+// genesis pins nothing.
+func TestCrossGrantVendorFromTheHeadExchange(t *testing.T) {
+	x := newXGOrg(t)
+	delete(x.c.ver.vendors, x.vorg)
+	proof := orggossip.VendorProof{Root: x.v.root.Raw, Recovery: x.v.rec.Raw, Issuer: x.v.iss.Raw, CRL: x.v.crl(t, t0), Entries: x.v.ml.lines()}
+	peer := orggossip.Gossip{Org: x.vorg, Checkpoint: x.v.ml.checkpoint()}
+	if err := x.c.ver.TakeVendor(x.vorg, peer, proof, x.at); err == nil {
+		t.Fatal("took an organisation no grant named")
+	}
+	sa := signed(t, x.act(nil), x.ana, x.anaKey)
+	if err := x.admit(t, sa); !errors.Is(err, orggossip.ErrVendorUnheld) {
+		t.Fatalf("before the exchange: %v, want ErrVendorUnheld", err)
+	}
+	if err := x.admit(t, signed(t, x.act(nil), x.carol, x.carolKey)); errors.Is(err, orggossip.ErrVendorUnheld) {
+		t.Fatal("a grant carol signed made the machine want the vendor")
+	}
+	check(t, x.c.ver.TakeVendor(x.vorg, peer, proof, x.at))
+	if err := x.admit(t, sa); err != nil {
+		t.Fatalf("after the exchange: %v", err)
+	}
+	y := newXGOrg(t)
+	delete(y.c.ver.vendors, y.vorg)
+	_ = y.admit(t, signed(t, y.act(nil), y.ana, y.anaKey))
+	rogue := newTestOrg(t, t0)
+	rl := rogue.memberLog(t)
+	bad := orggossip.VendorProof{Root: rogue.root.Raw, Recovery: rogue.rec.Raw, Issuer: rogue.iss.Raw, Entries: rl.lines()}
+	if err := y.c.ver.TakeVendor(y.vorg, orggossip.Gossip{Org: y.vorg}, bad, y.at); err == nil || y.c.ver.vendors[y.vorg] != nil {
+		t.Fatalf("a proof of another genesis: %v, held %v", err, y.c.ver.vendors[y.vorg] != nil)
 	}
 }

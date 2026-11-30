@@ -842,6 +842,13 @@ func (m *Machine) HoldsLog() bool {
 // checkpoint (only what the root or an admin signed counts), keeps them
 // (log.jsonl, issuers.crl, checkpoint) and signals Changed, so open
 // sessions are checked again.
+// TakeVendor takes a cross-organisation client's organisation from its
+// head exchange (orggossip.VendorTaker, orgid.Verifier.TakeVendor): only
+// one a grant this machine's root or an approver signed names.
+func (m *Machine) TakeVendor(org string, peer orggossip.Gossip, p orggossip.VendorProof) error {
+	return m.ver.TakeVendor(org, peer, p, time.Now())
+}
+
 func (m *Machine) TakeGossip(lines [][]byte, issuers, checkpoint []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
