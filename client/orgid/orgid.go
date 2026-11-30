@@ -24,6 +24,7 @@ import (
 	"crypto"
 	"crypto/sha256"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -39,6 +40,16 @@ const (
 	appURIPath     = "/app/"
 	nameURIPath    = "/name/"
 )
+
+// UpgradeCommand moves an organisation made before the member log (lane
+// RH3) to one, on the root's machine (lane RH6): ErrNoMemberLog names it.
+const UpgradeCommand = "nfltr org init --upgrade"
+
+// ErrNoMemberLog: this machine holds no member log of its organisation,
+// so it admits no one (fail closed). It takes one at its join and from
+// the issuer's mailbox; an organisation made before the log has none
+// until its owner runs UpgradeCommand.
+var ErrNoMemberLog = errors.New("this machine holds no member log of its organisation, so it admits no one; an organisation made before nfltr's member log has none until its owner runs " + UpgradeCommand + " on the root's machine")
 
 // Fingerprint is "sha256:" and the hex SHA-256 of a certificate's SPKI:
 // the value provisioned beside a token (the root's, the recovery's).

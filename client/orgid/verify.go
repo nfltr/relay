@@ -313,7 +313,7 @@ func (v *Verifier) LogLines() [][]byte {
 // every machine a person). ok and nil without a log. Callers hold mu.
 func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, error) {
 	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one
-		return nil, "log", fmt.Errorf("%s: this machine holds no member log of its organisation: fail closed (it takes one at its join and from the issuer's mailbox)", leaf.Subject.CommonName)
+		return nil, "log", fmt.Errorf("%s: %w", leaf.Subject.CommonName, ErrNoMemberLog)
 	}
 	key, err := orglog.KeyID(leaf.PublicKey)
 	if err != nil {

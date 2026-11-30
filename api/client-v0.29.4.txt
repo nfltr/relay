@@ -16,6 +16,7 @@ Compatible changes:
 - ./orgid.(*Verifier).TakeLog: added
 - ./orgid.CheckpointFile: added
 - ./orgid.ErrLogDisagrees: added
+- ./orgid.ErrNoMemberLog: added
 - ./orgid.ErrNotAdmin: added
 - ./orgid.Grant.Approval: added
 - ./orgid.GrantAct: added
@@ -27,5 +28,6 @@ Compatible changes:
 - ./orgid.TakeLogFile: added
 - ./agent.AuditReserver: added
 - ./agent.BindServiceTLSGossip: added
+- ./orgid.UpgradeCommand: added
 - package github.com/nfltr/relay/client/orglog: added
 - package github.com/nfltr/relay/client/orggossip: added

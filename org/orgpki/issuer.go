@@ -25,6 +25,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // ErrRefused wraps every refusal of the issuer (a token, an enrolment, a
@@ -98,6 +99,7 @@ type tokenRec struct {
 
 type certRec struct {
 	name, key, digest string
+	pub               string // orglog.EncodeKey of the leaf's key; "" when an issuer before lane RH6 signed it
 	from              string // the serial it renewed ("" an enrolment)
 	token             string // the token an enrolment redeemed; "" for a renewal
 	notAfter          time.Time
@@ -272,7 +274,7 @@ func (i *Issuer) apply(e Entry) error {
 		if !e.AuthUntil.IsZero() {
 			n.authUntil = e.AuthUntil
 		}
-		i.certs[e.Serial] = &certRec{name: e.Name, key: e.Key, digest: e.Digest, token: e.Token, notAfter: e.NotAfter, from: e.From}
+		i.certs[e.Serial] = &certRec{name: e.Name, key: e.Key, pub: e.Pub, digest: e.Digest, token: e.Token, notAfter: e.NotAfter, from: e.From}
 	case ActRegrouped:
 		n := i.names[e.Name]
 		if n == nil {
@@ -933,8 +935,12 @@ func (i *Issuer) issueEntry(act, name string, groups []string, machineID string,
 		return nil, err
 	}
 	sum := sha256.Sum256(der)
+	pk, err := orglog.EncodeKey(pub)
+	if err != nil {
+		return nil, err
+	}
 	e := Entry{Time: now, Act: act, Name: name, Groups: slices.Clone(groups), MachineID: machineID, Person: dev.Person, App: dev.App,
-		Serial: hex.EncodeToString(t.SerialNumber.Bytes()), From: from, Key: orgid.KeyFingerprint(pub),
+		Serial: hex.EncodeToString(t.SerialNumber.Bytes()), From: from, Key: orgid.KeyFingerprint(pub), Pub: pk,
 		Digest: hex.EncodeToString(sum[:]), Token: token, NotAfter: t.NotAfter}
 	if extra != nil {
 		extra(&e)
