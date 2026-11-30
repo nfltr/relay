@@ -222,6 +222,9 @@ func TestJoinSignInUnderTheLog(t *testing.T) {
 // recovery key's rotate entry to it.
 func (f *fleet) holdLog(t *testing.T) {
 	t.Helper()
+	if f.log != nil {
+		return
+	}
 	_, other, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
 	g, err := orgpki.MemberLogGenesis(f.org.rootKey, f.org.id, "test", [2]crypto.PublicKey{f.org.recKey.Public(), other.Public()}, f.clk.Now())

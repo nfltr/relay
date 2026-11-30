@@ -319,6 +319,7 @@ func newFleetWith(t *testing.T, prep func(*fleet)) *fleet {
 	}
 	f.m, err = orgmachine.Open(f.dir)
 	check(t, err)
+	f.holdLog(t) // lane RH3: a machine holding no log admits no one, which would make every refusal below vacuous
 	return f
 }
 
@@ -550,7 +551,7 @@ func TestStaleAnswerRefused(t *testing.T) {
 	held := serial(f.m)
 	f.clk.Add(17 * time.Hour)
 	err := f.keeper().renew(f.ctx, "")
-	if !errors.Is(err, orgmachine.ErrNotForKey) || serial(f.m) != held {
+	if !errors.Is(err, orgmachine.ErrNotNewer) || serial(f.m) != held { // lane RH3: the renewal keeps its key; the old answer ends sooner
 		t.Fatalf("installed a stale answer: err %v", err)
 	}
 	if _, err := orgmachine.Open(f.dir); err != nil {
