@@ -163,6 +163,7 @@ func (o *testOrg) logged(t testing.TB, c *x509.Certificate) *x509.Certificate {
 	t.Helper()
 	o.memberLog(t).add(c)
 	_, _ = o.ver.TakeLog(o.ml.lines())
+	_, _ = o.ver.TakeCheckpoint(o.ml.checkpoint(), t0)
 	return c
 }
 

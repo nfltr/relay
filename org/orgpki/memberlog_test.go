@@ -114,8 +114,13 @@ func (o *logOrg) admitted(t *testing.T, c *x509.Certificate, at time.Time) error
 	if _, err := o.ver.TakeLog(o.iss.MemberLog()); err != nil {
 		t.Fatal(err)
 	}
+	l, err := PinMemberLog(o.root.Public(), o.iss.MemberLog())
+	if err != nil {
+		t.Fatal(err)
+	}
+	(&verLog{log: l}).checkpoint(t, o.ver, o.root) // lane CHECKPOINT
 	o.takeCRL(t, at)
-	_, err := o.ver.Check(c, o.iss.Cert(), orgid.Peer{}, at)
+	_, err = o.ver.Check(c, o.iss.Cert(), orgid.Peer{}, at)
 	return err
 }
 

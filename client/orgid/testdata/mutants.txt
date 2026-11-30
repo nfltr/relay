@@ -40,7 +40,7 @@ revoked-issuer-crl-taken | verify.go | 	if ch := chains[0]; len(ch) >= 2 && v.is
 ca-as-leaf | verify.go | 	if len(chain) != 3 || chain[0].IsCA { | 	if true { return chain[len(chain)-2], nil }; if len(chain) != 3 || chain[0].IsCA { | TestOrgHostedModelBindings
 root-crl-unsigned | verify.go | 	err = crl.CheckSignatureFrom(v.root) | 	err = nil | TestOrgHostedModelBindings
 reload-skips-issuers | identity.go | 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil | 	newIssuers := false && issuers != nil | TestRootRevocationOfTheIssuerCutsHeldSessions
-keep-sessions | identity.go | 	if newCRL || newCert || newIssuers || newLog { | 	if newCRL || newCert || newLog { | TestRootRevocationOfTheIssuerCutsHeldSessions
+keep-sessions | identity.go | 	if newCRL || newCert || newIssuers || newLog || newCp { | 	if newCRL || newCert || newLog || newCp { | TestRootRevocationOfTheIssuerCutsHeldSessions
 # spec/proverif/app_enrol.pv (nfltr docs/decisions/app-device-identity-2026-11-16.md):
 # a service's persons and apps (BIND:app.attrs), an nfltr URI SAN of
 # another organisation (BIND:app.urihost, finding F1).
@@ -97,4 +97,12 @@ peer-log-fails-closed | gossip.go | 		l, err := v.pinLog(lines) | 		l, err := v.
 gossip-unbounded | gossip.go | 	for _, e := range es[:min(len(es), orggossip.MaxGossipEntries)] { | 	for _, e := range es { | TestOrgGossipLinesBounded
 approval-no-rev-check | grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestOrgGrantNeedsALoggedApproval
 # Lane RH3: a machine holding no member log admits no one (the leaf's word as before RH3).
-no-log-admits | verify.go | 	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one | 	if v.log == nil { return nil, "", nil }; if false { | TestOrgLogAdmitsOnlyLoggedKeys
+# no-log-admits (logAdmits with no log) is equivalent since lane CHECKPOINT: a
+# verifier holding no log takes no checkpoint (TakeCheckpoint needs a log to
+# check it against), so fresh refuses it too (two guards); no-checkpoint-admits
+# below is the other guard's mutant.
+ignore-lapse | verify.go | 	case !now.Before(v.cp.Until()): | 	case false: | TestCheckpointLapseRefuses
+no-checkpoint-admits | verify.go | 	case v.cp == nil: | 	case false && v.cp == nil: | TestCheckpointLapseRefuses
+cp-without-issuers | verify.go | 	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) { | 	if n := c.IssuersNumber(); false && n.Sign() > 0 { | TestCheckpointWithheldIssuerRevocation
+cp-older-replaces | verify.go | 	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil { | 	if false { | TestCheckpointLapseRefuses
+cp-until-uncapped | verify.go | 	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses

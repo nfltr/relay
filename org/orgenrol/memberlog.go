@@ -38,15 +38,23 @@ const signAttempts = 5
 // root (its genesis names root, or the chain rotated to it): the relay can
 // withhold it, not forge it. nil and no error when none is published.
 func ReadLog(ctx context.Context, mb Mailbox, orgID string, root crypto.PublicKey, wait time.Duration) (*orglog.Log, error) {
+	l, _, err := ReadLogCheckpoint(ctx, mb, orgID, root, wait)
+	return l, err
+}
+
+// ReadLogCheckpoint is ReadLog and the checkpoint the issuer carries with
+// it (lane CHECKPOINT; nil: none), for orgid.Verifier.TakeCheckpoint.
+func ReadLogCheckpoint(ctx context.Context, mb Mailbox, orgID string, root crypto.PublicKey, wait time.Duration) (*orglog.Log, []byte, error) {
 	data, err := latest(ctx, mb, orgpki.MemberLogMailbox(orgID), wait)
 	if err != nil || data == nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var m orgpki.LogMessage
 	if err := json.Unmarshal(data, &m); err != nil {
-		return nil, fmt.Errorf("the member log message: %w", err)
+		return nil, nil, fmt.Errorf("the member log message: %w", err)
 	}
-	return orgpki.PinMemberLog(root, m.Lines)
+	l, err := orgpki.PinMemberLog(root, m.Lines)
+	return l, m.Checkpoint, err
 }
 
 // SendLog posts one entry for the issuer to append and waits for its
@@ -69,6 +77,21 @@ func SendLog(ctx context.Context, mb Mailbox, orgID string, line []byte, wait ti
 		return la, fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
 	}
 	return la, nil
+}
+
+// SendCheckpoint posts a checkpoint the root or an admin signed
+// (orglog.SignCheckpoint) for the issuer to carry (lane CHECKPOINT): in
+// the member log's mailbox and in every enrolment's answer. A refusal is
+// an error; an older one than the issuer's is taken as sent.
+func SendCheckpoint(ctx context.Context, mb Mailbox, orgID string, line []byte, wait time.Duration) error {
+	a, err := exchange(ctx, mb, orgID, orgpki.Request{ID: randomID(), Checkpoint: &orgpki.CheckpointPost{Line: line}}, wait)
+	if err != nil && a.Refused == "" {
+		return err
+	}
+	if a.Refused != "" {
+		return fmt.Errorf("%w: %s", orgpki.ErrRefused, a.Refused)
+	}
+	return nil
 }
 
 // Append signs an entry on the head of l (sign: the signer's entry on
@@ -169,7 +192,7 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 	if err := orgmachine.Checked(ver, a.Cert, a.Issuer, a.HostCert, key, name, now()); err != nil {
 		return nil, fmt.Errorf("the answer: %w", err)
 	}
-	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog, Checkpoint: a.Checkpoint}); err != nil {
 		return nil, err
 	}
 	_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // installed: the machine's key now
@@ -185,7 +208,7 @@ func followLog(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every tim
 		if err := json.Unmarshal(p, &msg); err != nil {
 			return err
 		}
-		_, err := m.TakeGossip(msg.Lines, nil)
+		_, err := m.TakeGossip(msg.Lines, nil, msg.Checkpoint)
 		return err
 	}, m.Changed, logger)
 }

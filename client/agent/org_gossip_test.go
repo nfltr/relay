@@ -28,7 +28,7 @@ type gossipOrg struct {
 
 func (g *gossipOrg) Gossip() orggossip.Gossip            { return orggossip.Gossip{Head: g.head, N: 1} }
 func (g *gossipOrg) GossipLines(string, uint64) [][]byte { return nil }
-func (g *gossipOrg) TakeGossip(_ [][]byte, iss []byte) (bool, error) {
+func (g *gossipOrg) TakeGossip(_ [][]byte, iss, _ []byte) (bool, error) {
 	g.took = append(g.took, iss)
 	if string(iss) == "revoke-all" {
 		g.allow = nil
@@ -40,9 +40,9 @@ func (g *gossipOrg) TakeGossip(_ [][]byte, iss []byte) (bool, error) {
 // clientGossip is a client's side: its head and CRL of issuers.
 type clientGossip struct{ g orggossip.Gossip }
 
-func (c clientGossip) Gossip() orggossip.Gossip                  { return c.g }
-func (c clientGossip) GossipLines(string, uint64) [][]byte       { return nil }
-func (c clientGossip) TakeGossip([][]byte, []byte) (bool, error) { return false, nil }
+func (c clientGossip) Gossip() orggossip.Gossip                          { return c.g }
+func (c clientGossip) GossipLines(string, uint64) [][]byte               { return nil }
+func (c clientGossip) TakeGossip([][]byte, []byte, []byte) (bool, error) { return false, nil }
 
 // gossipSession opens l's db with a client offering the head exchange
 // (BindServiceTLSGossip) and runs it with cg, then one echo.

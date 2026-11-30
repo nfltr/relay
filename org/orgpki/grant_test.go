@@ -77,6 +77,7 @@ func (o *grantOrg) approvers(t *testing.T, n int64, people ...string) {
 	if _, err := o.ver.TakeLog(o.vlog.log.Lines()); err != nil {
 		t.Fatal(err)
 	}
+	o.vlog.checkpoint(t, o.ver, o.root)
 }
 
 func (o *grantOrg) act(t *testing.T, m *member, a GrantAct, at time.Time) (GrantAnswer, error) {

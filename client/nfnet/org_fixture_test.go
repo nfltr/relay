@@ -136,8 +136,13 @@ func (o *testOrg) machine(t *testing.T, name string, groups ...string) *orgid.Id
 		}
 		ok(os.WriteFile(filepath.Join(d, orgid.LogFile), write, 0o600))
 	}
+	// the root's checkpoint of the log (lane CHECKPOINT: a machine with none admits no one)
+	cp := must(orglog.SignCheckpoint(o.rootKey, orglog.NewCheckpoint(o.log, nil, now.Add(-time.Hour).Truncate(time.Second))))
+	for _, d := range o.dirs {
+		ok(os.WriteFile(filepath.Join(d, orgid.CheckpointFile), cp, 0o600))
+	}
 	for _, id := range o.ids { // the machines loaded before take the new entry
-		must(id.TakeGossip(lines, nil))
+		must(id.TakeGossip(lines, nil, cp))
 	}
 	o.publishCRL()
 	id := must(orgid.Load(dir))

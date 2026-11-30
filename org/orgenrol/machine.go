@@ -187,7 +187,7 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 		traceJoinEnd(orgID, dir, er.TokenID, "failed", a)
 		return Joined{}, fmt.Errorf("the answer: %w", err)
 	}
-	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog, Checkpoint: a.Checkpoint}); err != nil {
 		traceJoinEnd(orgID, dir, er.TokenID, "failed", a)
 		return Joined{}, err
 	}
@@ -217,7 +217,7 @@ func Trust(ctx context.Context, mb Mailbox, orgID string, pins Pins, wait time.D
 	if err != nil {
 		return nil, err
 	}
-	l, err := ReadLog(ctx, mb, orgID, root.PublicKey, min(pollWait, wait))
+	l, cp, err := ReadLogCheckpoint(ctx, mb, orgID, root.PublicKey, min(pollWait, wait))
 	if err != nil {
 		return nil, err
 	}
@@ -225,6 +225,9 @@ func Trust(ctx context.Context, mb Mailbox, orgID string, pins Pins, wait time.D
 		if _, err := ver.TakeLog(l.Lines()); err != nil {
 			return nil, err
 		}
+	}
+	if cp != nil {
+		_, _ = ver.TakeCheckpoint(cp, now()) // one it does not take: it admits no one (lane CHECKPOINT)
 	}
 	return ver, nil
 }
@@ -646,7 +649,7 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 	if err := orgmachine.Checked(ver, a.Cert, a.Issuer, a.HostCert, key, "", now()); err != nil {
 		return nil, fmt.Errorf("the answer: %w", err)
 	}
-	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog}); err != nil {
+	if err := orgmachine.WriteFiles(dir, orgmachine.Enrolment{Root: rm.Root, Recovery: rm.Recovery, Cert: a.Cert, Issuer: a.Issuer, HostCert: a.HostCert, CRL: cm.CRL, Issuers: rm.Issuers, Key: key, Log: a.MemberLog, Checkpoint: a.Checkpoint}); err != nil {
 		return nil, err
 	}
 	return x509.ParseCertificate(a.Cert)

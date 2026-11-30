@@ -536,6 +536,16 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 				return st.TakeIssuers(iss.Root(), req.IssuerRenewal.Issuers)
 			}
 			return nil
+		case req.Checkpoint != nil: // a checkpoint the root or an admin signed: carried, never signed (lane CHECKPOINT)
+			took, err := iss.TakeCheckpoint(req.Checkpoint.Line)
+			if err != nil {
+				a.Refused = err.Error()
+				return nil
+			}
+			if took {
+				return st.WriteCheckpoint(req.Checkpoint.Line)
+			}
+			return nil
 		case req.Log != nil: // an entry of the member log, any signer's: appended only on its head (GroupIssuer.tla AppendEntry)
 			r, err := iss.AppendLog(req.Log.Line, now)
 			if err != nil {
@@ -568,7 +578,8 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 		if req.Enrol != nil && req.Enrol.Entry == nil {
 			a.TokenMAC = iss.AnswerMAC(req.Enrol.TokenID, der, a.Issuer) // Join.tla JoinedByIssuer
 		}
-		a.MemberLog = iss.MemberLog() // the machine's log.jsonl: what admits it (orgmachine)
+		a.MemberLog = iss.MemberLog()   // the machine's log.jsonl: what admits it (orgmachine)
+		a.Checkpoint = iss.Checkpoint() // its checkpoint file (lane CHECKPOINT): without one it admits no one
 		// The host certificate (nfltr cat serve --ssh) restates the certificate
 		// just logged, so it is never refused; only a failed random read
 		// errs, as the certificate's own signature would.
@@ -624,6 +635,7 @@ func (s *service) sealMachineKey(der []byte, now time.Time, seal func(keyID stri
 func (s *service) maintain(ctx context.Context, now time.Time) error {
 	var root, rec, crl, issuer, issuers []byte
 	var members [][]byte
+	var cp []byte // the checkpoint carried (lane CHECKPOINT)
 	var rootCert *x509.Certificate
 	var crlErr error // ErrIssuerExpired: the root is still published
 	err := s.with(func(iss *orgpki.Issuer, st *orgissuer.Store) error {
@@ -649,7 +661,7 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 			return err
 		}
 		rootCert, root, rec, crl, issuer = iss.Root(), iss.Root().Raw, iss.Recovery().Raw, der, iss.Cert().Raw
-		members = iss.MemberLog()
+		members, cp = iss.MemberLog(), iss.Checkpoint()
 		traceRead(s.Dir, der) // under the lock (RevokePush.tla Read)
 		traceHold("read", s.org, s.Dir)
 		s.pubs = 0
@@ -687,8 +699,8 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 		s.pubs++
 		s.pubRoot, s.pubRootAt = slices.Concat(root, issuers), now
 	}
-	if joined := bytes.Join(members, []byte("\n")); members != nil && !bytes.Equal(joined, s.pubLog) {
-		if err := s.publish(ctx, orgpki.MemberLogMailbox(s.org), orgpki.LogMessage{Lines: members}); err != nil {
+	if joined := slices.Concat(bytes.Join(members, []byte("\n")), []byte("\n"), cp); members != nil && !bytes.Equal(joined, s.pubLog) {
+		if err := s.publish(ctx, orgpki.MemberLogMailbox(s.org), orgpki.LogMessage{Lines: members, Checkpoint: cp}); err != nil {
 			return fmt.Errorf("member log: %w", err)
 		}
 		s.pubs++
