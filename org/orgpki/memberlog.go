@@ -339,9 +339,8 @@ func (i *Issuer) EnrolByLog(req EnrolRequest, now time.Time) ([]byte, LogAnswer,
 		return nil, a, err
 	}
 	var dev Device
-	if e.Op == orglog.OpJoin { // a person's device: its leaf names the person
-		key, _ := orglog.KeyID(pub)
-		m, _ := i.mlog.log.State().Admits(key)
+	key, _ := orglog.KeyID(pub)
+	if m, _ := i.mlog.log.State().Admits(key); m.Person != OwnerPerson(i.orgID) { // a person's device names the person; the owner's servers none, as a token's
 		dev.Person = m.Person
 	}
 	// The stated relay machine id, as for a token naming none (a login
@@ -371,6 +370,12 @@ func (i *Issuer) joinEntry(line []byte, pub crypto.PublicKey, person string) (na
 	}
 	return j.Machine, ""
 }
+
+// OwnerPerson is the person the member log names for the owner's own
+// machines (nfltr org init's servers and its own machine): an address in
+// the organisation's domain. Their leaves name no person, as a token's
+// did; every other person's device's leaf names its person.
+func OwnerPerson(orgID string) string { return "owner@" + orgid.Domain(orgID) }
 
 // MemberLogGenesis is a new organisation's first member-log entry, the
 // root's: it names the root, the two recovery keys (either one rotates)

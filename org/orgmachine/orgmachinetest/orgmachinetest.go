@@ -71,12 +71,9 @@ func New(t testing.TB, now time.Time) *Org {
 	g, err := orgpki.MemberLogGenesis(rk, id, "test", [2]crypto.PublicKey{recKey.Public(), other.Public()}, now)
 	check(t, err)
 	check(t, iss.TakeMemberLog([][]byte{g}, func([]byte) error { return nil }))
-	o.logged(t, rk, orglog.OpPersonAdd, orglog.PersonAdd{Email: Owner}, now)
+	o.logged(t, rk, orglog.OpPersonAdd, orglog.PersonAdd{Email: orgpki.OwnerPerson(id)}, now)
 	return o
 }
-
-// Owner is the person the log names for every machine Enrol enrols.
-const Owner = "owner@example.com"
 
 // logged is op signed by s on the issuer's head, appended.
 func (o *Org) logged(t testing.TB, s crypto.Signer, op string, body any, now time.Time) {
@@ -136,7 +133,7 @@ func (o *Org) Enrol(t testing.TB, dir, name string, now time.Time, groups ...str
 	check(t, err)
 	ck, err := orglog.EncodeKey(cpub)
 	check(t, err)
-	o.logged(t, o.rootKey, orglog.OpCode, orglog.Code{Key: ck, Person: Owner, Groups: append([]string{}, groups...), Expires: now.Add(time.Hour).UTC().Format(time.RFC3339)}, now)
+	o.logged(t, o.rootKey, orglog.OpCode, orglog.Code{Key: ck, Person: orgpki.OwnerPerson(o.Issuer.OrgID()), Groups: append([]string{}, groups...), Expires: now.Add(time.Hour).UTC().Format(time.RFC3339)}, now)
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
 	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: name}}, key)

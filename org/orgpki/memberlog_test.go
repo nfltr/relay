@@ -30,7 +30,8 @@ type logOrg struct {
 // with its owner a person.
 func newLogOrg(t *testing.T) *logOrg {
 	t.Helper()
-	o := &logOrg{org: newOrg(t), owner: "owner@example.com"}
+	o := &logOrg{org: newOrg(t)}
+	o.owner = OwnerPerson(o.iss.OrgID())
 	g, err := MemberLogGenesis(o.root, o.iss.OrgID(), "org", [2]crypto.PublicKey{newKey(t).Public(), newKey(t).Public()}, t0)
 	if err != nil {
 		t.Fatal(err)
