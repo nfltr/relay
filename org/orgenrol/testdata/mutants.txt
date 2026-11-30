@@ -62,7 +62,7 @@ enrol-any-sender | issuer.go | 	if e := req.Enrol; e != nil && e.MachineID != ""
 # A renewal asked again (lane CANARYCERT, spec/enrol/Enrol.tla Request,
 # new-key-per-retry: RenewsAfterExpiry): each ask a new key, so an answer
 # the machine never took superseded its certificate for good.
-new-key-per-retry | machine.go | 	key, first, err := renewKey(m.Dir(), hex.EncodeToString(cur.SerialNumber.Bytes()), id) | 	key, first, err := renewKey(filepath.Join(m.Dir(), randomID()), hex.EncodeToString(cur.SerialNumber.Bytes()), id) | TestRenewAfterAnAnswerNotTakenPastExpiry
+# new-key-per-retry is equivalent since lane RH3: a machine holding a member log renews its own key (the one the log admits), so a retry's new key file changes no request; the issuer answers the same key again (askedAgain).
 # The access rules' carrier (machine.go followCRL; lane SA3, relay-server
 # spec/GroupMirror.tla PeerTake): the keeper reads the relay's status copy.
 status-copy-unread | machine.go | 	if sc, ok := mb.(orgid.StatusCopy); ok { | 	if sc, ok := mb.(orgid.StatusCopy); false && ok { | TestKeptMachineTakesTheRootsAccessRules
