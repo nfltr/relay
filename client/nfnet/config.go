@@ -38,6 +38,13 @@ type Config struct {
 	// (DialOptions.Plain opens a plain one on purpose); nil, plain. The
 	// relay's answer never changes it.
 	Org *orgid.Identity
+	// LoadOrg is Org read by Dial beside each open's data connection and
+	// open, awaited only once the agent has answered (the identity is
+	// needed first by the session's TLS): set, Dial is in organisation mode
+	// as with Org, and its error fails the dial (CodeAuth), never a plain
+	// session. Dial only (Listen refuses it); never with Org. The caller
+	// memoises it (sync.OnceValues).
+	LoadOrg func() (*orgid.Identity, error)
 	// RelayTLS verifies the relay (roots, a pin: relaytrust.WithPin); its
 	// ServerName defaults to the relay's host. nil: the system roots.
 	RelayTLS *tls.Config
@@ -84,6 +91,8 @@ func (c Config) check() error {
 	switch {
 	case c.Token != "" && c.ClientCert != nil:
 		return usage("Config: Token and ClientCert both set: the relay takes one credential")
+	case c.Org != nil && c.LoadOrg != nil:
+		return usage("Config: Org and LoadOrg both set: give one")
 	case c.Plaintext && c.ClientCert != nil:
 		return usage("Config: a ClientCert needs TLS to the relay (Plaintext set)")
 	}
