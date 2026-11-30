@@ -17,10 +17,9 @@ import (
 // "DatagramAssoc traces"). A traced process runs one association.
 // Recording stops once both sides of the association ended (End).
 var (
-	mu    sync.Mutex
-	file  *os.File
-	ends  int
-	ended bool // a side's end step was recorded (EndStep): no bind after it
+	mu   sync.Mutex
+	file *os.File
+	ends int
 )
 
 // On: RELAYTRACE names the trace's directory.
@@ -34,33 +33,6 @@ func Line(line string) {
 	mu.Lock()
 	defer mu.Unlock()
 	LineLocked(line)
-}
-
-// EndStep writes a side's end step (Cut, Revoke, NoticeC, NoticeA).
-func EndStep(line string) {
-	if !On() {
-		return
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	LineLocked(line)
-	ended = true
-}
-
-// Bind writes a bind of the association to the direct path (BindA,
-// BindC) while no side's end was recorded: the session may move direct
-// again after it (a re-punch after a fallback), a bind of the session
-// the association no longer has (DatagramAssoc binds only while neither
-// side ended).
-func Bind(line string) {
-	if !On() {
-		return
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !ended {
-		LineLocked(line)
-	}
 }
 
 // Lock holds the file across a step whose line is written once its

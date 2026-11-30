@@ -62,15 +62,15 @@ func traceRecvDg(client bool, f uint64, out string) {
 func traceEndStep(client bool, by int) {
 	switch {
 	case by == endRevoke:
-		dgtrace.EndStep(`{"ev":"Revoke"}`)
+		trace(`{"ev":"Revoke"}`)
 	case by == endCut && client:
-		dgtrace.EndStep(`{"ev":"Cut","who":"client"}`)
+		trace(`{"ev":"Cut","who":"client"}`)
 	case by == endCut:
-		dgtrace.EndStep(`{"ev":"Cut","who":"agent"}`)
+		trace(`{"ev":"Cut","who":"agent"}`)
 	case client:
-		dgtrace.EndStep(`{"ev":"NoticeC"}`)
+		trace(`{"ev":"NoticeC"}`)
 	default:
-		dgtrace.EndStep(`{"ev":"NoticeA"}`)
+		trace(`{"ev":"NoticeA"}`)
 	}
 }
 

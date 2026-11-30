@@ -23,7 +23,8 @@
    (CleanupA); a revocation's tail of closes (CloseWith's reason, read by
    the client as RecvC with out "tail") is below the model, whose Revoke
    resets the stream at once: it changes nothing, NoticeC closes the
-   flows; a direct frame an ended side drops changes nothing either. The
+   flows; a direct frame an ended side drops changes nothing either, nor
+   does a bind after an end (the session moving direct again). The
    application's sends (AppSend) are not logged: TLC takes one only when
    the next logged step needs it. Recording stops once both sides
    ended. Bounds the run does not have are lifted: stream credit, reply
@@ -84,6 +85,11 @@ RecvDg(dir) ==
           ELSE /\ RecvDgC(m)
                /\ (E.out = "deliver") = (m.e = cep /\ cep \in cbnd /\ cup /\ cst[<<m.e, m.f>>] \in Live)
 
+\* A side's end was taken: the session may still move direct after it (a
+\* re-punch, its clean end draining), a bind of nothing of the association,
+\* whose ended side neither sends nor takes a datagram (as RecvDg's drops).
+Ended == \E i \in 1..(l - 1) : Log[i].ev \in {"Cut", "Revoke", "NoticeC", "NoticeA"}
+
 Step ==
     CASE E.ev = "Serve" -> UNCHANGED vars
       [] E.ev = "AssocOpen" -> AssocOpen
@@ -99,8 +105,8 @@ Step ==
       [] E.ev = "ReplyA" -> ReplyA(<<aep, E.f>>) /\ ReplyOut
       [] E.ev = "RecvDgA" -> RecvDg("c2a") \/ (E.out = "drop" /\ ~aup /\ UNCHANGED vars)
       [] E.ev = "RecvDgC" -> RecvDg("a2c") \/ (E.out = "drop" /\ ~cup /\ UNCHANGED vars)
-      [] E.ev = "BindA" -> BindA
-      [] E.ev = "BindC" -> BindC
+      [] E.ev = "BindA" -> BindA \/ (Ended /\ UNCHANGED vars)
+      [] E.ev = "BindC" -> BindC \/ (Ended /\ UNCHANGED vars)
       [] E.ev = "PathLoss" -> IF cbnd \cup abnd # {} THEN PathLoss ELSE UNCHANGED vars
       [] E.ev = "ExpireC" -> ExpireC(<<cep, E.f>>)
       [] E.ev = "ExpireA" -> ExpireA(<<aep, E.f>>)
