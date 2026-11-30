@@ -422,7 +422,7 @@ func (i *Issuer) joinEntry(line []byte, pub crypto.PublicKey, person string) (na
 // machines (nfltr org init's servers and its own machine): an address in
 // the organisation's domain. Their leaves name no person, as a token's
 // did; every other person's device's leaf names its person.
-func OwnerPerson(orgID string) string { return orgid.OwnerPerson(orgID) }
+func OwnerPerson(orgID string) string { return "owner@" + orgid.Domain(orgID) }
 
 // MemberLogGenesis is a new organisation's first member-log entry, the
 // root's: it names the root, the two recovery keys (either one rotates)

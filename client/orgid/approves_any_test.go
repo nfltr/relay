@@ -10,10 +10,14 @@ import (
 )
 
 // rootheld.pv AgentGrant, Grant.tla AnyApprovers (lane ADMINANY2; owner
-// decision 2026-11-29): an admin the root delegated, or a machine of the
-// owner, approves a grant the root named them no approver of; a member
-// named for nothing still does not, nor an admin undelegated since
-// (mutants admin-unchecked, owner-any-person).
+// decision 2026-11-29): an admin the root delegated (the owner's own
+// machine is one) approves a grant the root named them no approver of; a
+// member named for nothing still does not, nor an admin undelegated
+// since, nor a server the log files under the owner (mutant
+// admin-unchecked).
+//
+// rootheld.pv's owner-any-person would have let every server of the owner
+// approve: row 16 of the moat smoke (db-1 approves nothing) forbids it.
 func TestAdminOrOwnerApprovesAny(t *testing.T) {
 	for _, tc := range []struct {
 		name  string
@@ -46,14 +50,22 @@ func TestAdminOrOwnerApprovesAny(t *testing.T) {
 			}
 		})
 	}
-	t.Run("a machine of the owner", func(t *testing.T) {
-		g := newGrantOrg(t)
-		desk, k := g.o.person(t, "desk", "", "ci") // made before people: nfltr org init --upgrade names it the owner's
-		g.l.addAs(desk, "desk", OwnerPerson(g.o.orgID), []string{"ci"})
-		_, err := g.o.ver.TakeLog(g.l.lines())
-		check(t, err)
-		if err := g.admit(t, approval(t, g.o.orgID, "r-12345678", "person:bob@acme.com", "machine:db-1", "pg", g.until, desk, k)); err != nil {
-			t.Fatalf("the owner's approval refused: %v", err)
-		}
-	})
+	for _, admin := range []bool{false, true} {
+		t.Run(map[bool]string{false: "a server of the owner", true: "the owner's own machine, an admin"}[admin], func(t *testing.T) {
+			g := newGrantOrg(t)
+			desk, k := g.o.person(t, "desk", "", "ci") // made before people: org init --upgrade files it under the owner
+			g.l.addAs(desk, "desk", "owner@"+Domain(g.o.orgID), []string{"ci"})
+			if admin {
+				key, err := orglog.EncodeKey(desk.PublicKey)
+				check(t, err)
+				g.l.sign(g.o.rootKey, orglog.OpDelegate, orglog.Delegate{Key: key, Person: "owner@" + Domain(g.o.orgID), Machine: "desk"})
+			}
+			_, err := g.o.ver.TakeLog(g.l.lines())
+			check(t, err)
+			err = g.admit(t, approval(t, g.o.orgID, "r-12345678", "person:bob@acme.com", "machine:db-1", "pg", g.until, desk, k))
+			if (err == nil) != admin {
+				t.Fatalf("admitted %v (%v), want %v", err == nil, err, admin)
+			}
+		})
+	}
 }
