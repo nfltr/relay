@@ -30,7 +30,11 @@ func logs(t *testing.T, procs int) []*Log {
 
 func opened(t *testing.T, l *Log, service string) func(End) {
 	t.Helper()
-	return l.Audit(Session{Service: service, Who: Who{Name: "ci-1"}, By: "rule group:ops machine:web " + service, Opened: time.Now()})
+	end, err := l.Audit(Session{Service: service, Who: Who{Name: "ci-1"}, By: "rule group:ops machine:web " + service, Opened: time.Now()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return end
 }
 
 // records is dir's audit log, each line checked against the one before.
@@ -195,5 +199,34 @@ func TestRefusedClientOneLineAMinute(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(m.Dir, LogFile))
 	if cut, err := Rotate(m.Dir, int64(len(data)), 1, func(int64) error { return nil }); err != nil || cut == 0 {
 		t.Fatalf("rotation stopped at a refusal: cut %d, %v", cut, err)
+	}
+}
+
+// TestAuditOpenNotWrittenIsError (finding F1, spec/AuditLog.tla FailOpen):
+// an open line the log cannot write (no key to sign it; a file it cannot
+// open) is Audit's error and no end, and the log holds no open line.
+func TestAuditOpenNotWrittenIsError(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		fail func(l *Log)
+	}{
+		{"no key", func(l *Log) {
+			l.Signer = func() (*x509.Certificate, ed25519.PrivateKey) { return nil, nil }
+		}},
+		{"file read-only", func(l *Log) {
+			if err := os.WriteFile(filepath.Join(l.Dir, LogFile), nil, 0o400); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		l := logs(t, 1)[0]
+		tc.fail(l)
+		end, err := l.Audit(Session{Service: "pg", Who: Who{Name: "ci-1"}, Opened: time.Now()})
+		if err == nil || end != nil {
+			t.Fatalf("%s: Audit %v, want its error and no end", tc.name, err)
+		}
+		if data, _ := os.ReadFile(filepath.Join(l.Dir, LogFile)); len(data) != 0 {
+			t.Fatalf("%s: the log holds %q", tc.name, data)
+		}
 	}
 }

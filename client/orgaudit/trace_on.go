@@ -27,6 +27,7 @@ import (
 //
 //	intent     the owner file lists s (Intent)
 //	open       s's open line (OpenLine)
+//	openfail   s's open line not written: refused (FailOpen)
 //	close      s's close line (CloseLine)
 //	refused    a refused client's line (Refuse)
 //	forget     the owner file forgets s (Forget)

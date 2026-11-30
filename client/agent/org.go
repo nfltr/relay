@@ -51,12 +51,14 @@ type Org interface {
 // admits (relay org orgmachine.Machine: a signed, numbered line of the
 // machine's log at the session's open and at its end; nfltr
 // docs/decisions/service-access-2026-11-25.md "4. Audit per service"),
-// and of each client it refuses. Audit is called once the handshake
-// admitted certs to service (one of services), and the end it returns
-// once the session ended; AuditRefused once CheckClient refused certs
-// service, why.
+// and of each client it refuses. Audit is called in the handshake once
+// CheckClient admitted certs to service (one of services), and the end it
+// returns once the session ended; its error (the open record not written)
+// refuses the session before any byte (spec/AuditLog.tla
+// ServedIsDurable). AuditRefused once CheckClient refused certs service,
+// why.
 type OrgAuditor interface {
-	Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) (end func(orgaudit.End))
+	Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) (end func(orgaudit.End), err error)
 	AuditRefused(certs []*x509.Certificate, service string, why error, at time.Time)
 }
 
@@ -68,23 +70,31 @@ type AuditReserver interface {
 	ReserveAudit()
 }
 
-// auditOpen is o's audit of a session (OrgAuditor), or none.
-func auditOpen(o Org, certs []*x509.Certificate, service string, services []string) func(orgaudit.End) {
-	if a, ok := o.(OrgAuditor); ok {
-		return a.Audit(certs, service, services, time.Now())
-	}
-	return func(orgaudit.End) {}
-}
+// ErrOrgSessionUnrecorded: the serving machine could not write the
+// session's open record, so it refused the session. The client sees a TLS
+// alert.
+var ErrOrgSessionUnrecorded = errors.New("e2ee: the session's access record was not written: the machine refuses an unrecorded session")
 
 // ErrOrgClientRefused: a session's client presented no certificate the
 // organisation admits to the service. It sees a TLS alert.
 var ErrOrgClientRefused = errors.New("e2ee: the organisation does not admit this client to the service")
 
 // orgAdmission is what a session's handshake admitted: the client's
-// certificates and when the admission lapses.
+// certificates and when the admission lapses; with audit, end is its
+// open record's close (OrgAuditor), written once the handshake admitted it.
 type orgAdmission struct {
 	certs []*x509.Certificate
 	until time.Time
+	audit bool
+	end   func(orgaudit.End)
+}
+
+// close writes the session's close record, when it has an open one.
+func (a *orgAdmission) close(e orgaudit.End) {
+	if a.end != nil {
+		a.end(e)
+		a.end = nil
+	}
 }
 
 // errNoServiceProtocol: the client offered no service protocol (an old
@@ -128,6 +138,14 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 					a.AuditRefused(cs.PeerCertificates, bind.service, err, now)
 				}
 				return fmt.Errorf("%w: %v", ErrOrgClientRefused, err)
+			}
+			if a, ok := o.(OrgAuditor); ok && adm.audit {
+				end, err := a.Audit(cs.PeerCertificates, bind.service, services, now)
+				if err != nil {
+					logger.Warn("e2ee tcp: session refused: its access record was not written", "service", bind.service, "error", err)
+					return fmt.Errorf("%w: %v", ErrOrgSessionUnrecorded, err)
+				}
+				adm.end = end
 			}
 			adm.certs, adm.until = cs.PeerCertificates, until
 			return nil
@@ -273,7 +291,10 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		handshook = p.direct.handshaking()
 		defer handshook()
 	}
-	var adm orgAdmission
+	adm := orgAdmission{audit: true}
+	unserved := func(reason string) { // an open record's session that carried no byte
+		adm.close(orgaudit.End{Closed: time.Now(), Reason: reason, Path: PathRelayed})
+	}
 	changed := p.org.Changed() // before the check: a change after it is seen
 	cfg, err := orgServerConfig(p.org, p.services, p.bind, &adm, logger)
 	if err != nil {
@@ -285,6 +306,7 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 	_ = tc.SetDeadline(time.Now().Add(e2eeHeaderTimeout))
 	if err := tc.Handshake(); err != nil {
 		logger.Debug("e2ee tcp: handshake failed", "error", err)
+		unserved(orgaudit.ReasonError)
 		_ = s.Close()
 		return
 	}
@@ -299,26 +321,15 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		if a, ok := p.org.(OrgAuditor); ok {
 			a.AuditRefused(adm.certs, p.bind.service, err, time.Now())
 		}
+		unserved(orgaudit.ReasonRevoked)
 		_ = tc.Close()
 		return
 	}
 	gin, gout := tc.Bytes() // the head exchange's frames: not the session's bytes (its audit)
 	_ = tc.SetDeadline(time.Time{})
-	// Admitted: only now is the service reached. Its open line is written
-	// beside the dial, and no byte of the session crosses before both are
-	// done (spec/AuditLog.tla OpenLine, Dial, Serve; ServedIsDurable,
-	// mutant serve-before-durable; lane CATSPEED, guard
-	// TestOrgSessionOpenLineBesideTheDial).
-	var end func(orgaudit.End)
-	audited := make(chan struct{})
-	go func() {
-		defer close(audited)
-		end = auditOpen(p.org, adm.certs, p.bind.service, p.services)
-	}()
-	target := dial()
-	<-audited
+	target := dial() // admitted and recorded: only now is the service reached
 	if target == nil {
-		end(orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonError, Path: PathRelayed})
+		unserved(orgaudit.ReasonError)
 		return
 	}
 	if ps != nil && p.direct != nil {
@@ -338,7 +349,7 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		if ps != nil {
 			e.Path = ps.Path()
 		}
-		end(e)
+		adm.close(e)
 	}()
 	done := make(chan struct{})
 	defer close(done) // before the audit's end: the hold returns, and its reason is set
