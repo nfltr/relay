@@ -53,6 +53,10 @@ publish-not-in-cert | service_alpn.go | 	if !slices.Contains(certGroups(cert), s
 # The kind in the protocol's prefix (BIND:org.kind; e2ee_tcp.pv mutant
 # agent-ignores-kind): every service offers both kinds' protocols.
 agent-ignores-kind | service_alpn.go | 	if b.datagram { | 	for i, n := 0, len(p); i < n; i++ { p = append(p, DatagramALPN(p[i])) }; if false { | TestServiceModelBindings
+# The machine form by the certificate's machine name (BIND:org.open; lane
+# CATOPEN3): the relay that resolves <machine>/<service> picks the agent.
+agent-no-machine-alpn | service_alpn.go | 	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) { | 	if m := certMachine(cert); false && m != "" { | TestServiceModelBindings
+agent-machine-alpn-any-name | service_alpn.go | 	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) { | 	if m := "other"; m != "" && m != alpnAgent(b.agent) { | TestServiceModelBindings
 # Direct paths under a group dial (e2ee_tcp.pv 36; nfltr
 # docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
 # group dial"): the first exchange's check of the session's machine, its
