@@ -45,7 +45,9 @@ func (o *org) renew(t *testing.T, c *x509.Certificate, k ed25519.PrivateKey, at 
 	if err != nil {
 		t.Fatalf("renewing %s: %v", c.Subject.CommonName, err)
 	}
-	return parse(t, der), k2
+	n := parse(t, der)
+	o.admit(t, n)
+	return n, k2
 }
 
 // MovedOnlyAsked, PeerStaleBound (mutant move-keeps-old-cert): web-1 in

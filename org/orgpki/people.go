@@ -190,6 +190,13 @@ func parseInvite(invite string) (orgID string, key ed25519.PrivateKey, err error
 	return orgID, ed25519.NewKeyFromSeed(seed), nil
 }
 
+// InviteKey is an invite's one-shot key (the member log's invite entry
+// names its public half; the device's join entry is its signature).
+func InviteKey(invite string) (ed25519.PrivateKey, error) {
+	_, k, err := parseInvite(invite)
+	return k, err
+}
+
 // InviteOrgID is the organisation an invite is for (its mailboxes).
 func InviteOrgID(invite string) (string, error) {
 	orgID, _, err := parseInvite(invite)

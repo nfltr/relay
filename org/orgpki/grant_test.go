@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // A grant org: bob asks, alice approves crm/web (the root's policy), carol
@@ -45,7 +46,9 @@ func (o *org) member(t *testing.T, name, person string, groups ...string) member
 	if err != nil {
 		t.Fatal(err)
 	}
-	return member{parse(t, der), k}
+	c := parse(t, der)
+	o.admit(t, c)
+	return member{c, k}
 }
 
 func newGrantOrg(t *testing.T) *grantOrg {
@@ -70,11 +73,22 @@ func (o *grantOrg) approvers(t *testing.T, n int64, people ...string) {
 	if _, err := o.iss.TakePolicy(sp, t0); err != nil {
 		t.Fatal(err)
 	}
+	o.vlog.sign(t, o.root, orglog.OpApprovers, orglog.Approvers{Service: "web", Place: "machine:crm", Persons: slices.Sorted(slices.Values(people))}) // the log's word, the verifier's
+	if _, err := o.ver.TakeLog(o.vlog.log.Lines()); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func (o *grantOrg) act(t *testing.T, m *member, a GrantAct, at time.Time) (GrantAnswer, error) {
 	t.Helper()
 	a.OrgID = o.iss.OrgID()
+	if a.Act == GrantApprove && a.Who == "" { // the approval names what it approves (lane RH2: the verifier holding the log checks it)
+		for _, r := range o.status(t, at).Requests {
+			if r.ID == a.ID {
+				a.Who, a.Where, a.Service, a.Until = r.Who, r.Where, r.Service, at.Add(time.Duration(r.ForS)*time.Second)
+			}
+		}
+	}
 	var key crypto.Signer = o.root
 	var cert []byte
 	if m != nil {
@@ -410,5 +424,28 @@ func TestGrantCarriesTheApproval(t *testing.T) {
 	}
 	if a.Who != r.Who || a.Where != r.Where || a.Service != r.Service || !a.Until.Equal(until) || !bytes.Equal(sa.Cert, o.alice.cert.Raw) {
 		t.Fatalf("the carried approval: %+v", a)
+	}
+}
+
+// A grant session's end is the earliest of the approval's until, the
+// grant's and the client's certificates' ends and the issuer's CRL's next
+// update (Grant.tla RevokeBound: a CRL the relay withholds ends it; mutant
+// grant-until-uncapped).
+func TestGrantUntilCappedByTheCRL(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	r := o.ask(t, "req-00000010", 48*time.Hour, at)
+	ans, err := o.act(t, &o.alice, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := o.grantCert(t, ans.Serial, at)
+	o.takeCRL(t, at)
+	until, err := o.admit(t, o.bob, g, "web", at.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if next := at.Add(CRLLife); until.After(next) {
+		t.Fatalf("admitted until %s, past the CRL's next update %s", until, next)
 	}
 }

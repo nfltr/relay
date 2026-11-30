@@ -121,6 +121,13 @@ removed on a losing branch still admitted: `RemovalTakesEffect`),
 `unmodelled` (an op the spec does not model). `scripts/spec-rootheld.sh
 traces`, in `ci` (about 12 s).
 
+The issuer's append path (lane RH3): `org/orgpki`'s member-log tests
+(`ISSUER_TRACE_TESTS`: the compare-and-set, a redeem's and a join's
+enrolment, a removal, a move, a redeem signed before a removal) record
+their issuer's copy of the log with the same hook (`Issuer.AppendLog` is
+`orglog.Log.Append`), and `TraceMemberLog.tla` checks them the same way:
+a stale entry refused leaves no line, an appended one is an `Append1`.
+
 Not in the traces: `Expire` (a trace line holds no clock; the expiry is
 `TestRedeemAfterExpiry` and the Go mutant `redeem-after-expiry`), and the
 attacker's `Steal`/`Forge`, which appear only as the entries they sign.
@@ -146,4 +153,4 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | MemberLog.tla (the verifier after its check: `Open`, `Recheck`, `Restart`; lane RH2) | `client/orgid/verify.go`, `client/orgid/identity.go`, `org/orgmachine/orgmachine.go` |
 | MemberLog.tla (`Sync`: the head exchange of a member session; lane RH2) | `client/orggossip/orggossip.go`, `client/orgid/gossip.go`, `client/agent/org.go`, `client/nfnet/org.go` |
 
-Lane RH3 (the issuer as sequencer, `org/orgpki`) adds its package here.
+| MemberLog.tla (`Append1`, `StaleSign` at the issuer, lane RH3: the sequencer's compare-and-set, a leaf only for a logged key; a verifier holding no log admits no one, `client/orgid/verify.go` `logAdmits`) | `org/orgpki/memberlog.go`, `org/orgissuer/store.go` (`MemberLogFile`), `org/orgenrol/memberlog.go`, `client/orglog/state.go` (`OneShot`) |

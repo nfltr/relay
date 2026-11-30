@@ -165,6 +165,7 @@ func (r copyRelay) OrgStatus(_ context.Context, orgID string) ([]byte, error) {
 // service (lane SA3).
 func TestKeptMachineTakesTheRootsAccessRules(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) { f.copy = true })
+	f.holdLog(t)
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
 	keep(t, ctx, f.keeper())

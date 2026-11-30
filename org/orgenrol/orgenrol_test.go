@@ -30,6 +30,7 @@ import (
 
 	"github.com/nfltr/relay/client/mailboxclient"
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 
 	"github.com/nfltr/relay/org/orgissuer"
 	"github.com/nfltr/relay/org/orgmachine"
@@ -256,6 +257,7 @@ type fleet struct {
 	// copy: the relay keeps a copy of the CRL (copyRelay, copy_test.go)
 	// for the issuer and the keeper.
 	copy bool
+	log  *orglog.Log // the machine's member log (holdLog); nil: none
 }
 
 // mailbox is the relay as the fleet's issuer and keeper use it.
@@ -637,6 +639,7 @@ func TestRotationMovesTheMachine(t *testing.T) {
 
 func rotationMoves(t *testing.T, mode string) {
 	f := newFleet(t)
+	f.holdLog(t)
 	k := f.keeper()
 	if mode != "push" {
 		k.RetryWait, k.FollowEvery = time.Hour, time.Hour
@@ -708,7 +711,13 @@ func (f *fleet) rotate(t *testing.T) *x509.Certificate {
 		check(t, iss.Rotate(cross, "test2", nk, ikey, iss.Groups(), now))
 		check(t, os.Rename(s.Path(orgissuer.IssuerKeyFile+".new"), s.Path(orgissuer.IssuerKeyFile)))
 		newRoot = iss.Root()
+		o.rootKey = nk
 	})
+	if f.log != nil { // the machine's log follows the root (holdLog)
+		r, err := orglog.EncodeKey(newRoot.PublicKey)
+		check(t, err)
+		f.logSign(t, o.recKey, orglog.OpRotate, orglog.Rotate{Root: r})
+	}
 	return newRoot
 }
 
@@ -1060,6 +1069,7 @@ func TestRevokePublishedAtItsNotice(t *testing.T) {
 // root-message-drops-issuers).
 func TestRootRevocationOfTheIssuerReachesTheMachine(t *testing.T) {
 	f := newFleet(t)
+	f.holdLog(t)
 	ctx, cancel := context.WithCancel(f.ctx)
 	defer cancel()
 	keep(t, ctx, f.keeper())

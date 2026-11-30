@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // testOrg is a throwaway organisation in nfltr's certificate profile (as
@@ -42,6 +43,7 @@ type testOrg struct {
 	dirs    []string
 	ids     []*orgid.Identity
 	certs   map[string]*x509.Certificate
+	log     *orglog.Log // the member log the root signs every machine into (lane RH3: no log, no admission)
 }
 
 // must is v, or a panic (a broken fixture) for err.
@@ -68,7 +70,21 @@ func newTestOrg(t *testing.T) *testOrg {
 	it.MaxPathLen, it.MaxPathLenZero = 0, true
 	it.PermittedDNSDomainsCritical, it.PermittedDNSDomains = true, []string{orgid.Domain(o.orgID)}
 	o.iss = o.mint(it, o.root, o.issKey.Public(), o.rootKey)
+	_, r1, _ := ed25519.GenerateKey(rand.Reader)
+	_, r2, _ := ed25519.GenerateKey(rand.Reader)
+	g := must(orglog.Sign(rk, orglog.Entry{V: 1, N: 1, Prev: orglog.ZeroID, Op: orglog.OpGenesis, At: now.UTC().Format(time.RFC3339),
+		Body: must(orglog.Body(orglog.Genesis{Name: "test", Root: must(orglog.EncodeKey(rk.Public())), Recovery: []string{must(orglog.EncodeKey(r1.Public())), must(orglog.EncodeKey(r2.Public()))}, Domains: []string{orgid.Domain(o.orgID)}}))}))
+	o.log = orglog.New(must(orglog.Parse(g)).ID())
+	ok(o.log.Merge(g))
+	o.logged(orglog.OpPersonAdd, orglog.PersonAdd{Email: "owner@example.com"})
 	return o
+}
+
+// logged is the root's op appended to the member log.
+func (o *testOrg) logged(op string, body any) {
+	h, n := o.log.Head()
+	line := must(orglog.Sign(o.rootKey, orglog.Entry{V: 1, Org: must(orglog.Parse(o.log.Chain()[0])).ID(), N: n + 1, Prev: h, Op: op, At: time.Now().UTC().Format(time.RFC3339), Body: must(orglog.Body(body))}))
+	ok(o.log.Append(line, time.Now()))
 }
 
 func (o *testOrg) ca(cn string, at time.Time) *x509.Certificate {
@@ -102,6 +118,7 @@ func (o *testOrg) machine(t *testing.T, name string, groups ...string) *orgid.Id
 		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth, x509.ExtKeyUsageClientAuth},
 	}, o.iss, k.Public(), o.issKey)
 	o.certs[name] = c
+	o.logged(orglog.OpMachineAdd, orglog.MachineAdd{Key: must(orglog.EncodeKey(k.Public())), Machine: name, Person: "owner@example.com", Groups: append([]string{}, groups...)})
 	dir := filepath.Join(t.TempDir(), name)
 	ok(os.MkdirAll(dir, 0o700)) // nosemgrep: incorrect-default-permission -- a directory needs x; 0o700 is owner-only
 	pem1 := func(der []byte) []byte { return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}) }
@@ -111,6 +128,17 @@ func (o *testOrg) machine(t *testing.T, name string, groups ...string) *orgid.Id
 	write(orgid.CertFile, slices.Concat(pem1(c.Raw), pem1(o.iss.Raw)))
 	write(orgid.KeyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: must(x509.MarshalPKCS8PrivateKey(k))}))
 	o.dirs = append(o.dirs, dir)
+	lines := o.log.Lines()
+	for _, d := range o.dirs {
+		write := append(slices.Concat(lines...)[:0:0], []byte{}...)
+		for _, l := range lines {
+			write = append(append(write, l...), '\n')
+		}
+		ok(os.WriteFile(filepath.Join(d, orgid.LogFile), write, 0o600))
+	}
+	for _, id := range o.ids { // the machines loaded before take the new entry
+		must(id.TakeGossip(lines, nil))
+	}
 	o.publishCRL()
 	id := must(orgid.Load(dir))
 	o.ids = append(o.ids, id)

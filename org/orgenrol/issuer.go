@@ -121,7 +121,7 @@ func HoldServeLock(ctx context.Context, dir string) (unlock func(), err error) {
 // spec/Reach.tla GiveUp; spec/orgmove/OrgHolds.tla Release). Run again,
 // it changes nothing.
 func ReleaseHolds(ctx context.Context, mb Mailbox, orgID string) error {
-	for _, name := range []string{orgpki.RootMailbox(orgID), orgid.CRLMailbox(orgID), orgpki.AnswersMailbox(orgID), orgpki.EnrolMailbox(orgID)} {
+	for _, name := range []string{orgpki.RootMailbox(orgID), orgid.CRLMailbox(orgID), orgpki.AnswersMailbox(orgID), orgpki.EnrolMailbox(orgID), orgpki.MemberLogMailbox(orgID)} {
 		if err := mb.Ack(ctx, name, 0); err != nil {
 			return fmt.Errorf("%s: %w", name, err)
 		}
@@ -162,6 +162,7 @@ type service struct {
 	logSize int64
 	// What the relay holds (published by this service).
 	pubRoot, pubCRL, pubCRLIssuer []byte
+	pubLog                        []byte // the member log's chain, joined
 	pubRootAt                     time.Time
 	// The CRL last put on the relay's copy, and when (putCopy).
 	copyCRL []byte
@@ -529,6 +530,17 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 				return st.TakeIssuers(iss.Root(), req.IssuerRenewal.Issuers)
 			}
 			return nil
+		case req.Log != nil: // an entry of the member log, any signer's: appended only on its head (GroupIssuer.tla AppendEntry)
+			r, err := iss.AppendLog(req.Log.Line, now)
+			if err != nil {
+				a.Refused = err.Error()
+			}
+			a.Log = &r
+			return nil
+		case req.Enrol != nil && req.Enrol.Entry != nil: // a join's or redeem's entry (People.tla AppendJoin, AppendRedeem)
+			var r orgpki.LogAnswer
+			der, r, err = iss.EnrolByLog(*req.Enrol, now)
+			a.Log = &r
 		case req.Enrol != nil:
 			iss.SetMovePolicy(s.movePolicy(ctx)) // binds the join's stated id (Join.tla Issue)
 			der, err = iss.Enrol(*req.Enrol, now)
@@ -546,9 +558,10 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 			return nil
 		}
 		a.Cert, a.Issuer = der, iss.Cert().Raw
-		if req.Enrol != nil {
+		if req.Enrol != nil && req.Enrol.Entry == nil {
 			a.TokenMAC = iss.AnswerMAC(req.Enrol.TokenID, der, a.Issuer) // Join.tla JoinedByIssuer
 		}
+		a.MemberLog = iss.MemberLog() // the machine's log.jsonl: what admits it (orgmachine)
 		// The host certificate (nfltr cat serve --ssh) restates the certificate
 		// just logged, so it is never refused; only a failed random read
 		// errs, as the certificate's own signature would.
@@ -603,6 +616,7 @@ func (s *service) sealMachineKey(der []byte, now time.Time, seal func(keyID stri
 // then publishes the root and the CRL the relay does not hold.
 func (s *service) maintain(ctx context.Context, now time.Time) error {
 	var root, rec, crl, issuer, issuers []byte
+	var members [][]byte
 	var rootCert *x509.Certificate
 	var crlErr error // ErrIssuerExpired: the root is still published
 	err := s.with(func(iss *orgpki.Issuer, st *orgissuer.Store) error {
@@ -628,6 +642,7 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 			return err
 		}
 		rootCert, root, rec, crl, issuer = iss.Root(), iss.Root().Raw, iss.Recovery().Raw, der, iss.Cert().Raw
+		members = iss.MemberLog()
 		traceRead(s.Dir, der) // under the lock (RevokePush.tla Read)
 		traceHold("read", s.org, s.Dir)
 		s.pubs = 0
@@ -660,6 +675,13 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 		}
 		s.pubs++
 		s.pubRoot, s.pubRootAt = slices.Concat(root, issuers), now
+	}
+	if joined := bytes.Join(members, []byte("\n")); members != nil && !bytes.Equal(joined, s.pubLog) {
+		if err := s.publish(ctx, orgpki.MemberLogMailbox(s.org), orgpki.LogMessage{Lines: members}); err != nil {
+			return fmt.Errorf("member log: %w", err)
+		}
+		s.pubs++
+		s.pubLog = joined
 	}
 	s.putStatus(ctx, now, s.relayLost) // at once when the relay is back (GroupMirror.tla Reput); a new CRL changes the status (its CRL), so it is put with it (Sign)
 	if crlErr != nil {

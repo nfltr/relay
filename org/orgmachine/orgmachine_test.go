@@ -5,7 +5,6 @@ package orgmachine_test
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/rand"
 	"crypto/tls"
 	"crypto/x509"
@@ -259,24 +258,8 @@ func TestInstallRefusesAnotherKey(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "web")
 	o.Enrol(t, dir, "web", now, "web")
 	m := open(t, dir)
-	cur, curKey := m.Current()
-	renewal := func() ([]byte, ed25519.PrivateKey) {
-		_, key, err := ed25519.GenerateKey(rand.Reader)
-		if err != nil {
-			t.Fatal(err)
-		}
-		csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
-		if err != nil {
-			t.Fatal(err)
-		}
-		der, err := o.Issuer.Renew(orgpki.NewRenewRequest(cur.Raw, curKey, csr), now)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return der, key
-	}
-	old, _ := renewal()
-	_, mine := renewal()
+	cur, mine := m.Current()
+	old := o.Enrol(t, filepath.Join(t.TempDir(), "web-2"), "web-2", now, "web").Raw // a genuine certificate of another key (renewals keep theirs: lane RH3)
 	unlock, err := m.LockRenewal()
 	if err != nil {
 		t.Fatal(err)
@@ -305,7 +288,7 @@ func TestInstallChecksHostCert(t *testing.T) {
 	other := o.Enrol(t, filepath.Join(t.TempDir(), "db"), "db", now, "db")
 	m := open(t, dir)
 	cur, curKey := m.Current()
-	_, key, err := ed25519.GenerateKey(rand.Reader)
+	key, err := curKey, error(nil) // a renewal keeps the key the member log admits (lane RH3)
 	if err != nil {
 		t.Fatal(err)
 	}

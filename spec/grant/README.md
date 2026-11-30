@@ -98,8 +98,8 @@ invariant (13 fixtures, every invariant and `Conforms`).
 
 | spec | code |
 |---|---|
-| Request, Sign, Deny, Revoke, Publish | org/orgpki/grant.go, org/orgpki/issuer.go (`CRL`, the removal's `revokeOf`), org/orgpki/status.go |
-| Open, Tick, Deliver (the agent) | client/orgid/grant.go (`CheckGrant`, `AdmitClient`, `ClientCertificate`), client/orgid/identity.go (`Hold`), client/agent/org.go (`holdAdmission`), org/orgmachine/orgmachine.go (`CheckClient`) |
+| Request, Revoke (and a denial), Publish; IssuerSigns: the issuer's grant certificate, now only the approval's carrier | org/orgpki/grant.go, org/orgpki/issuer.go (`CRL`, the removal's `revokeOf`), org/orgpki/status.go |
+| Open, Tick, Deliver (the agent: the approval against the log's approvers, the carrier under the root so the CRL denies it: `checkApproval`; no log, no grant) | client/orgid/grant.go (`CheckGrant`, `checkApproval`, `AdmitClient`, `ClientCertificate`), client/orgid/identity.go (`Hold`), client/agent/org.go (`holdAdmission`), org/orgmachine/orgmachine.go (`CheckClient`) |
 | the acts over the relay | org/orgenrol/order.go (`SendGrant`), org/orgenrol/issuer.go (`decide`) |
 | TraceGrant.tla | org/orgpki/trace_on.go, client/orgid/trace_on.go |
 

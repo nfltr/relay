@@ -14,13 +14,26 @@ import (
 	"time"
 )
 
-// grantFor is the issuer's grant to client's key of web/svc until until,
-// put in the client's status.json (the copy its keeper writes).
+// grantFor is a grant to client's key of web/svc until until carrying
+// alice's approval (alice-1, the root's approver of machine:web/svc in the
+// member log, written to every directory): the certificate the issuer
+// carried it in before lane RH3 deletes its grant path, put in the
+// client's status.json (the copy its keeper writes).
 func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, until time.Time) *x509.Certificate {
 	t.Helper()
+	if o.alice == nil {
+		o.alice, o.aliceKey = o.person(t, "alice-1", "alice@acme.com")
+		o.memberLog(t).add(o.alice)
+		o.ml.approvers("svc", "machine:web", "alice@acme.com")
+		for _, d := range o.dirs {
+			o.ml.write(d)
+		}
+	}
+	who := KindPerson + ":owner@acme.com" // the log's person of a machine enrolled by a token (memberLog.add)
 	g := mint(t, &x509.Certificate{SerialNumber: serialNumber(t), NotBefore: time.Now().Add(-time.Minute), NotAfter: until,
 		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-1", Who: KindMachine + ":" + client.Subject.CommonName, Where: "machine:web", Service: "svc", By: "alice@acme.com"})},
+		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-1", Who: who, Where: "machine:web", Service: "svc", By: "alice@acme.com",
+			Approval: string(approval(t, o.orgID, "r-1", who, "machine:web", "svc", until, o.alice, o.aliceKey))})},
 	}, o.iss, client.PublicKey, o.issKey)
 	body, err := json.Marshal(map[string]any{"grants": []map[string]any{{"cert": g.Raw}}})
 	check(t, err)
@@ -51,6 +64,9 @@ func TestGrantSessionAdmittedAndCut(t *testing.T) {
 		t.Fatal("a client with neither rule nor grant admitted")
 	}
 	g := o.grantFor(t, filepath.Join(d, "cli"), cliCert, time.Now().Add(time.Hour))
+	if _, err := web.TakeGossip(o.ml.lines(), nil); err != nil { // the approver's entries
+		t.Fatal(err)
+	}
 	if err := sessionTLS(t, web, cfg("svc")); err != nil {
 		t.Fatalf("the grant's session: %v", err)
 	}

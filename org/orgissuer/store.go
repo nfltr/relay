@@ -29,6 +29,7 @@ import (
 // The files of the issuer's directory, and the PEM kinds of its keys.
 const (
 	LogFile       = "audit.jsonl"
+	MemberLogFile = "log.jsonl" // the member log the issuer sequences (orgpki.TakeMemberLog; lane RH3), 0600
 	IssuerKeyFile = "issuer.key"
 	CRLFile       = "crl.der"
 	IssuersFile   = "issuers.crl"        // the root's CRL of issuers (orgpki.SignIssuerCRL), once the owner revoked an issuer
@@ -81,6 +82,37 @@ func (s *Store) Lines() ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	return readLines(f)
+}
+
+// MemberLines is the member log's lines (MemberLogFile): none before the
+// root's genesis.
+func (s *Store) MemberLines() ([][]byte, error) {
+	f, err := os.Open(s.Path(MemberLogFile))
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return readLines(f)
+}
+
+// MemberSink appends one member-log line and syncs it before the issuer
+// acts on it.
+func (s *Store) MemberSink(line []byte) error {
+	f, err := os.OpenFile(s.Path(MemberLogFile), os.O_WRONLY|os.O_APPEND|os.O_CREATE, 0o600)
+	if err != nil {
+		return err
+	}
+	_, err = f.Write(append(line, '\n'))
+	if err == nil {
+		err = f.Sync()
+	}
+	return errors.Join(err, f.Close())
+}
+
+func readLines(f *os.File) ([][]byte, error) {
 	defer f.Close()
 	var out [][]byte
 	sc := bufio.NewScanner(f)
@@ -170,6 +202,9 @@ func (s *Store) open() (*orgpki.Issuer, error) {
 			return nil, err
 		}
 		iss, err := orgpki.Open(lines, key, s.Sink)
+		if err == nil {
+			err = s.takeMembers(iss)
+		}
 		if err == nil && name != IssuerKeyFile {
 			err = os.Rename(s.Path(name), s.Path(IssuerKeyFile))
 		}
@@ -179,6 +214,15 @@ func (s *Store) open() (*orgpki.Issuer, error) {
 		errs = append(errs, err)
 	}
 	return nil, errors.Join(append(errs, errors.New("no issuer key that the log names"))...)
+}
+
+// takeMembers hands the issuer its member log and its sink.
+func (s *Store) takeMembers(iss *orgpki.Issuer) error {
+	lines, err := s.MemberLines()
+	if err != nil {
+		return err
+	}
+	return iss.TakeMemberLog(lines, s.MemberSink)
 }
 
 // WriteCRL keeps der, signed by issuer, as the issuer's newest CRL, and

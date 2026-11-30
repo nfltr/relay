@@ -126,5 +126,6 @@ other by `Conforms`. A rejected fixture per property in `traces/`
 | spec | code |
 |---|---|
 | People.tla, TracePeople.tla | org/orgpki/people.go, org/orgpki/signin.go, org/orgpki/trace_on.go |
+| People.tla SignJoin, AppendJoin, SignRedeem, AppendRedeem, Stale (lane RH3) | org/orgpki/memberlog.go (`AppendLog`, `EnrolByLog`, `joinEntry`), org/orgpki/signin.go (`EnrolSignIn`'s join entry), org/orgenrol/memberlog.go (`JoinByCode`, `joinEntry`), org/orgenrol/machine.go (`JoinSignIn`) |
 | People.tla Cancel, CancelledNeverRedeemed | org/orgpki/people.go (`PeopleCancel`, `cancelInvite`, the `invite-void` line `ActInviteVoid`, `checkInvite`'s void case), org/orgpki/issuer.go (its replay) |
 | People.tla Offboard (the grants) | org/orgpki/grant.go (`revokeOf`, `revokeApprovedBy`), org/orgpki/issuer.go (the removal's replay) |

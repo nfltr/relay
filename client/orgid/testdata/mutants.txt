@@ -86,7 +86,7 @@ seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.
 # Lane RH2, root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
 log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
-grant-issuer | grant.go | 		return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 		_ = v.checkApproval | TestOrgGrantNeedsALoggedApproval
+grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
 approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
 self-approve | grant.go | 	case a.Who == KindPerson+":"+m.Person: | 	case false: | TestOrgGrantNeedsALoggedApproval
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
@@ -95,3 +95,5 @@ unpinned-falls-open | verify.go | 			v.log = orglog.New("") | 			_ = 0 | TestOrg
 peer-log-fails-closed | gossip.go | 		l, err := v.pinLog(lines) | 		l, err := v.pinLog(lines); if err != nil { v.log = orglog.New("") } | TestOrgHeadExchangeTakesOnlySignedEntries
 gossip-unbounded | gossip.go | 	for _, e := range es[:min(len(es), orggossip.MaxGossipEntries)] { | 	for _, e := range es { | TestOrgGossipLinesBounded
 approval-no-rev-check | grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestOrgGrantNeedsALoggedApproval
+# Lane RH3: a machine holding no member log admits no one (the leaf's word as before RH3).
+no-log-admits | verify.go | 	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one | 	if v.log == nil { return nil, "", nil }; if false { | TestOrgLogAdmitsOnlyLoggedKeys

@@ -36,7 +36,9 @@ func (o *org) device(t *testing.T, name, person, app string) (*x509.Certificate,
 	if err != nil {
 		t.Fatal(err)
 	}
-	return parse(t, der), name
+	c := parse(t, der)
+	o.admit(t, c)
+	return c, name
 }
 
 func appURI(c *x509.Certificate) string {
