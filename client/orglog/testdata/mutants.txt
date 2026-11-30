@@ -1,4 +1,4 @@
-# Planted bugs of orglog (scripts/go-mutants.sh org/orglog/testdata/mutants.txt, make test-go-mutants):
+# Planted bugs of orglog (scripts/go-mutants.sh client/orglog/testdata/mutants.txt, make test-go-mutants):
 # each line "<mutant> | <file> | <exact line text> | <replacement> | <test>". Lines of one
 # mutant are applied together; the test must then fail. Models: spec/rootheld/MemberLog.tla
 # (its mutants of the same names) and spec/proverif/rootheld.pv (issuer-member).

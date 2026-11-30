@@ -2,9 +2,10 @@
    SPDX-License-Identifier: Apache-2.0
 
    rootheld.pv: the root-held member log (nfltr
-   docs/decisions/root-held-membership-2026-11-28.md; a design, no code
-   yet; its state machine, forks and undelegation are
-   spec/rootheld/MemberLog.tla). spec/proverif/README.md.
+   docs/decisions/root-held-membership-2026-11-28.md; the log is
+   client/orglog (lane RH1), the agent's check client/orgid (lane RH2); its
+   state machine, forks and undelegation are spec/rootheld/MemberLog.tla).
+   spec/proverif/README.md.
 
    The attacker owns the relay AND the issuer: the issuer key kiss is
    public, so it signs any certificate, CRL, status, freshness statement
@@ -34,14 +35,18 @@
    - After admission the agent sends the session secret to the admitted
      key (the TLS session key, abstracted).
 
-   Bindings (make spec-bindings; rh.dlgroot and rh.notissuer: org/orglog,
+   Bindings (make spec-bindings; rh.dlgroot and rh.notissuer: client/orglog,
    lane RH1; the others the verifier's, lane RH2):
      BIND:rh.dlgroot     a member entry's signer only under the root's delegation
      BIND:rh.memberkey   ... for exactly the session's key (=pkp)
      BIND:rh.notissuer   the issuer key signs no member entry the agent takes
      BIND:rh.apprmember  an approval only under a key a member entry binds to the approver
      BIND:rh.apprpol     ... the approver named by the root for that service
-     BIND:rh.nogrant     the agent takes no issuer-signed grant *)
+     BIND:rh.nogrant     the agent takes no issuer-signed grant
+     BIND:rh.grantwho    ... the request's person is the session key's member entry's (=p)
+     BIND:rh.grantsvc    ... the request's service is the one opened (=s)
+     BIND:rh.apprall     ... the approval is over the whole request (lAppr, req)
+     BIND:rh.fresh       the issuer's freshness statement is required: none held refuses *)
 
 free c: channel.
 
