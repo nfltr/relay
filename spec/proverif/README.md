@@ -206,7 +206,7 @@ row, so the list cannot go stale.
 |---|---|---|
 | `a2a_machine.pv` | `client/rpcclient/a2a_e2ee_bindings_test.go` `TestA2AE2EEModelBindings` | 17: message 1 (txn, role, caller, callee, key id, psk, warm), the ack's transcript, frames (direction, order, end, header), resumed calls' keys (txn, call number), the resume (txn, call number, pair) |
 | `e2ee_tcp.pv` (direct paths) | `client/agent/direct_bindings_test.go` `TestDirectModelBindings` | 6, one per `BIND:direct.*`: a look-alike certificate and another machine's name answering the punch (`refused_cert`), the token keyed by another session, bound to another or no QUIC connection, the other role's token (both ways), another epoch's token (lane DIRECTPATH3; Go mutants `direct-no-name`, `direct-no-cert-check`, `token-no-epoch`, `token-unbound`, `token-no-role`, `direct-no-token`). Under a group dial (36), `TestDirectGroupDialGoesDirectToItsInstance`: the relay's pick of the other instance for the first exchange refused and excluded, the session's instance taken (lane DIRECTGROUP; Go mutants `group-control-no-name`, `group-control-no-exclude`) |
-| `e2ee_tcp.pv` (services by name) | `client/agent/service_bindings_test.go` `TestServiceModelBindings` | 4 here, one per `BIND:org.*`: web serving pg as tcp and udp, a session routed to the datagram pg refuses the stream protocols and the stream pg the datagram ones, the client refuses a negotiated protocol of the other kind (`org.kind`, lane UDP2; Go mutant `agent-ignores-kind` in `org_mutants.txt`: `serviceBind.protos` offering both kinds); a session routed to pg refuses an offer of web/vault, another agent's pg and no protocol, a session routed to vault refuses web/pg, and the client's `BindServiceTLS` refuses a server that negotiated none (`org.service`); a service published under a group the certificate lacks refused at `NewServiceTable`, and pg@db refused once a renewed certificate lacks db (`org.group`); pg@db refused for a pg published under ops, vault@db for a vault under none (`org.publish`) (lane SVCBIND; Go mutants `client-no-alpn-check`, `agent-no-alpn-check`, `no-protocol-accepted`, `agent-no-publish-check`, `agent-no-ou-check`, `publish-not-in-cert`). The group-dial client's own check (OU contains the group, no name) is `client/orgid/group_dial_bindings_test.go` `TestE2EETCPModelBindingsGroupDialClient` (`org.group`; Go mutant `no-group-check` in `client/orgid/testdata/mutants.txt`). The dialling client's half through `nfnet.Conn`'s organisation TLS is `client/nfnet/dial_bindings_test.go` `TestE2EETCPModelBindingsDialClient`: web/pg refuses web's vault and a server negotiating none (`org.service`; Go mutant caught by hand: `BindServiceTLS` dropped), pg@db reaches machines of db whatever their name and refuses eve (group web), naming her for the next pick's exclude, and a server negotiating vault@db (`org.group`) |
+| `e2ee_tcp.pv` (services by name) | `client/agent/service_bindings_test.go` `TestServiceModelBindings` | 5 here, one per `BIND:org.*`: agent pp1 of machine web serves web/pg and refuses other/pg and web/vault routed to pg (`org.open`, lane CATOPEN3; Go mutants `agent-no-machine-alpn`, `agent-machine-alpn-any-name`; the client's half, the check by the negotiated form, comes with the client's open by name); web serving pg as tcp and udp, a session routed to the datagram pg refuses the stream protocols and the stream pg the datagram ones, the client refuses a negotiated protocol of the other kind (`org.kind`, lane UDP2; Go mutant `agent-ignores-kind` in `org_mutants.txt`: `serviceBind.protos` offering both kinds); a session routed to pg refuses an offer of web/vault, another agent's pg and no protocol, a session routed to vault refuses web/pg, and the client's `BindServiceTLS` refuses a server that negotiated none (`org.service`); a service published under a group the certificate lacks refused at `NewServiceTable`, and pg@db refused once a renewed certificate lacks db (`org.group`); pg@db refused for a pg published under ops, vault@db for a vault under none (`org.publish`) (lane SVCBIND; Go mutants `client-no-alpn-check`, `agent-no-alpn-check`, `no-protocol-accepted`, `agent-no-publish-check`, `agent-no-ou-check`, `publish-not-in-cert`). The group-dial client's own check (OU contains the group, no name) is `client/orgid/group_dial_bindings_test.go` `TestE2EETCPModelBindingsGroupDialClient` (`org.group`; Go mutant `no-group-check` in `client/orgid/testdata/mutants.txt`). The dialling client's half through `nfnet.Conn`'s organisation TLS is `client/nfnet/dial_bindings_test.go` `TestE2EETCPModelBindingsDialClient`: web/pg refuses web's vault and a server negotiating none (`org.service`; Go mutant caught by hand: `BindServiceTLS` dropped), pg@db reaches machines of db whatever their name and refuses eve (group web), naming her for the next pick's exclude, and a server negotiating vault@db (`org.group`) |
 | `app_enrol.pv` | `client/appenrol/appenrol_bindings_test.go` `TestAppEnrolModelBindingsNonce`, `client/orgid/app_identity_bindings_test.go` `TestAppEnrolModelBindingsAttrs`, `org/orgpki/signin_test.go` `TestAppEnrolSignInModelBindings` | 6: the sign-in nonce refuses the org key swapped, the relay key swapped and the keys reordered (`app.nonce`; Go mutants `no-nonce-check`, `nonce-relay-key-only` in `client/appenrol/testdata/mutants.txt`); a service admitting alice's `send` refuses bob's `send`, alice's other app and a machine enrolled for neither (`app.attrs`; `no-app-check`, `no-user-check` in `client/orgid/testdata/mutants.txt`); an app URI SAN of another organisation is refused though the chain verifies (`app.urihost`, finding F1; `uri-host-unchecked`); `org/orgpki/signin_test.go` `TestAppEnrolSignInModelBindings`: the issuer refuses a sign-in whose nonce names another org or relay key (`app.nonce`; `signin-no-nonce-check`), a token for a rogue client id or azp (`app.aud`; `no-aud-check`), and a token another key signed, of another issuer, expired or with an unverified email (`app.idtoken`; `no-token-exp`; the rule's email domains were removed with domain rules, lane PEOPLE2: a new key enrols only by an invite, `people.invite`) |
 | `nf1_anon.pv` | `client/agent/direct_nf1_anon_bindings_test.go` `TestNF1AnonModelBindings` | 1, `anon.cands`: candidates sent outside the admitted TLS (the control exchange's open before TLS, to the client; after the control mark, to the agent) are taken by neither end (lane NFA1) |
 | `orghosted.pv` | `client/orgid/hosted_bindings_test.go` `TestOrgHostedModelBindings` | 2: a chain through an issuer certificate the root's CRL of issuers lists refused, and a CRL of issuers signed by another key than the root not taken; the revoked issuer's own CRL not taken and the issuer's certificate as a client's leaf refused, revoked or not (the model's issuer signs leaves only: the code's chain-length shortcut was outside it, lane SECFIX, review S4) (`hosted.rootcrl`; Go mutants `ignore-root-crl`, `root-crl-unsigned`, `revoked-issuer-crl-taken`, `ca-as-leaf`); a leaf a stolen issuer key signed past the issuer's NotAfter admitted only until the issuer's NotAfter and refused at it (`hosted.until`, finding F1 of nfltr's `org-hosted-issuer-2026-11-16.md`; Go mutant `until-leaf-only`) (lane ORGH1) |
@@ -359,6 +359,11 @@ test-go-mutants`).
 | 40, 41 | witnesses: a client sends a datagram direct; the agent hands one on | attack (reachable) |
 | 42 | what reaches a service of a kind was dialled with that kind: the relay cannot route a stream client to the datagram service of the same name, or the reverse | holds (mutants `agent-ignores-kind`, `client-no-alpn-check`, `agent-no-alpn-check`; fails where 7 does) |
 | 43 | witness: the datagram client reaches the datagram service | attack (reachable) |
+| 44, 45 | what a name-resolving client sends `web/pg` and `db/pg` (group db) stays secret | holds (mutants `open-client-no-name-check`, `open-client-no-group-check`: either check gone, eve takes both, the client offering both forms) |
+| 46 | a session the name-resolving client takes is the machine named where, or one whose OU holds where | holds (same mutants) |
+| 47 | `web/pg` reaches only web's `pg` | holds (mutants `agent-no-alpn-check`, `relay-names-target*`) |
+| 48 | `db/pg` reaches only a `pg` its machine publishes under db | holds (mutants `agent-no-alpn-check`, `agent-no-publish-check`, `relay-names-target*`) |
+| 49, 50 | witnesses: both reach a `pg` | attack (reachable) |
 
 A TLS record is bound to its place in its direction's stream (TLS 1.3's
 sequence number in the AEAD nonce): the model's close record names the
@@ -453,8 +458,9 @@ protocol ignored: the relay rewrites the offer, 31, 33), `agent-no-alpn-check`
 `group-dial-no-group-check` (any organisation machine, eve: 30, 32),
 `agent-no-publish-check` (`<s>@<g>` served for a service not published
 under g, mal's `pg`: 31). Bindings `BIND:org.service`, `BIND:org.group`,
-`BIND:org.publish`. Not modelled: two agents on one machine (the ALPN
-names the agent; the model's agent is its machine).
+`BIND:org.publish`. Not modelled: two agents on one machine (the
+model's agent is its machine; the machine form names the machine, the
+agent accepting it under its certificate's name, below).
 
 Direct paths under a group dial (queries 36-37; lane DIRECTGROUP, nfltr
 `docs/decisions/service-discovery-2026-11-12.md` section 4 "Direct paths
@@ -497,6 +503,22 @@ and the agent hands one to a session only on a connection bound to it
 agent accepts a datagram on any direct connection it accepted, before the
 client's token) fails 39 alone. Every earlier query keeps its result under
 every mutant. The flows inside the association are `spec/DatagramAssoc.tla`.
+
+The relay resolves the name at the open (queries 44-50; lane CATOPEN3,
+nfltr `docs/decisions/cat-parity-2026-11-30.md` "Design: the relay
+resolves the name at the open"; the agent's half in code, the client's a
+design). The client (`OClient`) looks nothing up: the open carries
+`<where>/<service>` as typed, and the relay resolves where (a machine of
+the account, else a group: its choice, as its `Names` answer's was) and
+picks the agent. Not knowing which where is, the client offers both forms,
+`alpnM(kind, where, service)` and `alpnG(kind, service, where)`, and
+checks the server by the form negotiated: the machine form the
+certificate's name, the group form its OU (`BIND:org.open`). The agent
+accepts the machine form under its own machine's name whatever its agent's
+name (`TestServiceModelBindings` `org.open`). Mutants
+`open-client-no-name-check` and `open-client-no-group-check` each fail 44,
+45 and 46: with both forms offered, one unchecked form gives eve both
+dials. Every earlier query keeps its result under both.
 
 ### cap_address.pv: the capability address nf1 (lane NF1PV; codec `client/capaddr`, lane NF1CODEC)
 
