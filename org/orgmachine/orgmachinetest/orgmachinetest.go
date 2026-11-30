@@ -147,7 +147,8 @@ func (o *Org) Enrol(t testing.TB, dir, name string, now time.Time, groups ...str
 	check(t, err)
 	entry, err := orgpki.SignLogEntry(code, first.ID(), last.ID(), last.N, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now)
 	check(t, err)
-	der, _, err := o.Issuer.EnrolByLog(orgpki.EnrolRequest{CSR: csr, Entry: entry}, now)
+	o.Issuer.SetMovePolicy(func(string, string) error { return nil }) // the issuer's account holds m-<name>, as a token naming it did
+	der, _, err := o.Issuer.EnrolByLog(orgpki.EnrolRequest{CSR: csr, Entry: entry, MachineID: "m-" + name}, now)
 	check(t, err)
 	host, err := o.Issuer.HostCert(der, now)
 	check(t, err)
