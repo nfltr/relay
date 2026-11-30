@@ -40,7 +40,7 @@ revoked-issuer-crl-taken | verify.go | 	if ch := chains[0]; len(ch) >= 2 && v.is
 ca-as-leaf | verify.go | 	if len(chain) != 3 || chain[0].IsCA { | 	if true { return chain[len(chain)-2], nil }; if len(chain) != 3 || chain[0].IsCA { | TestOrgHostedModelBindings
 root-crl-unsigned | verify.go | 	err = crl.CheckSignatureFrom(v.root) | 	err = nil | TestOrgHostedModelBindings
 reload-skips-issuers | identity.go | 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil | 	newIssuers := false && issuers != nil | TestRootRevocationOfTheIssuerCutsHeldSessions
-keep-sessions | identity.go | 	if newCRL || newCert || newIssuers { | 	if newCRL || newCert { | TestRootRevocationOfTheIssuerCutsHeldSessions
+keep-sessions | identity.go | 	if newCRL || newCert || newIssuers || newLog { | 	if newCRL || newCert || newLog { | TestRootRevocationOfTheIssuerCutsHeldSessions
 # spec/proverif/app_enrol.pv (nfltr docs/decisions/app-device-identity-2026-11-16.md):
 # a service's persons and apps (BIND:app.attrs), an nfltr URI SAN of
 # another organisation (BIND:app.urihost, finding F1).
@@ -92,3 +92,8 @@ self-approve | grant.go | 	case a.Who == KindPerson+":"+m.Person: | 	case false:
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
 log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
 unpinned-falls-open | verify.go | 			v.log = orglog.New("") | 			_ = 0 | TestOrgLogOfAnotherRootAdmitsNoOne
+gossip-not-taken | gossip.go | 	changed, _ = g.TakeGossip(in.Entries, peer.Issuers) // a peer's bad entry is refused, the rest taken | 	changed = false | TestOrgHeadExchangeCarriesARemoval
+gossip-skips-issuers | gossip.go | 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) { | 	if peer.Head == mine.Head && peer.N == mine.N { | TestOrgHeadExchangeCarriesTheCRLOfIssuers
+peer-log-fails-closed | gossip.go | 		l, err := v.pinLog(lines) | 		l, err := v.pinLog(lines); if err != nil { v.log = orglog.New("") } | TestOrgHeadExchangeTakesOnlySignedEntries
+gossip-unbounded | gossip.go | 	for _, e := range es[:min(len(es), MaxGossipEntries)] { | 	for _, e := range es { | TestOrgGossipLinesBounded
+approval-no-rev-check | grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestOrgGrantNeedsALoggedApproval

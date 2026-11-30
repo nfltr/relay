@@ -238,6 +238,10 @@ func (d *Dialer) open(ctx context.Context, t Target, org *orgid.Identity, o Dial
 		}
 		return nil, err
 	}
+	if err := c.gossip(ctx, org); err != nil {
+		_ = ls.Close()
+		return nil, err
+	}
 	run()
 	return c, nil
 }

@@ -7,7 +7,9 @@ import (
 	"context"
 	"crypto/tls"
 	"crypto/x509"
+	"errors"
 	"net"
+	"strings"
 	"time"
 
 	"github.com/nfltr/relay/client/agent"
@@ -94,9 +96,10 @@ func (c *Conn) orgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan s
 	}
 	proto := cfg.NextProtos[0]
 	if t.datagram {
-		proto = agent.DatagramALPN(proto) // BIND:org.kind
+		agent.BindServiceTLS(cfg, agent.DatagramALPN(proto)) // BIND:org.kind
+	} else {
+		agent.BindServiceTLSGossip(cfg, proto) // the head exchange (gossip), when the server speaks it
 	}
-	agent.BindServiceTLS(cfg, proto)
 	c.recordRefused(cfg)
 	return cfg
 }
@@ -189,4 +192,32 @@ func (d *Dialer) openAnswered(ctx context.Context, open *pb.TCPData) (net.Conn, 
 		return nil, err
 	}
 	return ls, nil
+}
+
+// gossip runs the session's head exchange when the server negotiated it
+// (orgid.ExchangeHeads, root-held membership section 2): org takes the
+// server's entries and CRL of issuers, the server the client's. Its
+// refusal after the exchange, or its check's alert read here, is the
+// server's refusal of this machine (CodeE2EEClientRefused).
+func (c *Conn) gossip(ctx context.Context, org *orgid.Identity) error {
+	if !strings.HasSuffix(c.tc.ConnectionState().NegotiatedProtocol, orgid.GossipALPNSuffix) {
+		return nil
+	}
+	if dl, ok := ctx.Deadline(); ok {
+		_ = c.tc.SetDeadline(dl)
+		defer func() { _ = c.tc.SetDeadline(time.Time{}) }()
+	}
+	_, err := orgid.ExchangeHeads(c.tc, org, false, nil)
+	switch {
+	case err == nil:
+		return nil
+	case errors.Is(err, orgid.ErrGossipRefused):
+		return &Error{Code: CodeE2EEClientRefused, Message: "the service refused this machine after the session's head exchange (the organisation's member log, or its CRL of issuers, no longer admits it): " + err.Error(), Err: err}
+	case ctx.Err() != nil:
+		return &Error{Code: CodeUnreachable, Message: "no head exchange within the open timeout (trace " + c.trace + ")", Err: ctx.Err()}
+	}
+	if e := clientRefused(err); e != err {
+		return e
+	}
+	return &Error{Code: CodeReset, Message: "the session's head exchange: " + err.Error(), Err: err}
 }

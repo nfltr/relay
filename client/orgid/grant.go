@@ -255,9 +255,9 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	switch {
 	case crl == nil:
 		return gr, time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")
-	case !now.Before(crl.next):
+	case !now.Before(crl.next): // the issuer's deny, as for its leaf
 		return gr, time.Time{}, "lapsed", errors.New("the issuer's CRL lapsed: fail closed for grants")
-	case crl.revoked[g.SerialNumber.String()]:
+	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed
 		return gr, time.Time{}, "revoked", fmt.Errorf("grant %s was revoked", gr.Serial)
 	}
 	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until))
