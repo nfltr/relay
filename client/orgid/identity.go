@@ -366,6 +366,10 @@ func (m *Identity) current() (*x509.Certificate, ed25519.PrivateKey) {
 	return m.cert.Leaf, key
 }
 
+// ReserveAudit lists a session id in the owner file ahead of the next
+// session (agent.AuditReserver, orgaudit.Log.Reserve).
+func (m *Identity) ReserveAudit() { m.log.Reserve() }
+
 // Audit records a session certs opened to service, one of services
 // (agent.OrgAuditor), in the machine's audit log, the one relay org
 // orgmachine.Machine writes (orgaudit.Log): its open line now, its close

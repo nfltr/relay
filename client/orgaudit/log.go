@@ -59,6 +59,7 @@ type Log struct {
 	id      string
 	open    map[string]bool
 	release func() // the owner lock's
+	spare   string // an id the owner file lists for no session yet (Reserve), "" none
 	refused map[string]refusal
 }
 
@@ -108,14 +109,25 @@ func (l *Log) Refused(who Who, service, why string, at time.Time) {
 // Audit writes s's open line now (its ID made when empty) and returns the
 // writer of its close line.
 func (l *Log) Audit(s Session) (end func(End)) {
+	listed := false
 	if s.ID == "" {
-		s.ID = randomHex(8)
+		s.ID, listed = l.takeSpare()
 	}
 	s.Opened = s.Opened.UTC()
 	// The owner file lists it before the open line (AuditLog.tla Intent,
-	// OpenLine; mutant open-before-intent) and forgets it after the close
-	// line (CloseLine, Forget), each pair under one hold of the log's lock.
-	l.line(s.Open(), func() { l.add(s.ID) }, nil)
+	// Admit, OpenLine; mutant open-before-intent): listed ahead (Reserve),
+	// or here under the line's hold of the log's lock; it forgets it after
+	// the close line (CloseLine, Forget), under one hold.
+	before := func() {
+		l.add(s.ID)
+		l.mu.Lock()
+		l.traceHeld("admit", s.ID)
+		l.mu.Unlock()
+	}
+	if listed {
+		before = nil
+	}
+	l.line(s.Open(), before, nil)
 	return func(e End) {
 		e.Closed = e.Closed.UTC()
 		l.line(s.Close(e), nil, func() { l.remove(s.ID) })
@@ -277,26 +289,68 @@ func Last(dir string) ([]byte, error) {
 	return last, err
 }
 
+// Reserve lists a session id in the owner file now, a spare for the next
+// session Audit opens (AuditLog.tla Intent ahead of its session): that
+// session's open waits for its open line only, not the owner file's
+// fsyncs too (lane CATSPEED; guard BenchmarkAuditOpen,
+// TestAuditTakesTheSpare). One spare at a time; a spare no session took
+// is a listed id with no open line, which recovery passes (W_IntentOnly).
+// A serving agent calls it at its start (agent.AuditReserver); each
+// close lists the next spare in the write that forgets its session.
+func (l *Log) Reserve() {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.spare != "" {
+		return
+	}
+	id := randomHex(8)
+	if l.addLocked(id) {
+		l.spare = id
+	}
+}
+
+// takeSpare is the spare id (listed: true) and no spare after, or a fresh
+// id the owner file does not list.
+func (l *Log) takeSpare() (id string, listed bool) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if id = l.spare; id == "" {
+		return randomHex(8), false
+	}
+	l.spare = ""
+	l.traceHeld("admit", id)
+	return id, true
+}
+
 func (l *Log) add(session string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.addLocked(session)
+}
+
+// addLocked lists session in the owner file (l.mu held): false when the
+// file was not made or written.
+func (l *Log) addLocked(session string) bool {
 	if l.id == "" {
 		id := randomHex(8)
 		if err := os.MkdirAll(filepath.Join(l.Dir, OwnersDir), 0o700); err != nil { // nosemgrep: incorrect-default-permission -- the machine's private directory
 			slog.Default().Warn("org: the audit's owner file was not made", "error", err)
-			return
+			return false
 		}
 		unlock, err := tryLockFile(filepath.Join(l.Dir, OwnersDir, id+".lock"))
 		if err != nil {
 			slog.Default().Warn("org: the audit's owner file was not made", "error", err)
-			return
+			return false
 		}
 		// ponytail: held until the process exits (flock goes with it); a Log has no Close.
 		l.id, l.open, l.release = id, map[string]bool{}, l.traceCrash(unlock)
 	}
 	l.open[session] = true
-	l.write()
+	if !l.write() {
+		return false
+	}
 	l.traceHeld("intent", session)
+	return true
 }
 
 func (l *Log) remove(session string) {
@@ -304,16 +358,30 @@ func (l *Log) remove(session string) {
 	defer l.mu.Unlock()
 	if l.open[session] {
 		delete(l.open, session)
-		l.write()
+		// The next session's spare in the same write (Forget, then Intent).
+		spare := ""
+		if l.spare == "" {
+			spare = randomHex(8)
+			l.open[spare] = true
+		}
+		ok := l.write()
 		l.traceHeld("forget", session)
+		if spare != "" && ok {
+			l.spare = spare
+			l.traceHeld("intent", spare)
+		} else if spare != "" {
+			delete(l.open, spare)
+		}
 	}
 }
 
-func (l *Log) write() {
+func (l *Log) write() bool {
 	data, _ := json.Marshal(slices.Sorted(maps.Keys(l.open)))
 	if err := writeFile(filepath.Join(l.Dir, OwnersDir, l.id), data, 0o600); err != nil {
 		slog.Default().Warn("org: the audit's owner file was not written", "error", err)
+		return false
 	}
+	return true
 }
 
 // appendLine is Append's under the lock; it returns the line's seq.

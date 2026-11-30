@@ -287,6 +287,11 @@ func NewServiceTable(services []Service) (*ServiceTable, error) {
 	if err := t.addDirect(services); err != nil {
 		return nil, err
 	}
+	for _, s := range services {
+		if r, ok := s.Org.(AuditReserver); ok {
+			r.ReserveAudit() // once per Log: a spare stays until a session takes it
+		}
+	}
 	return t, nil
 }
 

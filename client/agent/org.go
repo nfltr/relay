@@ -58,6 +58,14 @@ type OrgAuditor interface {
 	AuditRefused(certs []*x509.Certificate, service string, why error, at time.Time)
 }
 
+// AuditReserver is an OrgAuditor that lists a session id in its owner
+// file ahead of any session (orgaudit.Log.Reserve): a serving table calls
+// it once at its start, so its first session's open waits for its open
+// line only (spec/AuditLog.tla Intent; lane CATSPEED).
+type AuditReserver interface {
+	ReserveAudit()
+}
+
 // auditOpen is o's audit of a session (OrgAuditor), or none.
 func auditOpen(o Org, certs []*x509.Certificate, service string, services []string) func(orgaudit.End) {
 	if a, ok := o.(OrgAuditor); ok {
@@ -248,8 +256,21 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		return
 	}
 	_ = tc.SetDeadline(time.Time{})
-	target := dial() // admitted: only now is the service reached
+	// Admitted: only now is the service reached. Its open line is written
+	// beside the dial, and no byte of the session crosses before both are
+	// done (spec/AuditLog.tla OpenLine, Dial, Serve; ServedIsDurable,
+	// mutant serve-before-durable; lane CATSPEED, guard
+	// TestOrgSessionOpenLineBesideTheDial).
+	var end func(orgaudit.End)
+	audited := make(chan struct{})
+	go func() {
+		defer close(audited)
+		end = auditOpen(p.org, adm.certs, p.bind.service, p.services)
+	}()
+	target := dial()
+	<-audited
 	if target == nil {
+		end(orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonError, Path: PathRelayed})
 		return
 	}
 	if ps != nil && p.direct != nil {
@@ -258,7 +279,6 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		}
 	}
 	handshook()
-	end := auditOpen(p.org, adm.certs, p.bind.service, p.services)
 	var reason atomic.Pointer[string] // why it ended, when not by either side
 	defer func() {
 		e := orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonClosed, Path: PathRelayed}
