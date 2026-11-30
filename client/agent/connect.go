@@ -48,6 +48,7 @@ func (a *agent) Connect(ctx context.Context) error {
 	runCtx, cancel := context.WithCancel(ctx)
 	a.park = newLinkPark(runCtx)
 	a.cancel = cancel
+	a.watchNet(runCtx)
 
 	// Establish the first connection synchronously so the caller gets an
 	// immediate error if the server is unreachable.

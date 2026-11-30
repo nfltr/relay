@@ -19,3 +19,4 @@ Compatible changes:
 - ./machinecred.ReasonUnknown: added
 - ./machinecred.RefusedError: added
 - ./nfnet.Event.NAT: added
+- ./grpcclient.CloseRelayConnsNotOn: added
