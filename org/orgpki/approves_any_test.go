@@ -31,9 +31,9 @@ func grantAct(t *testing.T, iss *Issuer, a GrantAct, key crypto.Signer, cert *x5
 // Grant.tla AnyApprovers at the issuer (lane ADMINANY2; found live on
 // nfltr.xyz: the owner's machine, enrolled before people, was refused as
 // "\"\" is not an approver"): the issuer takes the approver from the
-// member log it sequences; a machine of the owner, or an admin the root
-// delegated, approves a request no one named them for; a member named
-// for nothing is still refused.
+// member log it sequences; an admin the root delegated (the owner's own
+// machine is one) approves a request no one named them for; a member named
+// for nothing, or a server the log files under the owner, is still refused.
 func TestOwnerOrAdminApprovesAnyAtTheIssuer(t *testing.T) {
 	o := newLogOrg(t)
 	at := t0.Add(time.Minute)
@@ -65,6 +65,10 @@ func TestOwnerOrAdminApprovesAnyAtTheIssuer(t *testing.T) {
 	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, carolKey, carol, at); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "carol@acme.com") {
 		t.Fatalf("a member named for nothing: %v, want refused naming carol@acme.com", err)
 	}
+	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, deskKey, desk, at); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), o.owner) {
+		t.Fatalf("a server of the owner, no admin: %v, want refused naming %s", err, o.owner)
+	}
+	o.must(t, o.root, orglog.OpDelegate, orglog.Delegate{Key: encKey(t, desk.PublicKey), Person: o.owner, Machine: "desk"}) // nfltr org init: the owner's own machine is an admin
 	_, g, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, deskKey, desk, at)
 	if err != nil || g.Serial == "" {
 		t.Fatalf("the owner's machine's approval: %+v %v", g, err)

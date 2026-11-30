@@ -174,20 +174,16 @@ func (v *Verifier) CheckGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 	return gr, until, err
 }
 
-// OwnerPerson is the person the member log names for the owner's own
-// machines (nfltr org init's servers, the root's machine, every machine
-// enrolled before people): an address in the organisation's domain.
-func OwnerPerson(orgID string) string { return "owner@" + Domain(orgID) }
-
 // ApprovesAny reports whether the member-log key (orglog.KeyID) approves
 // a grant to any service without being named its approver (owner
 // decision 2026-11-29; lane ADMINANY2): an admin key the root delegated,
-// or a machine of the owner (rootheld.pv AgentGrant, Grant.tla
-// AnyApprovers).
-func ApprovesAny(st *orglog.State, orgID, key string) bool {
-	m, ok := st.Admits(key)
+// the owner's own machine among them (nfltr org init, org init --upgrade).
+// A machine the log merely files under the owner (a server) is no admin
+// (rootheld.pv AgentGrant, Grant.tla AnyApprovers).
+func ApprovesAny(st *orglog.State, key string) bool {
+	_, ok := st.Admits(key)
 	_, admin := st.Admins[key]
-	return ok && (admin || m.Person == OwnerPerson(orgID))
+	return ok && admin
 }
 
 func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
@@ -226,7 +222,7 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 		return gr, time.Time{}, "approval", errors.New("the approval is not signed by a machine key the member log binds to a person")
 	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request: // BIND:rh.apprall
 		return gr, time.Time{}, "approval", errors.New("the approval is not this organisation's approval of the grant's request")
-	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, v.orgID, key): // BIND:rh.apprpol
+	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, key): // BIND:rh.apprpol
 		return gr, time.Time{}, "approval", fmt.Errorf("%s is not an approver the root named for %s/%s", m.Person, a.Where, a.Service)
 	case a.Who == KindPerson+":"+m.Person:
 		return gr, time.Time{}, "approval", errors.New("an approver never approves their own request")
