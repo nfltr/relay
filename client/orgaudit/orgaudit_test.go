@@ -23,7 +23,7 @@ type machine struct {
 	key  ed25519.PrivateKey
 }
 
-func newMachine(t *testing.T, name string, serial int64) machine {
+func newMachine(t testing.TB, name string, serial int64) machine {
 	t.Helper()
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	if err != nil {
