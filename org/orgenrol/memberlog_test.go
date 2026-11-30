@@ -249,3 +249,31 @@ func (f *fleet) logSign(t *testing.T, s crypto.Signer, op string, body any) {
 		check(t, err)
 	}
 }
+
+// TestServiceTakesAnotherProcesssAppend: an entry another process on the
+// issuer's machine appends to the member log under the directory's lock
+// (nfltr org token's code) is the serving issuer's head next: an entry
+// signed on it is appended, not refused as stale, and the log published.
+func TestServiceTakesAnotherProcesssAppend(t *testing.T) {
+	f := newLogFleet(t)
+	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) {
+		ch := iss.MemberLog()
+		last, err := orglog.Parse(ch[len(ch)-1])
+		check(t, err)
+		line, err := orgpki.SignLogEntry(f.org.rootKey, orgpki.LogID(f.log), last.ID(), last.N, orglog.OpPersonAdd, orglog.PersonAdd{Email: "ana@example.com"}, f.clk.Now())
+		check(t, err)
+		_, err = iss.AppendLog(line, f.clk.Now())
+		check(t, err)
+	})
+	eventually(t, "the issuer publishes the other process's entry", func() bool {
+		l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+		if err != nil || l == nil {
+			return false
+		}
+		_, ok := l.State().Persons["ana@example.com"]
+		return ok
+	})
+	l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+	check(t, err)
+	f.append(t, l, orglog.OpPersonAdd, orglog.PersonAdd{Email: "bob@example.com"})
+}
