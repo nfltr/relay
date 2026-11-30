@@ -1,0 +1,89 @@
+// Copyright 2026 nfltr
+// SPDX-License-Identifier: Apache-2.0
+
+package orgpki
+
+import (
+	"crypto"
+	"crypto/sha256"
+	"crypto/x509"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nfltr/relay/client/orglog"
+)
+
+// grantAct is a by key (cert) signed and applied at the issuer.
+func grantAct(t *testing.T, iss *Issuer, a GrantAct, key crypto.Signer, cert *x509.Certificate, at time.Time) (GrantRequest, GrantAnswer, error) {
+	t.Helper()
+	a.OrgID = iss.OrgID()
+	r, err := SignGrant(a, key, cert.Raw, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ans, err := iss.ApplyGrant(r, at)
+	return r, ans, err
+}
+
+// Grant.tla AnyApprovers at the issuer (lane ADMINANY2; found live on
+// nfltr.xyz: the owner's machine, enrolled before people, was refused as
+// "\"\" is not an approver"): the issuer takes the approver from the
+// member log it sequences; a machine of the owner, or an admin the root
+// delegated, approves a request no one named them for; a member named
+// for nothing is still refused.
+func TestOwnerOrAdminApprovesAnyAtTheIssuer(t *testing.T) {
+	o := newLogOrg(t)
+	at := t0.Add(time.Minute)
+	desk, deskKey, err := o.redeem(t, o.code(t, o.owner, "db"), "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.must(t, o.root, orglog.OpPersonAdd, orglog.PersonAdd{Email: "bob@acme.com"})
+	o.must(t, o.root, orglog.OpPersonAdd, orglog.PersonAdd{Email: "carol@acme.com"})
+	bob, bobKey, err := o.redeem(t, o.code(t, "bob@acme.com", "web"), "bob-mac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	carol, carolKey, err := o.redeem(t, o.code(t, "carol@acme.com", "web"), "carol-mac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ask := func(id string) string {
+		t.Helper()
+		r, _, err := grantAct(t, o.iss, GrantAct{Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 3600}, bobKey, bob, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sum := sha256.Sum256(r.Body)
+		return hex.EncodeToString(sum[:])
+	}
+
+	d := ask("req-00000001")
+	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, carolKey, carol, at); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "carol@acme.com") {
+		t.Fatalf("a member named for nothing: %v, want refused naming carol@acme.com", err)
+	}
+	if _, a, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, deskKey, desk, at); err != nil || a.Serial == "" {
+		t.Fatalf("the owner's machine's approval: %+v %v", a, err)
+	}
+
+	o.must(t, o.root, orglog.OpDelegate, orglog.Delegate{Key: encKey(t, carol.PublicKey), Person: "carol@acme.com", Machine: "carol-mac"})
+	d = ask("req-00000002")
+	if _, a, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000002", Digest: d}, carolKey, carol, at); err != nil || a.Serial == "" {
+		t.Fatalf("an admin's approval: %+v %v", a, err)
+	}
+}
+
+// An issuer holding no member log (an organisation from before lane RH3)
+// names what to run for a machine of no person, never "".
+func TestPersonlessApproverIsToldWhatToRun(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	r := o.ask(t, "req-00000001", time.Hour, at)
+	_, err := o.act(t, &o.crm, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest}, at)
+	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), `""`) || !strings.Contains(err.Error(), "nfltr org init --upgrade") {
+		t.Fatalf("crm (no person) approves: %v, want refused naming nfltr org init --upgrade", err)
+	}
+}

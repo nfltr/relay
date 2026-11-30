@@ -36,6 +36,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // The acts of a GrantAct.
@@ -251,7 +252,8 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	case GrantAsk:
 		return i.grantAsk(a, r, name, person, cert, now)
 	case GrantApprove, GrantDeny:
-		return i.grantAnswer(a, r, person, cert == nil, now)
+		person, anyService := i.approverOf(person, cert)
+		return i.grantAnswer(a, r, name, person, cert == nil, anyService, now)
 	case GrantRevoke:
 		return i.grantRevoke(a, person, cert == nil, now)
 	}
@@ -290,14 +292,51 @@ func validPlace(s string) bool {
 	return ok && n != "" && (k == orgid.KindGroup || k == orgid.KindMachine) && !strings.ContainsAny(n, " /:\x00")
 }
 
+// approverOf is who answers by cert's machine (a member's, or nil: the
+// root): its person in the member log the issuer sequences (since lane RH3
+// the log, not the certificate, says whose a machine is: one enrolled
+// before people is the owner's there), and whether its key approves any
+// service (orgid.ApprovesAny: an admin's or the owner's; lane ADMINANY2).
+// Without a log, the certificate's person. Callers hold mu.
+func (i *Issuer) approverOf(person string, cert *x509.Certificate) (string, bool) {
+	if cert == nil || !i.held() {
+		return person, false
+	}
+	key, err := orglog.KeyID(cert.PublicKey)
+	if err != nil {
+		return person, false
+	}
+	st := i.mlog.log.State()
+	if m, ok := st.Admits(key); ok {
+		return m.Person, orgid.ApprovesAny(st, i.orgID, key)
+	}
+	return person, false
+}
+
+// notApprover is the refusal of name (person's machine; "" the root)
+// answering a request at where/service: for a machine of no person, what
+// to run.
+func (i *Issuer) notApprover(name, person, where, service string) string {
+	switch {
+	case name == "": // the root's own act
+		return fmt.Sprintf("the root is not an approver of %s/%s: it names them (nfltr access approvers); approve on a machine of the owner, of an admin, or of an approver", where, service)
+	case person != "":
+		return fmt.Sprintf("%s is not an approver of %s/%s (nfltr access approvers)", person, where, service)
+	case !i.held():
+		return fmt.Sprintf("machine %s belongs to no person, so it approves nothing: on the root's machine run %s (it names the owner's machines, which approve any request), then approve again", name, orgid.UpgradeCommand)
+	}
+	return fmt.Sprintf("machine %s is not in the organisation's member log, so it approves nothing: approve on a machine of the owner, of an admin, or of an approver of %s/%s (nfltr access approvers)", name, where, service)
+}
+
 // grantAnswer is an approver's approval or denial of a request, or the
 // owner's denial (Grant.tla Sign, Deny): the request open, the act over
 // its whole body, the signer an approver the root's policy names for its
-// service and not the requester. An approval signs the grant: the
+// service, or one who approves any (anyService: an admin's or the owner's
+// machine), and not the requester. An approval signs the grant: the
 // requester's key and principal, the request's service, until now plus the
 // request's duration (capped by the issuer certificate's NotAfter).
 // Callers hold mu.
-func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, person string, owner bool, now time.Time) (GrantAnswer, error) {
+func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, owner, anyService bool, now time.Time) (GrantAnswer, error) {
 	req := i.grants.reqs[a.ID]
 	act := map[string]string{GrantApprove: ActGrant, GrantDeny: ActGrantDeny}[a.Act]
 	e := Entry{Time: now, Act: act, Actor: person, Grant: &GrantEntry{ID: a.ID}}
@@ -317,8 +356,8 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, person string, owner bo
 		return GrantAnswer{}, i.refuse(e, "request "+a.ID+" expired unanswered")
 	case a.Digest != req.Digest: // BIND:svc.apprall
 		return GrantAnswer{}, i.refuse(e, "the act is not over the request the issuer holds")
-	case !(owner && a.Act == GrantDeny) && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver)
-		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%q is not an approver of %s/%s (nfltr access approvers)", person, req.Where, req.Service))
+	case !(owner && a.Act == GrantDeny) && !anyService && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver)
+		return GrantAnswer{}, i.refuse(e, i.notApprover(name, person, req.Where, req.Service))
 	case !owner && req.Who == orgid.KindPerson+":"+person: // Grant.tla self-approve
 		return GrantAnswer{}, i.refuse(e, "an approver never answers their own request")
 	case i.names[req.name] == nil || i.names[req.name].revoked:
@@ -375,7 +414,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, person string, owner bo
 		}
 	}
 	grantLine(map[string]any{"ev": "sign", "o": i.orgID, "id": a.ID, "sn": e.Grant.Serial, "who": req.Who, "where": req.Where, "svc": req.Service,
-		"by": person, "ap": ap, "until": until.Unix(), "t": now.Unix()})
+		"by": person, "ap": ap, "any": anyService, "until": until.Unix(), "t": now.Unix()})
 	return GrantAnswer{Request: a.ID, Serial: e.Grant.Serial, Until: until}, nil
 }
 
