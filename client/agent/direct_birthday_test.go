@@ -56,6 +56,27 @@ func TestBirthdaySprayOncePerPairPerBound(t *testing.T) {
 	}
 }
 
+// TestBirthdaySprayKeyOfAnAnonymousDiallerIsItsTarget: a dialler with a
+// certificate is limited by it; one without (an anonymous visitor) by
+// the address the spray aims at, so two anonymous diallers at different
+// addresses each get a spray, while one address (a victim a dialler names
+// as its reflexive) still gets at most one per birthdayEvery, whatever
+// port is named.
+func TestBirthdaySprayKeyOfAnAnonymousDiallerIsItsTarget(t *testing.T) {
+	a := netip.MustParseAddrPort("192.0.2.1:4000")
+	b := netip.MustParseAddrPort("192.0.2.2:4000")
+	a2 := netip.MustParseAddrPort("192.0.2.1:5000")
+	if sprayKey("", a) == sprayKey("", b) {
+		t.Fatal("two anonymous diallers at different addresses share a spray")
+	}
+	if sprayKey("", a) != sprayKey("", a2) {
+		t.Fatal("one address gets a spray per port named")
+	}
+	if sprayKey("cert", a) != sprayKey("cert", b) || sprayKey("cert", a) == sprayKey("", a) {
+		t.Fatal("a certificate's diallers not limited by the certificate")
+	}
+}
+
 // TestBirthdaySecondObserverIsTheNextPort: relay-server's second QAD
 // observer, the agent link's port + 1.
 func TestBirthdaySecondObserverIsTheNextPort(t *testing.T) {

@@ -383,6 +383,18 @@ func (s *sprayed) take(key string, now time.Time) bool {
 	return true
 }
 
+// sprayKey is the agent's spray limit's key for a dialler with the
+// certificate key cert (peerKey) and the spray's target: the certificate;
+// with none (an anonymous dialler) the target's address, so anonymous
+// diallers do not share one spray, while an address still gets one per
+// birthdayEvery whatever port a dialler names for it.
+func sprayKey(cert string, target netip.AddrPort) string {
+	if cert != "" {
+		return "cert " + cert
+	}
+	return "addr " + target.Addr().String()
+}
+
 // peerKey names the peer of a control session c: its leaf certificate's
 // SHA-256; "" when it has none.
 func peerKey(c any) string {
@@ -467,11 +479,8 @@ func (d *directServer) birthday(c net.Conn, role, reflexive string, tag []byte) 
 	default:
 		return func() {}
 	}
-	if !d.sprays.take(peerKey(c), time.Now()) {
-		return func() {}
-	}
 	peer, ok := d.ep.sprayTarget(reflexive)
-	if !ok {
+	if !ok || !d.sprays.take(sprayKey(peerKey(c), peer), time.Now()) {
 		return func() {}
 	}
 	ctx, cancel := context.WithCancel(context.Background())

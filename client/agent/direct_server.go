@@ -52,7 +52,7 @@ type directServer struct {
 	pending  int               // framed sessions in their TLS handshake (handshaking)
 	changed  chan struct{}     // closed when one of them ends; nil: none waits
 	stopped  atomic.Bool       // a stop's drain ended: a later stop only resets (stop)
-	sprays   sprayed           // the birthday sprays, by client (direct_birthday.go)
+	sprays   sprayed           // the birthday sprays, by client certificate, else by target address (sprayKey)
 	tr       stopTracer        // spec/AgentStop.tla's trace (-tags relaytrace)
 	// beforeAttach, set, runs in acceptDirect just before the attach (a
 	// test's hold: TestDatagramDirectOnlyOnceTheAgentAttached)
