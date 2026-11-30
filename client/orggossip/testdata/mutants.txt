@@ -1,0 +1,5 @@
+# Planted bugs of orggossip (scripts/go-mutants.sh client/orggossip/testdata/mutants.txt,
+# make test-go-mutants): each line "<mutant> | <file> | <exact line text> | <replacement> | <test>".
+# Model: spec/rootheld/MemberLog.tla Sync, SessionsAdmitted (lane RH2).
+gossip-not-taken | orggossip.go | 	changed, _ = g.TakeGossip(in.Entries, peer.Issuers) // a peer's bad entry is refused, the rest taken | 	changed = false | TestExchangeHeads
+gossip-skips-issuers | orggossip.go | 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) { | 	if peer.Head == mine.Head && peer.N == mine.N && (bytes.Equal(peer.Issuers, mine.Issuers) || true) { | TestExchangeHeads

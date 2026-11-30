@@ -299,7 +299,8 @@ GO_MUTANT_LISTS = \
 	org/orgmachine/testdata/mutants.txt \
 	org/orgenrol/testdata/mutants.txt \
 	org/orgissuer/testdata/mutants.txt \
-	client/orglog/testdata/mutants.txt
+	client/orglog/testdata/mutants.txt \
+	client/orggossip/testdata/mutants.txt
 .PHONY: test-go-mutants check-go-mutants
 test-go-mutants:
 	for l in $(GO_MUTANT_LISTS); do ./scripts/go-mutants.sh $$l || exit 1; done

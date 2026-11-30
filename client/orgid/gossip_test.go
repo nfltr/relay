@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/nfltr/relay/client/orggossip"
 	"net"
 	"os"
 	"path/filepath"
@@ -59,13 +60,13 @@ func (f *gossipFleet) session(t *testing.T, client *Identity, cert *x509.Certifi
 	_ = b.SetDeadline(time.Now().Add(10 * time.Second))
 	done := make(chan error, 1)
 	go func() {
-		_, err := ExchangeHeads(b, f.web, true, func() error {
+		_, err := orggossip.ExchangeHeads(b, f.web, true, func() error {
 			_, err := f.web.CheckClient([]*x509.Certificate{cert, f.o.iss}, []string{"pg"}, time.Now())
 			return err
 		})
 		done <- err
 	}()
-	_, cerr = ExchangeHeads(a, client, false, nil)
+	_, cerr = orggossip.ExchangeHeads(a, client, false, nil)
 	return cerr, <-done
 }
 
@@ -114,7 +115,7 @@ func TestOrgHeadExchangeCarriesARemoval(t *testing.T) {
 
 // The root's CRL of issuers revoking the issuer, which the relay withholds
 // from web (moat row 19), reaches it in the session of a client that holds
-// it; web then refuses that very session (ErrGossipRefused), before its
+// it; web then refuses that very session (orggossip.ErrGossipRefused), before its
 // first byte.
 func TestOrgHeadExchangeCarriesTheCRLOfIssuers(t *testing.T) {
 	f := newGossipFleet(t)
@@ -124,7 +125,7 @@ func TestOrgHeadExchangeCarriesTheCRLOfIssuers(t *testing.T) {
 		t.Fatal(err)
 	}
 	cerr, serr := f.session(t, f.ana, f.anaCert)
-	if !errors.Is(cerr, ErrGossipRefused) || !errors.Is(serr, ErrGossipRefused) {
+	if !errors.Is(cerr, orggossip.ErrGossipRefused) || !errors.Is(serr, orggossip.ErrGossipRefused) {
 		t.Fatalf("ana's session under the revoked issuer: client %v, server %v", cerr, serr)
 	}
 	if b, err := os.ReadFile(filepath.Join(f.dir("web"), IssuersFile)); err != nil || !bytes.Equal(b, crl) {
@@ -154,18 +155,18 @@ func TestOrgHeadExchangeTakesOnlySignedEntries(t *testing.T) {
 	}
 }
 
-// At most MaxGossipEntries entries in one session, lowest first.
+// At most orggossip.MaxGossipEntries entries in one session, lowest first.
 func TestOrgGossipLinesBounded(t *testing.T) {
 	o := newTestOrg(t, t0)
 	l := o.memberLog(t)
-	for i := range MaxGossipEntries + 40 {
+	for i := range orggossip.MaxGossipEntries + 40 {
 		l.sign(o.rootKey, orglog.OpPersonAdd, orglog.PersonAdd{Email: fmt.Sprintf("p%d@acme.com", i)})
 	}
 	_, err := o.ver.TakeLog(l.lines())
 	check(t, err)
 	got := o.ver.GossipLines("", 0)
-	if len(got) != MaxGossipEntries {
-		t.Fatalf("%d entries, want %d", len(got), MaxGossipEntries)
+	if len(got) != orggossip.MaxGossipEntries {
+		t.Fatalf("%d entries, want %d", len(got), orggossip.MaxGossipEntries)
 	}
 	if e, _ := orglog.Parse(got[0]); e.Op != orglog.OpGenesis {
 		t.Fatalf("the first entry sent is %s, not the genesis", e.Op)
