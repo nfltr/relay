@@ -1256,6 +1256,21 @@ a member the root named for nothing or at another place; a grant with no
 approval; an approval for another person or service, altered after
 signing, of another request, organisation or a denial; no CRL held).
 
+The member log's checkpoint (lane CHECKPOINT; nfltr design doc section
+14): `Checkpointer` (the root and the admin sign checkpoints of what they
+hold) and `AgentCp` (a verifier takes one under a signer the root
+delegated). Query 9: a checkpoint taken is one the root or a delegated
+admin signed, every field (organisation, head, the CRL of issuers'
+number, when, life); query 10 its witness. Mutants `cp-issuer` (the
+verifier takes the issuer key's) and `cp-at-unbound` (the time taken from
+outside the signature) each fail query 9. The rows (`rh.cpsigner`,
+`rh.cporg`, `rh.cphead`, `rh.cpiss`, `rh.cpat`, `rh.cplife`) are in
+`client/orgid/checkpoint_bindings_test.go`, run by
+`TestRootHeldVerifierModelBindings`: the issuer key's checkpoint, and an
+honest checkpoint with one field changed after signing, each refused. Its
+lapse, newest-only rule and taking only what the verifier holds are state:
+`spec/rootheld/MemberLog.tla` (`CheckpointBound`).
+
 Not modelled (lane RH1): the invite and add-code keys (one-shot signers).
 An `invite` or `code` entry is a delegated signer's statement that names
 a key and the person (and groups) whose one member entry it may sign:
@@ -1308,6 +1323,7 @@ admits what an admin may: no query changes.
 | rootheld.pv | client/orgid/verify.go |
 | rootheld.pv | client/orgid/grant.go |
 | rootheld.pv | client/orglog/state.go |
+| rootheld.pv | client/orglog/checkpoint.go |
 | e2ee_tcp.pv | client/orgid/identity.go |
 | e2ee_tcp.pv | client/orgid/follow.go |
 | e2ee_tcp.pv | client/orgid/group_dial_bindings_test.go |
