@@ -421,6 +421,10 @@ func (m *Machine) CRLStale(now time.Time) error { return m.ver.CRLStale(now) }
 // OrgID is the organisation's id.
 func (m *Machine) OrgID() string { return m.orgID }
 
+// Verifier is the verifier m checks peers with (its member log and
+// checkpoint).
+func (m *Machine) Verifier() *orgid.Verifier { return m.ver }
+
 // Dir is the machine's directory.
 func (m *Machine) Dir() string { return m.dir }
 

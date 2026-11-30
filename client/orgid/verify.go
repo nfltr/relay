@@ -5,6 +5,7 @@ package orgid
 
 import (
 	"bytes"
+	"crypto"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -359,6 +360,35 @@ func (v *Verifier) TakeCheckpoint(line []byte, _ time.Time) (taken bool, err err
 	}
 	v.cp = c
 	return true, nil
+}
+
+// ErrNotAdmin: a key that is neither the root's nor an admin's in the
+// member log v holds signs no checkpoint.
+var ErrNotAdmin = errors.New("org: this machine's key is neither the root nor an admin in the member log: it signs no checkpoint")
+
+// SignCheckpoint is s's checkpoint (orglog.SignCheckpoint) of the head of
+// v's log and the CRL of issuers v holds, at now: an admin machine's
+// renewal (lane CHECKPOINT). ErrNotAdmin when s is neither the root nor
+// an admin in v's log.
+func (v *Verifier) SignCheckpoint(s crypto.Signer, now time.Time) ([]byte, error) {
+	id, err := orglog.KeyID(s.Public())
+	if err != nil {
+		return nil, err
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.log == nil {
+		return nil, ErrNotAdmin
+	}
+	st := v.log.State()
+	if _, admin := st.Admins[id]; id != st.Root && !admin {
+		return nil, ErrNotAdmin
+	}
+	var issuers *big.Int
+	if v.issuers != nil {
+		issuers = v.issuers.number
+	}
+	return orglog.SignCheckpoint(s, orglog.NewCheckpoint(v.log, issuers, now))
 }
 
 // Checkpoint is the line of the newest checkpoint v holds (nil: none).
