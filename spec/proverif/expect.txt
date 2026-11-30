@@ -373,10 +373,14 @@ svc_access audit-machine-unbound TTTTTTFFFFFF
 # the relay AND the issuer. 1 admission by a rule only for a key a
 # delegated signer enrolled, by a root rule; 2 by a grant only what an
 # approver the root named approved; 3-4 an admitted session is its key
-# holder's; 5 its secret is not the attacker's; 6-8 witnesses. Each mutant
-# fails the queries it targets.
-rootheld - TTTTTFFF
-rootheld issuer-member FTFTFFFF
-rootheld delegate-unchecked FTFTFFFF
-rootheld approver-issuer TFTTTFFF
-rootheld grant-issuer TFTTTFFF
+# holder's; 5 its secret is not the attacker's; 6-8 witnesses; 9 a
+# checkpoint taken is one the root or a delegated admin signed, every
+# field (lane CHECKPOINT); 10 its witness. Each mutant fails the queries it
+# targets.
+rootheld - TTTTTFFFTF
+rootheld issuer-member FTFTFFFFTF
+rootheld delegate-unchecked FTFTFFFFTF
+rootheld approver-issuer TFTTTFFFTF
+rootheld grant-issuer TFTTTFFFTF
+rootheld cp-issuer TTTTTFFFFF
+rootheld cp-at-unbound TTTTTFFFFF
