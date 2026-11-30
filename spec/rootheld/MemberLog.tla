@@ -36,6 +36,19 @@
 (* machine, person, groups) fact it signs), the signatures                 *)
 (* (spec/proverif/rootheld.pv), a second rotation and the second recovery  *)
 (* key (either one signs; one stands for both).                            *)
+(*                                                                         *)
+(* Lane CHECKPOINT (owner decision 2026-11-30, the design's question 1,    *)
+(* answer (a), 7 days): a checkpoint, signed by the root or a delegated    *)
+(* admin, names a head of the log, whether the root's CRL of issuers has   *)
+(* revoked the issuer, the time it was issued at, and its life. A verifier *)
+(* takes one only when it holds what it names (the head's entries, the     *)
+(* CRL of issuers) and admits nothing once its newest valid checkpoint has *)
+(* lapsed, by its own clock: the only clock in the verifier's rule, and    *)
+(* fail closed (a clock set forward stops it early, one set back extends   *)
+(* the bound by as much). Time is the clock's ticks; Life of them is the  *)
+(* 7 days. Abstracted: the CRL of issuers is one root act revoking the one *)
+(* issuer (every leaf is its own, so a verifier holding it admits no one   *)
+(* until a new issuer, which is not modelled).                             *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
@@ -49,6 +62,9 @@ CONSTANTS
     MaxForge,   \* entries the attacker signs
     ForgeOps,   \* the ops the attacker signs
     Rotation,   \* TRUE: the recovery key may rotate (its configs: MemberLogRotate.cfg)
+    Checkpoints, \* TRUE: checkpoints, the clock and the CRL of issuers (MemberLogCheckpoint.cfg)
+    Life,       \* a checkpoint's life in ticks (the 7 days)
+    MaxTime,    \* the last tick
     Mutant      \* "none" or a bug put back (scripts/spec-rootheld.sh mutants)
 
 R0 == "r0"      \* the genesis root
@@ -68,11 +84,21 @@ VARIABLES
     expiry,     \* the canonical length at which each one-shot key expired
     seen,       \* the entries each verifier has received
     copy,       \* each verifier's chosen chain
-    sess        \* the keys each verifier holds a session open for (lane RH2)
+    sess,       \* the keys each verifier holds a session open for (lane RH2)
+    clock,      \* now (lane CHECKPOINT; every verifier's clock: one is set wrong only by its owner)
+    cps,        \* every checkpoint anyone signed
+    renewed,    \* the checkpoints honest signers signed (the ground truth for CheckpointBound)
+    hcp,        \* the newest checkpoint each verifier took (NoCp: none)
+    irevAt,     \* when the root revoked the issuer (its CRL of issuers); NoTime: not
+    rmAt,       \* when each key's removal entered the canonical log (ground truth); NoTime: never
+    icrl        \* each verifier holds that CRL of issuers
 
-vars == <<log, signed, stolen, forged, stale, expiry, seen, copy, sess>>
+vars == <<log, signed, stolen, forged, stale, expiry, seen, copy, sess, clock, cps, renewed, hcp, irevAt, icrl, rmAt>>
+cpVars == <<clock, cps, renewed, hcp, irevAt, icrl, rmAt>>
 
 Never == MaxLen + 1
+NoTime == MaxTime + 1
+irev == irevAt < NoTime
 Item(o, s, b) == [op |-> o, subj |-> s, by |-> b]
 Items ==
     {Item(o, s, b) : o \in {"add", "rm", "use"}, s \in Keys, b \in Signers}
@@ -170,11 +196,45 @@ Removed(v, k) ==
     THEN Has(copy[v], "rm", k)
     ELSE \E e \in seen[v] : e.it.op = "rm" /\ e.it.subj = k /\ Valid(seen[v], e)
 
+\* Lane CHECKPOINT. A checkpoint: the head it names (a chain), whether
+\* the CRL of issuers it saw revokes the issuer, when it was issued, and
+\* its signer.
+Cp(h, r, t, b) == [head |-> h, iss |-> r, at |-> t, by |-> b]
+NoCp == Cp(<<>>, FALSE, 0, "none")
+\* Who may sign one, judged on the head it names: the root, or an admin
+\* delegated there (mutant cp-any-signer: any key) ...
+CpAuthorised(c) ==
+    \/ c.by = Root(c.head)
+    \/ c.by \in Admins /\ Delegated(c.head, c.by)
+    \/ Mutant = "cp-any-signer"
+\* ... and not revoked by any valid entry the verifier holds (an undelegated
+\* admin's or the rotated-out root's checkpoints are all refused).
+CpValid(S, c) == CpAuthorised(c) /\ ~\E u \in S : Revokes(u, c.by) /\ Valid(S, u)
+\* v takes a checkpoint only when it holds what it names, and keeps only
+\* its newest (a later issue, or any valid one in place of one no longer
+\* valid: an undelegated signer's).
+CpTakes(v, c) ==
+    /\ c # hcp[v]
+    /\ hcp[v] = NoCp \/ c.at > hcp[v].at \/ ~CpValid(seen[v], hcp[v])
+    /\ CpValid(seen[v], c)
+    /\ EntriesOf(c.head) \subseteq seen[v]
+    /\ (c.iss => icrl[v])
+Lapsed(c) == clock >= c.at + Life
+\* v's newest checkpoint is valid and has not lapsed (mutant ignore-lapse:
+\* however old).
+Fresh(v) == hcp[v] # NoCp /\ CpValid(seen[v], hcp[v]) /\ (~Lapsed(hcp[v]) \/ Mutant = "ignore-lapse")
+
 \* The keys v admits now (the issuer's CRL and status may only shrink this).
-Admit(v) ==
+LogAdmit(v) ==
     IF Mutant = "admit-from-seen"
     THEN {k \in Keys : (\E e \in seen[v] : e.it.op \in {"add", "use"} /\ e.it.subj = k /\ Valid(seen[v], e)) /\ ~Removed(v, k)}
     ELSE {k \in AddsIn(copy[v]) : ~Removed(v, k)}
+\* Under checkpoints: nothing while v's newest checkpoint has lapsed (or it
+\* holds none), nothing once it holds the CRL of issuers (every leaf is
+\* the revoked issuer's).
+Admit(v) ==
+    IF ~Checkpoints THEN LogAdmit(v)
+    ELSE IF Fresh(v) /\ ~icrl[v] THEN LogAdmit(v) ELSE {}
 
 TypeOK ==
     /\ log \in Seq(Items)
@@ -186,6 +246,13 @@ TypeOK ==
     /\ seen \in [V -> SUBSET signed]
     /\ copy \in [V -> Seq(Items)]
     /\ sess \in [V -> SUBSET Keys]
+    /\ clock \in 0..MaxTime
+    /\ cps \subseteq [head : Seq(Items), iss : BOOLEAN, at : 0..MaxTime, by : Signers]
+    /\ renewed \subseteq cps
+    /\ hcp \in [V -> cps \cup {NoCp}]
+    /\ irevAt \in 0..NoTime
+    /\ rmAt \in [Keys -> 0..NoTime]
+    /\ icrl \in [V -> BOOLEAN]
 
 Init ==
     /\ log = <<>>
@@ -197,6 +264,13 @@ Init ==
     /\ seen = [v \in V |-> {}]
     /\ copy = [v \in V |-> <<>>]
     /\ sess = [v \in V |-> {}]
+    /\ clock = 0
+    /\ cps = {}
+    /\ renewed = {}
+    /\ hcp = [v \in V |-> NoCp]
+    /\ irevAt = NoTime
+    /\ rmAt = [k \in Keys |-> NoTime]
+    /\ icrl = [v \in V |-> FALSE]
 
 \* An honest signer appends i to the canonical log (it held the head; the
 \* honest issuer's compare-and-set took it, and refuses a use past its
@@ -207,7 +281,8 @@ Append1(i) ==
     /\ (i.op = "use" /\ Mutant # "redeem-after-expiry" => Len(log) < expiry[i.by])
     /\ signed' = signed \cup {Entry(log, i)}
     /\ log' = Append(log, i)
-    /\ UNCHANGED <<stolen, forged, stale, expiry, seen, copy, sess>>
+    /\ rmAt' = IF i.op = "rm" THEN [rmAt EXCEPT ![i.subj] = clock] ELSE rmAt
+    /\ UNCHANGED <<clock, cps, renewed, hcp, irevAt, icrl, stolen, forged, stale, expiry, seen, copy, sess>>
 
 Once(i) == i \notin Range(log)
 Added(k) == Has(log, "add", k) \/ Has(log, "use", k)
@@ -232,7 +307,7 @@ Expire(j) ==
     /\ expiry[j] = Never
     /\ Has(log, "inv", j)
     /\ expiry' = [expiry EXCEPT ![j] = Len(log)]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, seen, copy, sess>>
+    /\ UNCHANGED <<cpVars, log, signed, stolen, forged, stale, seen, copy, sess>>
 
 \* An honest signer whose copy is stale signs i on an older prefix; the
 \* honest issuer refuses it (the head moved) and the signer re-signs on the
@@ -243,13 +318,13 @@ StaleSign(s, k, n) ==
     /\ Authorised(Take(log, n), Item("add", k, s))
     /\ signed' = signed \cup {Entry(Take(log, n), Item("add", k, s))}
     /\ stale' = TRUE
-    /\ UNCHANGED <<log, stolen, forged, expiry, seen, copy, sess>>
+    /\ UNCHANGED <<cpVars, log, stolen, forged, expiry, seen, copy, sess>>
 
 \* The attacker takes an admin key, the old root, or a one-shot key.
 Steal(a) ==
     /\ a \notin stolen
     /\ stolen' = stolen \cup {a}
-    /\ UNCHANGED <<log, signed, forged, stale, expiry, seen, copy, sess>>
+    /\ UNCHANGED <<cpVars, log, signed, forged, stale, expiry, seen, copy, sess>>
 
 \* The attacker signs any item of ForgeOps with the issuer key, its own key
 \* or a stolen key, on any prefix of a chain that exists (a fork, or a
@@ -261,7 +336,7 @@ Forge(p, o, k, b) ==
     /\ b \in {Iss, X} \cup stolen
     /\ signed' = signed \cup {Entry(p, Item(o, k, b))}
     /\ forged' = forged + 1
-    /\ UNCHANGED <<log, stolen, stale, expiry, seen, copy, sess>>
+    /\ UNCHANGED <<cpVars, log, stolen, stale, expiry, seen, copy, sess>>
 
 \* Lane RH2, the verifier after its check (client/orgid Verifier.TakeLog,
 \* Identity's log.jsonl): entries a verifier takes mid-session re-check
@@ -277,17 +352,27 @@ Deliver(v, e) ==
     /\ e \notin seen[v]
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(Append(e.log, e.it))]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
+    /\ UNCHANGED <<cpVars, log, signed, stolen, forged, stale, expiry>>
     /\ Recheck(v)
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
 \* An honest carrier (a session with a member that holds the canonical
 \* log: every session exchanges heads end to end) gives v the whole log.
+\* Lane CHECKPOINT: the same session carries the CRL of issuers and the
+\* honest signers' checkpoints, which v takes by its rule.
 Sync(v) ==
-    /\ ~(EntriesOf(log) \subseteq seen[v])
+    /\ \/ ~(EntriesOf(log) \subseteq seen[v])
+       \/ irev /\ ~icrl[v]
+       \/ \E c \in renewed : CpTakes(v, c)
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(log)]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
+    /\ icrl' = [icrl EXCEPT ![v] = @ \/ irev]
+    /\ hcp' = [hcp EXCEPT ![v] = \* the newest honest one it then holds what it names of
+                  LET T == {c \in renewed : CpValid(seen'[v], c) /\ (c.iss => icrl'[v])
+                                            /\ EntriesOf(c.head) \subseteq seen'[v]
+                                            /\ (@ = NoCp \/ c.at > @.at \/ ~CpValid(seen'[v], @))}
+                  IN IF T = {} THEN @ ELSE CHOOSE c \in T : \A d \in T : d.at <= c.at]
+    /\ UNCHANGED <<clock, cps, renewed, irevAt, rmAt, log, signed, stolen, forged, stale, expiry>>
     /\ Recheck(v)
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
 \* v admits k's session: k's holder proved its key (rootheld.pv); the log
 \* admits k.
@@ -295,7 +380,7 @@ Open(v, k) ==
     /\ k \in Admit(v)
     /\ k \notin sess[v]
     /\ sess' = [sess EXCEPT ![v] = @ \cup {k}]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry, seen, copy>>
+    /\ UNCHANGED <<cpVars, log, signed, stolen, forged, stale, expiry, seen, copy>>
 
 \* v restarts: its sessions end; it reads back every entry it held, on
 \* every branch (log.jsonl), never fewer (mutant restart-forgets: a copy
@@ -304,7 +389,71 @@ Restart(v) ==
     /\ seen' = [seen EXCEPT ![v] = IF Mutant = "restart-forgets" THEN EntriesOf(copy[v]) ELSE @]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
     /\ sess' = [sess EXCEPT ![v] = {}]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
+    /\ UNCHANGED <<cpVars, log, signed, stolen, forged, stale, expiry>>
+
+\* Lane CHECKPOINT. An honest signer (the root, or an admin delegated on
+\* the canonical log) signs a checkpoint of the head it holds and of the
+\* CRL of issuers it holds (both the canonical ones: an honest signer's
+\* copy, nfltr daemon's renewal). Mutants: renew-old-head extends its last
+\* checkpoint's time without naming the current head; omit-removal names
+\* the longest prefix without its removals.
+NoRm(p) == ~\E i \in DOMAIN p : p[i].op = "rm"
+RenewHead(s) ==
+    CASE Mutant = "renew-old-head" /\ \E c \in renewed : c.by = s ->
+            (CHOOSE c \in renewed : c.by = s /\ \A d \in renewed : d.by = s => d.at <= c.at).head
+      [] Mutant = "omit-removal" ->
+            Take(log, CHOOSE n \in 0..Len(log) : NoRm(Take(log, n)) /\ \A m \in 0..Len(log) : NoRm(Take(log, m)) => m <= n)
+      [] OTHER -> log
+Renew(s) ==
+    /\ Checkpoints
+    /\ s \notin stolen
+    /\ ~\E c \in renewed : c.by = s /\ c.at = clock \* at most once a tick
+    /\ CpAuthorised(Cp(log, irev, clock, s))
+    /\ Cp(RenewHead(s), irev, clock, s) \notin cps
+    /\ cps' = cps \cup {Cp(RenewHead(s), irev, clock, s)}
+    /\ renewed' = renewed \cup {Cp(RenewHead(s), irev, clock, s)}
+    /\ UNCHANGED <<clock, hcp, irevAt, rmAt, icrl, log, signed, stolen, forged, stale, expiry, seen, copy, sess>>
+
+\* The attacker signs a checkpoint with the issuer key, its own key or a
+\* stolen key, naming any chain that exists, dated the last tick (the
+\* latest lapse: an earlier date is weaker), sharing MaxForge.
+ForgeCp(h, r, t, b) ==
+    /\ Checkpoints
+    /\ forged < MaxForge
+    /\ b \in {Iss, X} \cup stolen
+    /\ cps' = cps \cup {Cp(h, r, t, b)}
+    /\ forged' = forged + 1
+    /\ UNCHANGED <<clock, renewed, hcp, irevAt, rmAt, icrl, log, signed, stolen, stale, expiry, seen, copy, sess>>
+
+\* The relay hands v a checkpoint; v takes it by its rule (CpTakes).
+DeliverCp(v, c) ==
+    /\ CpTakes(v, c)
+    /\ hcp' = [hcp EXCEPT ![v] = c]
+    /\ UNCHANGED <<clock, cps, renewed, irevAt, rmAt, icrl, log, signed, stolen, forged, stale, expiry, seen, copy>>
+    /\ Recheck(v)
+
+\* The root revokes the issuer (nfltr org issuer revoke): its CRL of issuers.
+RevokeIssuer ==
+    /\ Checkpoints
+    /\ ~irev
+    /\ irevAt' = clock
+    /\ UNCHANGED <<clock, cps, renewed, hcp, icrl, rmAt, log, signed, stolen, forged, stale, expiry, seen, copy, sess>>
+
+\* The relay hands v the CRL of issuers (or withholds it).
+DeliverIcrl(v) ==
+    /\ irev
+    /\ ~icrl[v]
+    /\ icrl' = [icrl EXCEPT ![v] = TRUE]
+    /\ UNCHANGED <<clock, cps, renewed, hcp, irevAt, rmAt, log, signed, stolen, forged, stale, expiry, seen, copy>>
+    /\ Recheck(v)
+
+\* Time passes; a session whose checkpoint lapses is cut (as a removal's).
+Tick ==
+    /\ Checkpoints
+    /\ clock < MaxTime
+    /\ clock' = clock + 1
+    /\ UNCHANGED <<cps, renewed, hcp, irevAt, rmAt, icrl, log, signed, stolen, forged, stale, expiry, seen, copy>>
+    /\ sess' = [v \in V |-> IF Mutant = "keep-session" THEN sess[v] ELSE sess[v] \cap Admit(v)']
 
 Subjects(o) == CASE o \in {"dlg", "undlg"} -> Admins \cup {X}
                  [] o = "inv" -> OneShot
@@ -328,9 +477,18 @@ Next ==
     \/ \E v \in V : Sync(v)
     \/ \E v \in V, k \in Keys : Open(v, k)
     \/ \E v \in V : Restart(v)
+    \/ \E s \in Honest : Renew(s)
+    \/ \E h \in Prefixes, r \in BOOLEAN, b \in Signers : ForgeCp(h, r, MaxTime, b)
+    \/ \E v \in V : \E c \in cps : DeliverCp(v, c)
+    \/ RevokeIssuer
+    \/ \E v \in V : DeliverIcrl(v)
+    \/ Tick
 
 Spec == Init /\ [][Next]_vars
 LiveSpec == Spec /\ \A v \in V : WF_vars(Sync(v))
+\* Lane CHECKPOINT: an admin (here the root) renews, and an honest carrier
+\* reaches every verifier.
+CpLiveSpec == LiveSpec /\ WF_vars(Renew(TrueRoot(log)))
 
 -----------------------------------------------------------------------------
 \* Ground truth, independent of the verifier's rule (and of its mutants):
@@ -413,6 +571,31 @@ SessionsAdmitted == \A v \in V : sess[v] \subseteq Admit(v)
 \* reads back every one (log.jsonl), so a removal it saw keeps denying.
 SeenKept == [][\A v \in V : seen[v] \subseteq seen'[v]]_vars
 
+\* 6. (lane CHECKPOINT) The bound. A Life after a removal of k entered the
+\* canonical log (or after the root revoked the issuer), no verifier
+\* admits k (anyone), whatever the relay and the issuer withhold, unless
+\* the checkpoint that keeps it fresh is a stolen key's (the residual of a
+\* stolen admin key, as for its entries, until its undelegation reaches
+\* the verifier). Every honest checkpoint issued after the removal names
+\* it; every one issued before has lapsed.
+StolenFresh(v) == Fresh(v) /\ hcp[v].by \in stolen
+CheckpointBound ==
+    \A v \in V : \A k \in Admit(v) :
+        \/ StolenFresh(v)
+        \/ /\ clock < irevAt + Life
+           /\ clock < rmAt[k] + Life
+\* 7. (lane CHECKPOINT) A checkpoint a verifier takes is the root's or a
+\* delegated admin's of the head it names (never the issuer's, the relay's
+\* or the attacker's own key).
+CheckpointSigner ==
+    \A v \in V : hcp[v] # NoCp /\ CpValid(seen[v], hcp[v]) =>
+        \/ hcp[v].by = TrueRoot(hcp[v].head)
+        \/ hcp[v].by \in Admins /\ TrueDlg(hcp[v].head, hcp[v].by)
+\* 8. (lane CHECKPOINT, liveness) No admission needs a checkpoint newer
+\* than the life allows: when an admin renews and an honest carrier
+\* reaches every verifier, each holds a fresh checkpoint for good.
+RenewedStaysFresh == <>[](\A v \in V : Fresh(v))
+
 -----------------------------------------------------------------------------
 \* Witnesses: each must be violated (reachable).
 W_AdminAdmits == ~\E v \in V : \E i \in DOMAIN copy[v] :
@@ -439,4 +622,13 @@ W_SessionOpen == ~\E v \in V : sess[v] # {}
 \* The stolen old root's entry, after a rotate the verifier saw, refused.
 W_OldRootRefused == ~\E v \in V : \E e \in seen[v] :
     e.it.by = R0 /\ R0 \in stolen /\ (\E u \in seen[v] : u.it.op = "rot") /\ EntriesOf(e.log) \subseteq seen[v] /\ ~Valid(seen[v], e)
+\* Lane CHECKPOINT: a logged key refused only because the newest checkpoint lapsed.
+W_CpLapsed == ~\E v \in V :
+    hcp[v] # NoCp /\ CpValid(seen[v], hcp[v]) /\ Lapsed(hcp[v]) /\ ~icrl[v] /\ LogAdmit(v) # {}
+\* A key admitted under a renewed checkpoint (issued after the clock moved).
+W_CpRenewedAdmits == ~\E v \in V : Admit(v) # {} /\ hcp[v].at > 0
+\* A revoked issuer refused through the checkpoint: v took one naming the CRL of issuers.
+W_CpCarriesIssuers == ~\E v \in V : hcp[v].iss /\ icrl[v] /\ LogAdmit(v) # {}
+\* An attacker's checkpoint delivered and refused.
+W_CpForgedRefused == ~\E c \in cps : c.by \in {Iss, X} /\ \E v \in V : EntriesOf(c.head) \subseteq seen[v] /\ ~CpTakes(v, c)
 =============================================================================

@@ -6,8 +6,10 @@
 # client/orglog).
 #   check     TLC on spec/rootheld/MemberLog.cfg and the rotation, one-shot
 #             and delegation configs: every invariant.
-#   full      the same on MemberLogTwo.cfg, two verifiers (nightly: make spec-traces).
-#   live      TLC on spec/rootheld/MemberLogLive.cfg: RemovalTakesEffect.
+#   full      the same on MemberLogTwo.cfg, two verifiers, and
+#             MemberLogCheckpointFull.cfg, three ticks (nightly: make spec-traces).
+#   live      TLC on spec/rootheld/MemberLogLive.cfg: RemovalTakesEffect, and
+#             MemberLogCheckpointLive.cfg: RenewedStaysFresh (lane CHECKPOINT).
 #   mutants   each line of spec/rootheld/mutants.txt must be caught.
 #   witnesses each W_* must be violated (reachable).
 #   coverage  check with -coverage 1; fails on an action never taken.
@@ -32,7 +34,7 @@ trap 'st=$?; "$cicache" end "$CICACHE_STAGE" $st || st=1; rm -rf "$work"; exit $
 . "$PWD/scripts/pool.sh"
 dir=spec/rootheld
 spec=MemberLog
-temporal="RemovalTakesEffect"
+temporal="RemovalTakesEffect RenewedStaysFresh"
 actprops="SeenKept"
 mfile=mutants.txt
 # Sync is a Deliver of the canonical head, apart only for its fairness
@@ -42,9 +44,9 @@ mfile=mutants.txt
 # new one; mutant restart-forgets (caught by SeenKept) shows it taken.
 covskip="Sync|Restart"
 # <witness>[:<cfg>]: a witness and the config it is reached on (MemberLog.cfg by default).
-witnesses="W_AdminAdmits W_SessionOpen W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg"
+witnesses="W_AdminAdmits W_SessionOpen W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg W_CpLapsed:MemberLogCheckpoint.cfg W_CpRenewedAdmits:MemberLogCheckpoint.cfg W_CpCarriesIssuers:MemberLogCheckpoint.cfg W_CpForgedRefused:MemberLogCheckpoint.cfg"
 # The configs check runs, and coverage sums: an action is taken when one of them takes it.
-checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg"
+checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg MemberLogCheckpoint.cfg"
 tlc() {
 	cfg_=$1
 	shift
@@ -169,6 +171,9 @@ CONSTANTS
     MaxForge = 0
     ForgeOps = {}
     Rotation = TRUE
+    Checkpoints = FALSE
+    Life = 0
+    MaxTime = 0
     Mutant = "none"
 INIT TraceInit
 NEXT TraceNext
@@ -239,12 +244,12 @@ checkall() { for c in $checks; do run $c || return 1; done; }
 
 case ${1:-} in
 check) checkall ;;
-full) run MemberLogTwo.cfg ;;
-live) run MemberLogLive.cfg ;;
+full) run MemberLogTwo.cfg && run MemberLogCheckpointFull.cfg ;;
+live) run MemberLogLive.cfg && run MemberLogCheckpointLive.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
 coverage) coverage ;;
 traces) traces ;;
-ci) checkall && run MemberLogLive.cfg && mutants && witnesses && coverage && traces ;;
+ci) checkall && run MemberLogLive.cfg && run MemberLogCheckpointLive.cfg && mutants && witnesses && coverage && traces ;;
 *) sed -n '4,17p' "$0" >&2; exit 2 ;;
 esac
