@@ -58,10 +58,13 @@ RH3's report names what is left).
 
 Witnesses (each must be violated): `WitnessOpened`,
 `WitnessExpiredClosed`, `WitnessRevokedClosed`, `WitnessStaleClosed`,
-`WitnessTwoApprovals` (two approvals for one principal and service),
 `WitnessIssuerSigned` (the issuer's own grant exists, and is refused).
-`Grant.cfg`: 3,845,674 distinct states, 14 s; all 12 mutants caught;
-every witness reached; `-coverage 1` every action.
+`Grant.cfg` (two principals, two services, one request): 21,586 distinct
+states, under a second; all 12 mutants caught; every witness reached;
+`-coverage 1` every action. (Two requests, 3,845,674 states, added 250 s
+to `make ci` and no mutant: the extension-is-a-new-request witness it
+reached is the request id's, which `RevokeBound` and the approval's own
+`until` already cover.)
 
 ## Environment assumptions
 
