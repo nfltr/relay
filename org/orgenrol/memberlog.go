@@ -21,6 +21,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/nfltr/relay/client/orglog"
@@ -202,6 +204,22 @@ func joinEntry(l *orglog.Log, invite string, key ed25519.PrivateKey, name string
 	if err != nil {
 		return nil, err
 	}
+	if strings.HasSuffix(name, "-") {
+		name = freeName(l.State(), name)
+	}
 	prev, n := l.Head()
 	return orgpki.SignLogEntry(ik, orgpki.LogID(l), prev, n, orglog.OpJoin, orglog.Join{Key: mk, Machine: name}, now)
+}
+
+// freeName is the first prefix<n>, n from 1, no live machine of st holds.
+func freeName(st *orglog.State, prefix string) string {
+	taken := map[string]bool{}
+	for _, m := range st.Machines {
+		taken[m.Machine] = true
+	}
+	for n := 1; ; n++ {
+		if name := prefix + strconv.Itoa(n); !taken[name] {
+			return name
+		}
+	}
 }
