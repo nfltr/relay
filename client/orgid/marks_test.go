@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"math/big"
+	"os"
 	"path/filepath"
 	"testing"
 	"time"
@@ -58,5 +59,25 @@ func TestMarksHoldAcrossARestart(t *testing.T) {
 	}
 	if took, err := again.TakeCRL(o.crl(t, now), o.iss.Raw, now); err != nil || !took {
 		t.Errorf("the issuer's next list: %v %v", took, err)
+	}
+}
+
+// A fresh process's Load of a directory whose marks hold what it takes
+// writes nothing: the marks file is rewritten (and fsynced) only when a
+// floor moves. Every organisation-mode client open loads the identity, and
+// that fsync was its largest cost (lane CATOPEN: nfltr cat's first byte).
+func TestLoadOfUnchangedMarksWritesNothing(t *testing.T) {
+	now := time.Now()
+	o := newTestOrg(t, now)
+	dir := filepath.Join(t.TempDir(), "cli")
+	o.enrolDir(t, dir, "cli", now, "db")
+	load(t, dir) // the first process of the enrolment keeps the marks
+	before, err := os.Stat(filepath.Join(dir, MarksFile))
+	check(t, err)
+	load(t, dir)
+	after, err := os.Stat(filepath.Join(dir, MarksFile))
+	check(t, err)
+	if !os.SameFile(before, after) {
+		t.Error("a Load that moved no floor rewrote the marks file")
 	}
 }

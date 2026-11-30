@@ -4,6 +4,7 @@
 package orgid
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -82,7 +83,11 @@ func KeepMarks(dir string, v *Verifier, r *Rules) error {
 	if err != nil {
 		return err
 	}
-	return writeFile(filepath.Join(dir, MarksFile), b)
+	path := filepath.Join(dir, MarksFile)
+	if old, err := os.ReadFile(path); err == nil && bytes.Equal(old, b) { // #nosec G304 -- a file of the machine's own directory
+		return nil // no floor moved: a fresh process's Load (TestLoadOfUnchangedMarksWritesNothing)
+	}
+	return writeFile(path, b)
 }
 
 func maxTime(a, b time.Time) time.Time {
