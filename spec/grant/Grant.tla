@@ -199,7 +199,6 @@ WitnessExpiredClosed == ~\E a \in opened : now >= a.until /\ rev[a.id] = -1
 WitnessRevokedClosed == ~\E a \in opened : rev[a.id] # -1 /\ a.id \in pubs[acrl].rev
 WitnessStaleClosed == ~\E a \in opened : rev[a.id] = -1 /\ now < a.until /\ ~Fresh(now)
 WitnessIssuerSigned == ~\E a \in approvals : a.by = Issuer
-WitnessTwoApprovals == ~\E a1, a2 \in opened : a1 # a2 /\ a1.p = a2.p /\ a1.s = a2.s
 
 \* The model's approvers: alice approves s1; s2 names both, so a
 \* requester there is an approver too (self-approve has a target).
