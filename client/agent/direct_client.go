@@ -55,7 +55,7 @@ type DirectClientConfig struct {
 	// (machine names) left out, answered: a group dial's first control
 	// exchange toward an instance (nfltr
 	// docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
-	// group dial"); or by name (<where>/<service>, pb.TCPData.name), an
+	// group dial"); or by name (<where>/<service>, pb.TCPData.Name), an
 	// open by name's that the machine took. nil: group-dialled and
 	// name-dialled sessions stay relayed.
 	RelayedGroup func(ctx context.Context, name string, exclude []string) (net.Conn, error)

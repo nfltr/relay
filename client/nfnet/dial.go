@@ -273,7 +273,7 @@ func answered(ctx context.Context, ls *dataplane.Session) error {
 
 // nameUnresolved is err, an open's refusal, saying so when the relay
 // refused an open by name as one naming no agent: a relay before
-// pb.TCPData.name (relay-server r98) does not resolve names at the open.
+// pb.TCPData.Name (relay-server r98) does not resolve names at the open.
 // No other path is tried (nfltr cat-parity "Lane CATOPEN4").
 func nameUnresolved(t Target, err error) error {
 	e, ok := errors.AsType[*Error](err)
