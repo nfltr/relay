@@ -1230,11 +1230,12 @@ machine. The log's order, forks and undelegation are state:
 | # | query | result |
 |---|---|---|
 | 1 | admission by a rule only for a key a delegated signer enrolled under that person, machine and group, by a rule the root signed | holds |
-| 2 | admission by a grant only for what an approver the root named for that service approved | holds |
+| 2 | admission by a grant only for what an approver the root named for that service, or one who approves any (an admin key the root delegated, a machine of the owner; lane ADMINANY2), approved | holds |
 | 3 | a session admitted by a rule is its key holder's (that key opened that service) | holds |
 | 4 | the same for a grant | holds |
 | 5 | a session secret sent to an admitted key is never the attacker's | holds |
 | 6-8 | witnesses: a root-enrolled member by a rule, an admin-enrolled member by a rule, a member by a grant | reachable |
+| 11 | witness: a grant of a service the root named no approver for, on an admin's or the owner's approval | reachable |
 
 | mutant | puts back | fails |
 |---|---|---|
@@ -1242,6 +1243,8 @@ machine. The log's order, forks and undelegation are state:
 | `delegate-unchecked` | a membership signer taken without the root's delegation | 1, 3, 5 |
 | `approver-issuer` | the approvers list taken under the issuer key | 2 |
 | `grant-issuer` | an issuer-signed grant admits (today's `orgid.checkGrant`) | 2 |
+| `admin-unchecked` | an approver taken as an admin without the root's delegation of its key | 2 |
+| `owner-any-person` | any member's approval taken as the owner's | 2 |
 
 Bindings `BIND:rh.*` are listed in the model: `rh.dlgroot` and
 `rh.notissuer` have their rows in `client/orglog/rootheld_bindings_test.go`

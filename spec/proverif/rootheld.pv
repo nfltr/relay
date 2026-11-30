@@ -70,12 +70,12 @@ fun aenc(bitstring, bitstring): bitstring.
 reduc forall m: bitstring, s: skey; adec(aenc(m, pk(s)), s) = m.
 
 const lDlg, lMember, lApprover, lRule, lFresh, lReq, lAppr, lGrant, lSess, lCp: bitstring.
-const bob, carol, alice, h: bitstring.
-const mB, mC, mA: bitstring.          (* machine names *)
+const bob, carol, alice, dave, owner, h: bitstring.
+const mB, mC, mA, mD, mO: bitstring.  (* machine names *)
 const sv1, sv2: bitstring.            (* sv1 by grant, sv2 by rule *)
 const gOps, gDev: bitstring.
 
-free kroot, kAd, kA, kB, kC: skey [private].
+free kroot, kAd, kA, kB, kC, kO: skey [private].
 free kiss: skey.                      (* the issuer's key: the attacker's *)
 free kM: skey.                        (* the attacker's own machine key *)
 
@@ -84,6 +84,7 @@ event RuleSigned(bitstring, bitstring).                        (* group, service
 event Opened(bitstring, bitstring).                            (* key, service: its holder opened *)
 event Approved(bitstring, bitstring, bitstring, bitstring, bitstring). (* approver, p, s, d, r *)
 event ApproverNamed(bitstring, bitstring).                    (* service, person: the root named them *)
+event AnyApprover(bitstring).                                 (* person: approves any service (an admin the root delegated, the owner) *)
 event AdmittedByRule(bitstring, bitstring, bitstring, bitstring, bitstring). (* p, m, key, g, s *)
 event AdmittedByGrant(bitstring, bitstring, bitstring, bitstring, bitstring). (* p, key, s, d, r *)
 event SessKey(bitstring, bitstring, bitstring).                (* p, key, the session secret *)
@@ -126,9 +127,18 @@ let AgentRule =
     event SessKey(p, pkp, sk);
     out(c, aenc(sk, pkp))).
 
+(* A session admitted by a grant. *)
+let Admit(p: bitstring, pkp: bitstring, s: bitstring, d: bitstring, r: bitstring) =
+  new sk: bitstring;
+  event AdmittedByGrant(p, pkp, s, d, r);
+  event SessKey(p, pkp, sk);
+  out(c, aenc(sk, pkp)).
+
 (* Admission by a grant: the requester's member entry as above; the
    approval under a key a member entry binds to the approver; the
-   approver named by the root for the service. *)
+   approver named by the root for the service, or one who approves any
+   (lane ADMINANY2): a key the root delegated as an admin's, or a machine
+   of the owner. *)
 let AgentGrant =
   !(new ch: bitstring; out(c, ch);
     in(c, (s: bitstring, pkp: bitstring, pf: bitstring, mem: bitstring, dp: bitstring,
@@ -138,17 +148,17 @@ let AgentGrant =
     let (=lMember, p: bitstring, m: bitstring, =pkp, g: bitstring) = checksign(mem, ak) in
     let (=lReq, r: bitstring, =p, =s, d: bitstring) = req in
     (
-      let (=lDlg, aak: bitstring) = checksign(adp, pk(kroot)) in          (* NOT:grant-issuer *)
-      let (=lMember, ap1: bitstring, am: bitstring, apk: bitstring, ag: bitstring) = checksign(amem, aak) in  (* NOT:grant-issuer *)
-      if checksign(ap, apk) = (lAppr, req) then                           (* NOT:grant-issuer *)
+      ((* ONLY:grant-issuer *) let (=lGrant, =p, =s, =d, =r) = checksign(gr, pk(kiss)) in Admit(p, pkp, s, d, r)) |
+      let (=lDlg, aak: bitstring) = checksign(adp, pk(kroot)) in
+      let (=lMember, ap1: bitstring, am: bitstring, apk: bitstring, ag: bitstring) = checksign(amem, aak) in
+      if checksign(ap, apk) = (lAppr, req) then
       let polk = pk(kroot) in                                             (* NOT:approver-issuer *)
       (* ONLY:approver-issuer *) let polk = pk(kiss) in
-      let (=lApprover, =s, =ap1) = checksign(pol, polk) in                (* NOT:grant-issuer *)
-      (* ONLY:grant-issuer *) let (=lGrant, =p, =s, =d, =r) = checksign(gr, pk(kiss)) in
-      new sk: bitstring;
-      event AdmittedByGrant(p, pkp, s, d, r);
-      event SessKey(p, pkp, sk);
-      out(c, aenc(sk, pkp))
+      (let (=lApprover, =s, =ap1) = checksign(pol, polk) in Admit(p, pkp, s, d, r))
+      | (let (=lDlg, =apk) = checksign(pol, pk(kroot)) in Admit(p, pkp, s, d, r))     (* NOT:admin-unchecked *)
+      | ((* ONLY:admin-unchecked *) let (=lDlg, =apk) = getmsg(pol) in Admit(p, pkp, s, d, r))
+      | (if ap1 = owner then Admit(p, pkp, s, d, r))                    (* NOT:owner-any-person *)
+      | ((* ONLY:owner-any-person *) Admit(p, pkp, s, d, r))
     )).
 
 (* The root and the admin sign checkpoints of what they hold (fresh
@@ -175,9 +185,11 @@ let AgentCp(o: bitstring) =
 query p: bitstring, m: bitstring, k: bitstring, g: bitstring, s: bitstring;
   event(AdmittedByRule(p, m, k, g, s)) ==> event(Enrolled(p, m, k, g)) && event(RuleSigned(g, s)).
 (* 2. admission by a grant only for what an approver the root named for
-   that service approved: no widening, no other approver *)
+   that service, or one who approves any (an admin, the owner), approved:
+   no widening, no other approver *)
 query a: bitstring, p: bitstring, k: bitstring, s: bitstring, d: bitstring, r: bitstring;
-  event(AdmittedByGrant(p, k, s, d, r)) ==> event(Approved(a, p, s, d, r)) && event(ApproverNamed(s, a)).
+  event(AdmittedByGrant(p, k, s, d, r)) ==> (event(Approved(a, p, s, d, r)) && event(ApproverNamed(s, a)))
+                                         || (event(Approved(a, p, s, d, r)) && event(AnyApprover(a))).
 (* 3. an admitted session is its key holder's: the key opened that service *)
 query p: bitstring, m: bitstring, k: bitstring, g: bitstring, s: bitstring;
   event(AdmittedByRule(p, m, k, g, s)) ==> event(Opened(k, s)).
@@ -195,15 +207,21 @@ query o: bitstring, hd: bitstring, is: bitstring, t: bitstring, l: bitstring;
   event(CpTaken(o, hd, is, t, l)) ==> event(CpSigned(o, hd, is, t, l)).
 (* 10. witness: a checkpoint is taken (reads false) *)
 query o: bitstring, hd: bitstring, is: bitstring, t: bitstring, l: bitstring; event(CpTaken(o, hd, is, t, l)).
+(* 11. witness: a grant to a service whose approvers the root named no one
+   is admitted, on an admin's or the owner's approval (reads false) *)
+query k: bitstring, d: bitstring, r: bitstring; event(AdmittedByGrant(bob, k, sv2, d, r)).
 
 process
-  out(c, pk(kroot)); out(c, pk(kAd)); out(c, pk(kA)); out(c, pk(kB)); out(c, pk(kC));
+  out(c, pk(kroot)); out(c, pk(kAd)); out(c, pk(kA)); out(c, pk(kB)); out(c, pk(kC)); out(c, pk(kO));
   out(c, sign((lDlg, pk(kroot)), kroot));
   out(c, sign((lDlg, pk(kAd)), kroot));
   event Enrolled(alice, mA, pk(kA), gOps); out(c, sign((lMember, alice, mA, pk(kA), gOps), kroot));
   event Enrolled(bob, mB, pk(kB), gDev);   out(c, sign((lMember, bob, mB, pk(kB), gDev), kroot));
   event Enrolled(carol, mC, pk(kC), gDev); out(c, sign((lMember, carol, mC, pk(kC), gDev), kAd));
+  event Enrolled(dave, mD, pk(kAd), gOps); out(c, sign((lMember, dave, mD, pk(kAd), gOps), kroot));
+  event Enrolled(owner, mO, pk(kO), gOps); out(c, sign((lMember, owner, mO, pk(kO), gOps), kroot));
+  event AnyApprover(dave); event AnyApprover(owner);
   event ApproverNamed(sv1, alice); out(c, sign((lApprover, sv1, alice), kroot));
   event RuleSigned(gDev, sv2); out(c, sign((lRule, gDev, sv2), kroot));
-  (Client(kA) | Client(kB) | Client(kC) | Requester | Approver(alice, kA) | Approver(carol, kC) | AgentRule | AgentGrant
+  (Client(kA) | Client(kB) | Client(kC) | Requester | Approver(alice, kA) | Approver(carol, kC) | Approver(dave, kAd) | Approver(owner, kO) | AgentRule | AgentGrant
    | Checkpointer(kroot, h) | Checkpointer(kAd, h) | AgentCp(h))
