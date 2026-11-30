@@ -204,6 +204,7 @@ spec-traces:
 	./scripts/spec-grant.sh traces
 	./scripts/spec-onegroup.sh traces
 	./scripts/spec-rootheld.sh full
+	./scripts/spec-rootheld.sh traces
 spec-cltraces:
 	./scripts/spec.sh cltraces
 spec-astraces:
@@ -255,7 +256,7 @@ test-fetch-tla:
 # test fails when a model's ids and its rows differ (in make ci).
 spec-bindings:
 	cd client && go test -count=1 -run 'ModelBindings' ./rpcclient/ ./p2p/ ./agent/ ./capaddr/ ./nf1/ ./orgid/ ./nfnet/ ./appenrol/ ./orgaudit/
-	cd org && go test -count=1 -run 'ModelBindings' ./orgpki/ ./orgissuer/
+	cd org && go test -count=1 -run 'ModelBindings' ./orgpki/ ./orgissuer/ ./orglog/
 
 # test-go-mutants (in make ci, about a minute): every planted bug of a Go
 # mutant list (client/agent/testdata/org_mutants.txt: the agent's
@@ -297,7 +298,8 @@ GO_MUTANT_LISTS = \
 	org/orgpki/testdata/mutants.txt \
 	org/orgmachine/testdata/mutants.txt \
 	org/orgenrol/testdata/mutants.txt \
-	org/orgissuer/testdata/mutants.txt
+	org/orgissuer/testdata/mutants.txt \
+	org/orglog/testdata/mutants.txt
 .PHONY: test-go-mutants check-go-mutants
 test-go-mutants:
 	for l in $(GO_MUTANT_LISTS); do ./scripts/go-mutants.sh $$l || exit 1; done
@@ -370,9 +372,9 @@ spec-appenrol-traces:
 spec-onegroup-ci:
 	./scripts/spec-onegroup.sh ci
 
-# spec-rootheld-ci (in make ci): the root-held member log, a design
-# (spec/rootheld/README.md): every invariant, mutant, witness, coverage and
-# the liveness config.
+# spec-rootheld-ci (in make ci): the root-held member log
+# (spec/rootheld/README.md): every invariant, mutant, witness, coverage, the
+# liveness config and org/orglog's traces against TraceMemberLog.tla.
 .PHONY: spec-rootheld-ci
 spec-rootheld-ci:
 	./scripts/spec-rootheld.sh ci

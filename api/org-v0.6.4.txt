@@ -1,2 +1,3 @@
 Compatible changes:
 - ./orgmachine.(*Machine).ReserveAudit: added
+- package github.com/nfltr/relay/org/orglog: added

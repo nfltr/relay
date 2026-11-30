@@ -25,6 +25,7 @@ TARGETS=(
 	"client ./capaddr FuzzParse"
 	"client ./nfnet FuzzParseTarget"
 	"client ./dgram FuzzReadFrame"
+	"org ./orglog FuzzParse"
 )
 # Every fuzz target of the repository, by package, is in TARGETS and
 # nothing else is: go test -fuzz passes on a name that matches nothing.

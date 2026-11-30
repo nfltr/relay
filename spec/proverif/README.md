@@ -1236,8 +1236,23 @@ machine. The log's order, forks and undelegation are state:
 | `approver-issuer` | the approvers list taken under the issuer key | 2 |
 | `grant-issuer` | an issuer-signed grant admits (today's `orgid.checkGrant`) | 2 |
 
-Bindings `BIND:rh.*` are listed in the model; lane RH2 adds their rows
-with the code.
+Bindings `BIND:rh.*` are listed in the model: `rh.dlgroot` and
+`rh.notissuer` have their rows in `org/orglog/rootheld_bindings_test.go`
+`TestRootHeldModelBindings` (lane RH1: an admin's machine add re-signed by
+an undelegated machine key, by a key the log does not hold, by the issuer
+key, and a delegation signed by an admin, each refused); lane RH2 adds the
+verifier's rows.
+
+Not modelled (lane RH1): the invite and add-code keys (one-shot signers).
+An `invite` or `code` entry is a delegated signer's statement that names
+a key and the person (and groups) whose one member entry it may sign:
+the shape of query 1's delegation (`lDlg` naming a signer key), one level
+deeper, with the same queries. What is new about it is state, once and
+before its expiry, which ProVerif's unbounded replication cannot express
+without phases: `spec/rootheld/MemberLog.tla` holds it (`OneShotOnce`,
+`UseBeforeExpiry`, mutants `join-twice`, `redeem-after-expiry`). A
+leaked one-shot key admits one key for its person, as a stolen admin key
+admits what an admin may: no query changes.
 
 ## Code map
 
