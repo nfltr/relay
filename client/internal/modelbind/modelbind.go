@@ -28,16 +28,9 @@ var Pending = map[string]string{
 	// since lane SA3, the grant ids since lane SA4.
 	// spec/proverif/rootheld.pv (a design, lane ROOTHELD): the rows come
 	// with its code lanes (nfltr docs/decisions/root-held-membership-2026-11-28.md):
-	// the member log's since lane RH1 (rh.dlgroot, rh.notissuer: org/orglog
-	// TestRootHeldModelBindings), the verifier's in RH2.
-	"rh.memberkey":  "RH2: the member entry binds exactly the session's key",
-	"rh.apprmember": "RH2: an approval only under a key a member entry binds",
-	"rh.apprpol":    "RH2: the approver the root named for the service",
-	"rh.nogrant":    "RH2: the verifier takes no issuer-signed grant",
-	"rh.grantwho":   "RH2: the request's person is the session key's member's",
-	"rh.grantsvc":   "RH2: the request's service is the one opened",
-	"rh.apprall":    "RH2: the approval is over the whole request",
-	"rh.fresh":      "RH2: the issuer's freshness statement is required",
+	// the member log's since lane RH1 (rh.dlgroot, rh.notissuer: client/orglog
+	// TestRootHeldModelBindings), the verifier's since lane RH2
+	// (client/orgid TestRootHeldVerifierModelBindings).
 }
 
 // Check compares the BIND ids model (a model's source) declares that id
