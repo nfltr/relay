@@ -665,7 +665,11 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 		// The owner's machine may have published a newer CRL of issuers
 		// itself (a revoke this issuer did not publish): kept, not
 		// overwritten.
-		if data, err := latest(ctx, s.Mailbox, orgpki.RootMailbox(s.org), 0); err == nil && newerIssuers(data, rootCert, issuers) != nil {
+		data, err := latest(ctx, s.Mailbox, orgpki.RootMailbox(s.org), 0)
+		if err != nil { // a read that fails (EOF) publishes nothing: it saw no newer one (lane ISSUERPUB)
+			return fmt.Errorf("root: %w", err)
+		}
+		if newerIssuers(data, rootCert, issuers) != nil {
 			err := s.with(func(_ *orgpki.Issuer, st *orgissuer.Store) error {
 				held, err := st.ReadIssuers()
 				if n := newerIssuers(data, rootCert, held); err == nil && n != nil {
