@@ -10,3 +10,5 @@ old-root-signs RevokedRootRefused MemberLogRotate.cfg
 join-twice OneShotOnce MemberLogJoin.cfg
 redeem-after-expiry UseBeforeExpiry MemberLogJoin.cfg
 admin-delegates OnlyRootDelegates MemberLogDlg.cfg
+keep-session SessionsAdmitted
+restart-forgets SeenKept

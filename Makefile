@@ -255,8 +255,8 @@ test-fetch-tla:
 # field of an honest message, as a relay can, and requires a refusal; the
 # test fails when a model's ids and its rows differ (in make ci).
 spec-bindings:
-	cd client && go test -count=1 -run 'ModelBindings' ./rpcclient/ ./p2p/ ./agent/ ./capaddr/ ./nf1/ ./orgid/ ./nfnet/ ./appenrol/ ./orgaudit/
-	cd org && go test -count=1 -run 'ModelBindings' ./orgpki/ ./orgissuer/ ./orglog/
+	cd client && go test -count=1 -run 'ModelBindings' ./rpcclient/ ./p2p/ ./agent/ ./capaddr/ ./nf1/ ./orgid/ ./nfnet/ ./appenrol/ ./orgaudit/ ./orglog/
+	cd org && go test -count=1 -run 'ModelBindings' ./orgpki/ ./orgissuer/
 
 # test-go-mutants (in make ci, about a minute): every planted bug of a Go
 # mutant list (client/agent/testdata/org_mutants.txt: the agent's
@@ -299,7 +299,7 @@ GO_MUTANT_LISTS = \
 	org/orgmachine/testdata/mutants.txt \
 	org/orgenrol/testdata/mutants.txt \
 	org/orgissuer/testdata/mutants.txt \
-	org/orglog/testdata/mutants.txt
+	client/orglog/testdata/mutants.txt
 .PHONY: test-go-mutants check-go-mutants
 test-go-mutants:
 	for l in $(GO_MUTANT_LISTS); do ./scripts/go-mutants.sh $$l || exit 1; done
@@ -374,7 +374,7 @@ spec-onegroup-ci:
 
 # spec-rootheld-ci (in make ci): the root-held member log
 # (spec/rootheld/README.md): every invariant, mutant, witness, coverage, the
-# liveness config and org/orglog's traces against TraceMemberLog.tla.
+# liveness config and client/orglog's traces against TraceMemberLog.tla.
 .PHONY: spec-rootheld-ci
 spec-rootheld-ci:
 	./scripts/spec-rootheld.sh ci

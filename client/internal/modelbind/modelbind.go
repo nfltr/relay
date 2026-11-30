@@ -34,6 +34,10 @@ var Pending = map[string]string{
 	"rh.apprmember": "RH2: an approval only under a key a member entry binds",
 	"rh.apprpol":    "RH2: the approver the root named for the service",
 	"rh.nogrant":    "RH2: the verifier takes no issuer-signed grant",
+	"rh.grantwho":   "RH2: the request's person is the session key's member's",
+	"rh.grantsvc":   "RH2: the request's service is the one opened",
+	"rh.apprall":    "RH2: the approval is over the whole request",
+	"rh.fresh":      "RH2: the issuer's freshness statement is required",
 }
 
 // Check compares the BIND ids model (a model's source) declares that id

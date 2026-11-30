@@ -1237,7 +1237,7 @@ machine. The log's order, forks and undelegation are state:
 | `grant-issuer` | an issuer-signed grant admits (today's `orgid.checkGrant`) | 2 |
 
 Bindings `BIND:rh.*` are listed in the model: `rh.dlgroot` and
-`rh.notissuer` have their rows in `org/orglog/rootheld_bindings_test.go`
+`rh.notissuer` have their rows in `client/orglog/rootheld_bindings_test.go`
 `TestRootHeldModelBindings` (lane RH1: an admin's machine add re-signed by
 an undelegated machine key, by a key the log does not hold, by the issuer
 key, and a delegation signed by an admin, each refused); lane RH2 adds the
