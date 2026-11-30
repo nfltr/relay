@@ -1602,12 +1602,33 @@ refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 | `NothingLost` | rotation drops only lines the issuer holds | `rotate-unacked` |
 | `OneLog` | rotation never starts a new log | `rotate-all` (the last line dropped too) |
 | `OpenIsAdmitted` | every open line is an admitted session's | `refused-as-open` (AuditLogRefused: a refusal written as a session's open) |
-| `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent`, `rotate-drops-open` |
+| `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent` (a session admitted unlisted), `rotate-drops-open` |
+| `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written) |
+
+Lane CATSPEED: an organisation session's open no longer waits for the
+owner file nor serializes its open line with its target's dial. `Intent`
+lists a session id ahead of any session, without the log's lock (the
+owner file is the process's own): a spare (`Log.Reserve`, at a serving
+table's start, `agent.AuditReserver`; and each close lists the next one
+in the write that forgets its session), which an admitted session takes
+(`Admit`; with no spare, `Log.Audit` lists one under the line's hold as
+before). `OpenLine` and the target's `Dial` then run side by side
+(client/agent `serveE2EETCP`) and `Serve` waits for both. The open path
+went from three fsyncs (the owner file, its directory, the line) to one
+(`BenchmarkAuditOpen`: 15 ms to 6-7 ms on an M5 under load;
+`TestAuditTakesTheSpare`, `TestOrgSessionOpenLineBesideTheDial`).
+`Targets` (TRUE only in `AuditLogServe.cfg`: 2 processes, 2 sessions, 1
+rotation, 120k states) models the dial and serving; the other configs
+leave them out (`AuditLog.cfg` 206k states). Not traced: the dial and the
+serving are client/agent's, which has no audit recorder; the agent test
+holds the hold.
 
 Witnesses (violated): `W_LostClose`, `W_CloseThenKilled` (killed between
 its close line and its owner file's prune: recovery writes none),
 `W_IntentOnly` (killed between the owner file and the open line: nothing
-to close), `W_Rotated`, `W_Refused` (AuditLogRefused).
+to close; also a spare no session took), `W_Rotated`, `W_Refused`
+(AuditLogRefused), `W_DialFirst`, `W_LineFirst` and `W_Served`
+(AuditLogServe: the overlap reachable both ways, a session served).
 
 ### Environment assumptions
 
@@ -1622,7 +1643,8 @@ to close), `W_Rotated`, `W_Refused` (AuditLogRefused).
 
 | actions | code |
 |---|---|
-| `Intent`, `OpenLine`, `CloseLine`, `Forget`, `Start` | client/orgaudit/log.go (`Log.Audit`, `Append`, the owner file), its writers org/orgmachine/audit.go and client/orgid/identity.go (`Audit`) |
+| `Intent`, `Admit`, `OpenLine`, `CloseLine`, `Forget`, `Start` | client/orgaudit/log.go (`Log.Audit`, `Log.Reserve`, `takeSpare`, `Append`, the owner file), its writers org/orgmachine/audit.go and client/orgid/identity.go (`Audit`, `ReserveAudit`) |
+| `Dial`, `Serve` | client/agent/org.go (`serveE2EETCP`: the open line beside `dial`, `joinTarget` after both), client/agent/services.go (`NewServiceTable`: `AuditReserver`) |
 | `Refuse` | client/orgaudit/log.go (`Log.Refused`), client/orgid/identity.go and org/orgmachine/audit.go (`AuditRefused`), client/agent/org.go (`orgServerConfig`) |
 | `Recover`, `RecoverDone` | client/orgaudit/log.go (`Log.CloseLost`), org/orgenrol/auditship.go (the keeper's round) |
 | `Ship`, `Rotate` | org/orgenrol/auditship.go (`shipAudit`, `shipOnce`, `unshipped`), client/orgaudit/log.go (`Rotate`) |
