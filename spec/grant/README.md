@@ -51,7 +51,7 @@ RH3's report names what is left).
 | property | means | mutants that break it |
 |---|---|---|
 | GrantedOnly | every open session is its approval's principal and service | `agent-any-principal`, `agent-any-service` |
-| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log or by one who approves any (`AnyApprovers`: an admin the root delegated, the owner's machines; lane ADMINANY2), not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
+| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log or by one who approves any (`AnyApprovers`: an admin key the root delegated, the owner's own machine among them; lane ADMINANY2), not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
 | ExpiryBound | no session is open at or past its approval's `until` | `agent-no-expiry-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
 | RevokeBound | a revoked or denied request's sessions end within `CrlLife` of the revoke, whatever the relay withholds | `agent-no-rev-check`, `revoke-refuses-only`, `stale-list-admits`, `stale-list-keeps` |
 | SessionsEnd (liveness, `GrantLive.cfg`, fair clock) | every grant session ends by the agent's timer, not the client | `expiry-refuses-only` |
