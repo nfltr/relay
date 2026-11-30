@@ -17,6 +17,7 @@ Compatible changes:
 - ./orgid.LogFile: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
+- ./nfnet.Config.LoadOrg: added
 - ./nfnet.NameTarget: added
 - ./nfnet.Target.Where: added
 - ./grpcclient.CloseRelayConnsNotOn: added

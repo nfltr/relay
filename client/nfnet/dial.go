@@ -176,10 +176,7 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 	if t.Kind == AddressTarget {
 		return d.dialNF1(ctx, t, o)
 	}
-	org := d.cfg.Org
-	if o.Plain {
-		org = nil
-	}
+	org := d.orgOf(ctx, o)
 	switch {
 	case d.cfg.Relay == "":
 		return nil, usage("Config.Relay is empty: only an nf1 address names its own relay")
@@ -194,6 +191,36 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 		return err
 	})
 	return c, err
+}
+
+// orgOf is a dial's organisation identity, nil for a plain one: Config.Org,
+// or Config.LoadOrg's, read from here on beside the open (lane CATOPEN5).
+func (d *Dialer) orgOf(ctx context.Context, o DialOptions) func() (*orgid.Identity, error) {
+	switch {
+	case o.Plain || (d.cfg.Org == nil && d.cfg.LoadOrg == nil):
+		return nil
+	case d.cfg.Org != nil:
+		org := d.cfg.Org
+		return func() (*orgid.Identity, error) { return org, nil }
+	}
+	var org *orgid.Identity
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		org, err = d.cfg.LoadOrg()
+	}()
+	return func() (*orgid.Identity, error) {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+		if err != nil {
+			return nil, &Error{Code: CodeAuth, Message: "this machine's organisation identity: " + err.Error(), Err: err}
+		}
+		return org, nil
+	}
 }
 
 // agentID is the open's agent_id: the agent as the relay resolves it, or a
@@ -222,8 +249,8 @@ func openName(t Target) string {
 // out (a group dial): answered before it returns unless o.Early; with org,
 // TLS of organisation mode with the machine t names (or any machine of its
 // group) on it.
-func (d *Dialer) open(ctx context.Context, t Target, org *orgid.Identity, o DialOptions, exclude []string) (*Conn, error) {
-	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: org != nil, Exclude: exclude})
+func (d *Dialer) open(ctx context.Context, t Target, loadOrg func() (*orgid.Identity, error), o DialOptions, exclude []string) (*Conn, error) {
+	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: loadOrg != nil, Exclude: exclude})
 	if err != nil {
 		return nil, err
 	}
@@ -237,9 +264,14 @@ func (d *Dialer) open(ctx context.Context, t Target, org *orgid.Identity, o Dial
 	} else if err := answered(ctx, ls); err != nil {
 		return nil, nameUnresolved(t, err)
 	}
-	if org == nil {
+	if loadOrg == nil {
 		c.s, c.done = ls, ls.Done()
 		return c, nil
+	}
+	org, err := loadOrg()
+	if err != nil {
+		_ = ls.Close()
+		return nil, err
 	}
 	run := c.orgSession(d, ls, t, org, o.Direct)
 	if err := c.handshake(ctx); err != nil {
