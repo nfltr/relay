@@ -13,7 +13,9 @@ require (
 
 require (
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
+	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.29.0 // indirect
+	github.com/nfltr/link/pathswitch v0.1.7-0.20261130063808-8d992e59ef81 // indirect
 	github.com/nfltr/relay/proto v0.23.2 // indirect
 	golang.org/x/net v0.62.0 // indirect
 	golang.org/x/oauth2 v0.38.0 // indirect
