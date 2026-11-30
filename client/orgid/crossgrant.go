@@ -1,0 +1,166 @@
+// Copyright 2026 nfltr
+// SPDX-License-Identifier: Apache-2.0
+
+package orgid
+
+// Cross-organisation grants (nfltr docs/decisions/vendor-access-2026-11-30.md,
+// lane VENDORFLOW2; spec/crossgrant/CrossGrant.tla Open,
+// spec/proverif/crossgrant.pv Admit, BIND:xg.*). A vendor's engineer stays
+// in the vendor's organisation; the customer's root, or an approver the
+// customer's log names for the service, signs an approval (GrantAct) that
+// also names the vendor's organisation (VOrg: the genesis id of the
+// vendor's member log, which pins the vendor's root), the vendor's person
+// or group, a start, an end at most MaxCrossGrantLife after its signing,
+// and that every session is recorded (RecSessions). The customer's issuer
+// carries it in a grant certificate for the engineer's key, as for a
+// member (grant.go): its CRL denies the serial. The serving machine checks
+// the engineer's own chain with the vendor's verifier (Vendor): the
+// vendor's log admits exactly the session's key, the vendor's CRL and
+// checkpoint are fresh. The engineer is never a member of the customer's
+// organisation: no rule applies to it.
+
+import (
+	"bytes"
+	"crypto/x509"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// MaxCrossGrantLife bounds a cross-organisation grant's end after its
+// signing: the member log checkpoint's life (orglog.MaxCheckpointLife), so
+// a revocation the customer's issuer withholds ends with the grant
+// (CrossGrant.tla CRevokeBound, mutant no-life-cap). Longer access is a
+// new grant.
+const MaxCrossGrantLife = 7 * 24 * time.Hour
+
+// RecSessions is a cross-organisation approval's Rec: every session is
+// recorded on the serving machine (client/agent refuses one whose record
+// it cannot write).
+const RecSessions = "sessions"
+
+// Vendor is the verifier of the vendor organisation whose member log's
+// genesis id is vorg, made from its root and recovery certificates on
+// first use (the engineer's head exchange carries them). Its caller feeds
+// it the vendor's log, checkpoint and CRLs (TakeLog, TakeCheckpoint,
+// TakeCRL, TakeIssuerCRL). Its log pins it: CheckCrossGrant uses it only
+// while that log's genesis is vorg and names its root (pinLog).
+func (v *Verifier) Vendor(vorg string, root, recovery *x509.Certificate) (*Verifier, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if vd := v.vendors[vorg]; vd != nil {
+		return vd, nil
+	}
+	if v.log != nil && v.log.Org() == vorg {
+		return nil, errors.New("org: an organisation is not its own vendor")
+	}
+	vd, err := NewVerifier(root, recovery, Fingerprint(root), Fingerprint(recovery))
+	if err != nil {
+		return nil, err
+	}
+	if v.vendors == nil {
+		v.vendors = map[string]*Verifier{}
+	}
+	v.vendors[vorg] = vd
+	return vd, nil
+}
+
+// logOrg is the genesis id of the log v holds, "" with none.
+func (v *Verifier) logOrg() string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.log == nil {
+		return ""
+	}
+	return v.log.Org()
+}
+
+// CheckCrossGrant admits leaf (issued by vissuer, a vendor's issuer) to
+// one of services on this machine (self) by g, the grant certificate
+// issuer (the customer's) signed carrying the approval: CrossGrant.tla
+// Open. until is the earliest of the grant's end, the customer's CRL's
+// NextUpdate and the vendor's check's Until (its CRL, checkpoint and
+// chain): the session's timer.
+func (v *Verifier) CheckCrossGrant(g, issuer, leaf, vissuer *x509.Certificate, self Checked, services []string, now time.Time) (Grant, time.Time, error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	gr, until, why, err := v.checkCross(g, issuer, leaf, vissuer, self, services, now)
+	xgTrace(v, gr, services, now, until, why, err)
+	return gr, until, err
+}
+
+func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
+	gr, ok := GrantOf(g)
+	if !ok {
+		return gr, time.Time{}, "format", errors.New("not a grant certificate")
+	}
+	if v.log == nil {
+		return gr, time.Time{}, "log", errors.New("this machine holds no member log of its organisation: no grant admitted")
+	}
+	var sa SignedAct
+	var a GrantAct
+	if gr.Approval == "" || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &a) != nil ||
+		a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request || a.VOrg == "" {
+		return gr, time.Time{}, "approval", errors.New("the grant carries no cross-organisation approval of this organisation")
+	}
+	gr.VOrg = a.VOrg
+	by, err := v.crossSigner(sa, a) // BIND:xg.signer, BIND:xg.notissuer
+	if err != nil {
+		return gr, time.Time{}, "signer", err
+	}
+	vd := v.vendors[a.VOrg]
+	if vd == nil || vd.logOrg() != a.VOrg { // BIND:xg.vorg
+		return gr, time.Time{}, "vorg", fmt.Errorf("this machine holds no member log of organisation %s, the grant's", a.VOrg)
+	}
+	id, err := vd.Check(leaf, vissuer, Peer{}, now) // BIND:xg.vmember: the vendor's log admits this key; its CRL, checkpoint
+	if err != nil {
+		return gr, time.Time{}, "vendor", fmt.Errorf("the vendor's organisation does not admit %s: %w", leaf.Subject.CommonName, err)
+	}
+	switch {
+	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo):
+		return gr, time.Time{}, "who", errors.New("the grant is another key's")
+	case a.Who != KindPerson+":"+id.Person && !(len(a.Who) > len(KindGroup)+1 && a.Who[:len(KindGroup)+1] == KindGroup+":" && slices.Contains(id.Groups, a.Who[len(KindGroup)+1:])): // BIND:xg.who
+		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's (groups %v) of the vendor's organisation", a.Who, id.Person, id.Groups)
+	case !slices.Contains(services, a.Service) || !matches(a.Where, self): // BIND:xg.svc
+		return gr, time.Time{}, "service", fmt.Errorf("the grant is for %s/%s, not %s", a.Where, a.Service, self.Name)
+	case a.At.IsZero() || a.NB.Before(a.At) || a.Until.Sub(a.At) > MaxCrossGrantLife: // BIND:xg.window
+		return gr, time.Time{}, "life", fmt.Errorf("the grant's window %s to %s, signed %s, is not within %s of its signing", a.NB.UTC().Format(time.RFC3339), a.Until.UTC().Format(time.RFC3339), a.At.UTC().Format(time.RFC3339), MaxCrossGrantLife)
+	case now.Before(a.NB):
+		return gr, time.Time{}, "early", fmt.Errorf("the grant starts at %s", a.NB.UTC().Format(time.RFC3339))
+	case !now.Before(a.Until) || !now.Before(g.NotAfter):
+		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", minTime(a.Until, g.NotAfter).UTC().Format(time.RFC3339))
+	case a.Rec != RecSessions: // BIND:xg.rec
+		return gr, time.Time{}, "rec", errors.New("the grant does not require every session recorded")
+	}
+	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
+	if err != nil {
+		return gr, time.Time{}, why, err
+	}
+	gr.By = by
+	gr.Until = minTime(a.Until, g.NotAfter)
+	return gr, minTime(gr.Until, minTime(next, id.Until)), "", nil
+}
+
+// crossSigner is who signed a cross-organisation approval: the customer's
+// root (an act with no machine certificate), or a machine key the
+// customer's log binds to a person its root named to approve the service
+// at the place. Neither issuer's key is either (crossgrant.pv
+// grant-issuer). Callers hold mu.
+func (v *Verifier) crossSigner(sa SignedAct, a GrantAct) (string, error) {
+	if len(sa.Cert) == 0 {
+		if !RootSigned(v.root, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) {
+			return "", errors.New("the approval is not signed by the organisation's root")
+		}
+		return "root", nil
+	}
+	person, err := v.approver(sa)
+	if err != nil {
+		return "", err
+	}
+	if !slices.Contains(v.log.State().ApproversOf(a.Service, a.Where), person) {
+		return "", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
+	}
+	return person, nil
+}
