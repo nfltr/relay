@@ -1612,7 +1612,7 @@ refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 | `OneLog` | rotation never starts a new log | `rotate-all` (the last line dropped too) |
 | `OpenIsAdmitted` | every open line is an admitted session's | `refused-as-open` (AuditLogRefused: a refusal written as a session's open) |
 | `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent` (a session admitted unlisted), `rotate-drops-open` |
-| `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written) |
+| `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written); `serve-after-failed-write` (finding F1, lane VENDORFLOW2: `FailOpen` refuses the session; the code before served it anyway), trace fixture `reject-auditlog-serve-after-failed-write` |
 
 Lane CATSPEED: an organisation session's open no longer waits for the
 owner file nor serializes its open line with its target's dial. `Intent`
@@ -1632,12 +1632,20 @@ leave them out (`AuditLog.cfg` 206k states). Not traced: the dial and the
 serving are client/agent's, which has no audit recorder; the agent test
 holds the hold.
 
+Lane VENDORFLOW2 (finding F1): an open line the process cannot write
+(`FailOpen`) refuses the session before its first byte. The code writes
+the open line in the TLS handshake, before the target's dial, so an exec
+service's program never starts unrecorded: of the two orders `Dial` and
+`OpenLine` take here, the code takes line first; the spare (`Intent`,
+`Admit`) and the one fsync stay.
+
 Witnesses (violated): `W_LostClose`, `W_CloseThenKilled` (killed between
 its close line and its owner file's prune: recovery writes none),
 `W_IntentOnly` (killed between the owner file and the open line: nothing
 to close; also a spare no session took), `W_Rotated`, `W_Refused`
 (AuditLogRefused), `W_DialFirst`, `W_LineFirst` and `W_Served`
-(AuditLogServe: the overlap reachable both ways, a session served).
+(AuditLogServe: the overlap reachable both ways, a session served),
+`W_FailedOpen` (an open line not written).
 
 ### Environment assumptions
 
@@ -1653,7 +1661,8 @@ to close; also a spare no session took), `W_Rotated`, `W_Refused`
 | actions | code |
 |---|---|
 | `Intent`, `Admit`, `OpenLine`, `CloseLine`, `Forget`, `Start` | client/orgaudit/log.go (`Log.Audit`, `Log.Reserve`, `takeSpare`, `Append`, the owner file), its writers org/orgmachine/audit.go and client/orgid/identity.go (`Audit`, `ReserveAudit`) |
-| `Dial`, `Serve` | client/agent/org.go (`serveE2EETCP`: the open line beside `dial`, `joinTarget` after both), client/agent/services.go (`NewServiceTable`: `AuditReserver`) |
+| `Dial`, `Serve` | client/agent/org.go (`serveE2EETCP`: `dial` after the open line, written in `orgServerConfig`'s handshake), client/agent/services.go (`NewServiceTable`: `AuditReserver`) |
+| `FailOpen` | client/orgaudit/log.go (`Log.Audit`'s error, `line`), client/agent/org.go (`orgServerConfig`: the TLS handshake refused, `ErrOrgSessionUnrecorded`) |
 | `Refuse` | client/orgaudit/log.go (`Log.Refused`), client/orgid/identity.go and org/orgmachine/audit.go (`AuditRefused`), client/agent/org.go (`orgServerConfig`) |
 | `Recover`, `RecoverDone` | client/orgaudit/log.go (`Log.CloseLost`), org/orgenrol/auditship.go (the keeper's round) |
 | `Ship`, `Rotate` | org/orgenrol/auditship.go (`shipAudit`, `shipOnce`, `unshipped`), client/orgaudit/log.go (`Rotate`) |

@@ -32,6 +32,13 @@
 \* order, and the session serves (Serve) only once both are done:
 \* ServedIsDurable (mutant serve-before-durable: a byte served before its
 \* open line is in the file).
+\* An open line the process cannot write (FailOpen: a full disk, no key) is
+\* the session's refusal before its first byte: only a session whose open
+\* line is in the log is served (finding F1, lane VENDORFLOW2; mutant
+\* serve-after-failed-write, the code before: served anyway). The code
+\* writes the open line in the handshake, before the target's dial (an
+\* exec service's program never starts unrecorded): one of the two orders
+\* Dial and OpenLine take here.
 EXTENDS Integers, Sequences, FiniteSets
 
 CONSTANTS
@@ -53,7 +60,8 @@ VARIABLES
     st,     \* st[p]: "idle" (not started), "up", "dead"
     of,     \* of[p]: p's owner file exists
     owner,  \* owner[p]: the sessions p's owner file lists
-    ses,    \* ses[s]: "new", "intent", "admitted", "open", "closing", "done" (its owner's progress)
+    ses,    \* ses[s]: "new", "intent", "admitted", "open", "closing", "done",
+            \* "failed" (its open line not written: refused)
     tgt,    \* tgt[s]: "none", "dialled" (its target), "served" (a byte of it crossed)
     who,    \* who[s]: the process that opened s
     lock,   \* the log's lock: a process or None
@@ -76,7 +84,7 @@ TypeOK ==
     /\ base \in 1..Len(log) + 1 /\ acked \in 0..Len(log)
     /\ st \in [Procs -> {"idle", "up", "dead"}]
     /\ of \in [Procs -> BOOLEAN] /\ owner \in [Procs -> SUBSET Sess]
-    /\ ses \in [Sess -> {"new", "intent", "admitted", "open", "closing", "done"}]
+    /\ ses \in [Sess -> {"new", "intent", "admitted", "open", "closing", "done", "failed"}]
     /\ tgt \in [Sess -> {"none", "dialled", "served"}]
     /\ who \in [Sess -> Procs \cup {None}]
     /\ lock \in Procs \cup {None}
@@ -122,6 +130,13 @@ OpenLine(p, s) ==
     /\ Write([k |-> "open", s |-> s, lost |-> FALSE])
     /\ ses' = [ses EXCEPT ![s] = "open"]
     /\ UNCHANGED <<base, acked, st, of, owner, tgt, who, lock, rots>>
+
+\* ... or its open line is not written: the session is refused, its owner
+\* file still listing it (nothing to close) ...
+FailOpen(p, s) ==
+    /\ st[p] = "up" /\ lock = None /\ ses[s] = "admitted" /\ who[s] = p
+    /\ ses' = [ses EXCEPT ![s] = IF Mutant = "serve-after-failed-write" THEN "open" ELSE "failed"]
+    /\ UNCHANGED <<log, base, acked, logs, st, of, owner, tgt, who, lock, rots>>
 
 \* ... beside its target's dial, in either order ...
 Dial(p, s) ==
@@ -210,7 +225,7 @@ Rotate(p) ==
 
 Next ==
     \/ \E p \in Procs : Start(p) \/ Crash(p) \/ Rotate(p) \/ Refuse(p)
-    \/ \E p \in Procs, s \in Sess : Intent(p, s) \/ Admit(p, s) \/ OpenLine(p, s) \/ Dial(p, s) \/ Serve(p, s) \/ CloseLine(p, s) \/ Forget(p, s)
+    \/ \E p \in Procs, s \in Sess : Intent(p, s) \/ Admit(p, s) \/ OpenLine(p, s) \/ FailOpen(p, s) \/ Dial(p, s) \/ Serve(p, s) \/ CloseLine(p, s) \/ Forget(p, s)
     \/ \E p, q \in Procs, s \in Sess : Recover(p, q, s)
     \/ \E p, q \in Procs : RecoverDone(p, q)
     \/ ShipSome
@@ -244,8 +259,10 @@ NothingLost == base <= acked + 1
 \* Every open line is an admitted session's: a refusal opens none.
 OpenIsAdmitted == \A i \in 1..Len(log) : log[i].k = "open" => ses[log[i].s] \notin {"new", "intent"}
 
-\* No byte of a session crosses before its open line is in the file.
-ServedIsDurable == \A s \in Sess : tgt[s] = "served" => Idx("open", s) # {}
+\* No byte of a session crosses before its open line is in the file; a
+\* session is served (open) only once its open line is written (F1).
+ServedIsDurable == \A s \in Sess :
+    (tgt[s] = "served" \/ ses[s] \in {"open", "closing", "done"}) => Idx("open", s) # {}
 
 \* The machine keeps one log: rotation never starts a new one.
 OneLog == logs <= 1
@@ -266,4 +283,5 @@ W_DialFirst == ~\E s \in Sess : tgt[s] = "dialled" /\ ses[s] = "admitted"
 W_LineFirst == ~\E s \in Sess : tgt[s] = "none" /\ ses[s] = "open"
 W_Served == ~\E s \in Sess : tgt[s] = "served"
 W_Refused == ~\E i \in 1..Len(log) : log[i].k = "refused"
+W_FailedOpen == ~\E s \in Sess : ses[s] = "failed"
 =============================================================================
