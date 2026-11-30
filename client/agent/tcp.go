@@ -652,8 +652,8 @@ func runTCPTunnel(ctx context.Context, client pb.DispatcherClient, dial RelayDia
 	if t := dial.linkTransport(); t != "" {
 		streamCtx = metadata.AppendToOutgoingContext(streamCtx, dataplane.AgentLinkHeader, t)
 	}
-	if t := dial.park.parked(); t != "" {
-		streamCtx = metadata.AppendToOutgoingContext(streamCtx, linkResumeHeader, t)
+	if kv := dial.park.resumeHeaders(); kv != nil {
+		streamCtx = metadata.AppendToOutgoingContext(streamCtx, kv...)
 	}
 	stream, err := client.ConnectTCP(streamCtx)
 	if err != nil {

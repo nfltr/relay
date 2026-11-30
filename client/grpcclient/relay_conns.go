@@ -41,24 +41,25 @@ func keepRelayConn(c net.Conn) {
 // would notice, seconds later; closed, it fails its gRPC stream or agent
 // link at once and its owner redials from the new address (nfltr
 // docs/decisions/network-faults-harness-2026-10-26.md, lane NATREBIND). A
-// connection whose address stays is kept. It returns how many it closed.
-func CloseRelayConnsNotOn(have []netip.Addr) int {
+// connection whose address stays is kept. It returns how many it closed
+// and how many open ones it kept.
+func CloseRelayConnsNotOn(have []netip.Addr) (closed, kept int) {
 	relayConns.Lock()
 	defer relayConns.Unlock()
-	n := 0
 	for c := range relayConns.m {
 		la, ok := c.LocalAddr().(*net.TCPAddr)
 		switch {
 		case connClosed(c):
 		case ok && slices.Contains(have, la.AddrPort().Addr().Unmap()):
+			kept++
 			continue
 		default:
 			_ = c.Close()
-			n++
+			closed++
 		}
 		delete(relayConns.m, c)
 	}
-	return n
+	return closed, kept
 }
 
 // connClosed: c was closed (its descriptor is gone).

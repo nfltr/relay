@@ -21,7 +21,8 @@ import (
 // agent closes each such connection (grpcclient.CloseRelayConnsNotOn), so
 // its stream fails at once and the agent redials from the new address on
 // its relay redial schedule (relayoutage.RedialDelay, 250 ms first); its
-// agent link resumes on the new primary (linkPark). A connection whose
+// agent link resumes on the new primary (linkPark), which tells the relay
+// to close the link's old TCP connections (linkGoneHeader). A connection whose
 // address stays is kept, QUIC's too (it migrates). Without a monitor (none
 // opens here) the liveness timers notice, as before.
 
@@ -52,9 +53,19 @@ func (a *agent) watchNet(ctx context.Context) {
 			if err != nil {
 				continue
 			}
-			if n := grpcclient.CloseRelayConnsNotOn(have); n > 0 {
-				a.logger.Info("network changed: closed the relay connections from an address this host no longer has; reconnecting", "closed", n)
+			n, kept := grpcclient.CloseRelayConnsNotOn(have)
+			if n == 0 {
+				continue
 			}
+			// The next primary tells the relay its old TCP connections are
+			// gone (linkGoneHeader) only when none was kept: the relay
+			// closes every TCP one bound before.
+			at := time.Now()
+			if kept > 0 {
+				at = time.Time{}
+			}
+			a.park.tcpGone(at)
+			a.logger.Info("network changed: closed the relay connections from an address this host no longer has; reconnecting", "closed", n, "kept", kept)
 		}
 	}()
 }

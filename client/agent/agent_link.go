@@ -399,8 +399,18 @@ func (z *lazyLink) close() {
 // the next primary does not resume (another replica, an older relay) or
 // none comes for within linkParkTTL closes, as it did with its primary.
 // The relay's guard: nfltr-relay's TestAgentLinkSurvivesReconnect.
+//
+// After the agent's host lost the address its TCP connections to the
+// relay left from (watchNet closed them, none kept), no close of theirs
+// reached the relay, which still holds the link's old TCP connection and
+// places sessions on it. The next primary says how long ago the agent
+// closed them (linkGoneHeader, in milliseconds), and a relay that knows
+// the header closes the resumed token's TCP connections bound before
+// then, ending their sessions at once rather than at the link's liveness
+// bound (relay-core spec/Handoff.tla DeadRetired, lane NATREBIND2).
 const (
 	linkResumeHeader = "x-nfltr-agent-link-resume"
+	linkGoneHeader   = "x-nfltr-agent-link-gone"
 	linkParkTTL      = 10 * time.Second
 )
 
@@ -410,6 +420,7 @@ type linkPark struct {
 	mu    sync.Mutex
 	link  parkedLink
 	timer *time.Timer
+	gone  time.Time // when watchNet closed every TCP connection to the relay; zero: not since a change kept one
 }
 
 // parkedLink is a link whose primary ended: its bind token, the link, and
@@ -457,6 +468,46 @@ func (p *linkPark) park(l parkedLink) {
 	if old.node != nil {
 		drainNow(old.node)
 	}
+}
+
+// tcpGone notes that the agent closed its TCP connections to the relay at
+// at (watchNet); a zero at: a change kept some, the header is not sent.
+func (p *linkPark) tcpGone(at time.Time) {
+	if p == nil {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.gone = at
+}
+
+// goneFor is how long ago the agent closed its TCP connections to the
+// relay (tcpGone), 0 for not.
+func (p *linkPark) goneFor() time.Duration {
+	if p == nil {
+		return 0
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.gone.IsZero() {
+		return 0
+	}
+	return max(time.Since(p.gone), time.Millisecond)
+}
+
+// resumeHeaders are the metadata pairs a new primary sends to resume the
+// parked link: its token, and linkGoneHeader once the agent closed its
+// TCP connections to the relay; none without a parked link.
+func (p *linkPark) resumeHeaders() []string {
+	t := p.parked()
+	if t == "" {
+		return nil
+	}
+	kv := []string{linkResumeHeader, t}
+	if d := p.goneFor(); d > 0 {
+		kv = append(kv, linkGoneHeader, strconv.FormatInt(d.Milliseconds(), 10))
+	}
+	return kv
 }
 
 // parked is the token of the link parked, "" for none.
