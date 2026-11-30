@@ -34,6 +34,7 @@ Compatible changes:
 - ./orgpki.(*Issuer).MemberLog: added
 - ./orgpki.(*Issuer).MemberLogState: added
 - ./orgpki.(*Issuer).Roster: added
+- ./orgpki.(*Issuer).SealLoggedKey: added
 - ./orgpki.(*Issuer).TakeCheckpoint: added
 - ./orgpki.(*Issuer).TakeMemberLog: added
 - ./orgpki.Answer.Checkpoint: added
@@ -42,6 +43,7 @@ Compatible changes:
 - ./orgpki.CheckpointPost: added
 - ./orgpki.EnrolRequest.Entry: added
 - ./orgpki.Entry.Pub: added
+- ./orgpki.EntryKeyID: added
 - ./orgpki.ErrKeyUnknown: added
 - ./orgpki.ErrNoMemberLog: added
 - ./orgpki.InviteKey: added
