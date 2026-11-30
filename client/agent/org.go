@@ -300,6 +300,7 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 		_ = tc.Close()
 		return
 	}
+	gin, gout := tc.Bytes() // the head exchange's frames: not the session's bytes (its audit)
 	_ = tc.SetDeadline(time.Time{})
 	if ps != nil && p.direct != nil {
 		if key, err := sessionKey(tc.ConnectionState()); err == nil {
@@ -311,7 +312,8 @@ func serveE2EETCP(s, target net.Conn, p sessionPlan, logger *slog.Logger) {
 	var reason atomic.Pointer[string] // why it ended, when not by either side
 	defer func() {
 		e := orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonClosed, Path: PathRelayed}
-		e.In, e.Out = tc.Bytes()
+		in, out := tc.Bytes()
+		e.In, e.Out = in-gin, out-gout
 		if r := reason.Load(); r != nil {
 			e.Reason = *r
 		}
