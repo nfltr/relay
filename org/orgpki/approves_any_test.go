@@ -65,8 +65,15 @@ func TestOwnerOrAdminApprovesAnyAtTheIssuer(t *testing.T) {
 	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, carolKey, carol, at); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "carol@acme.com") {
 		t.Fatalf("a member named for nothing: %v, want refused naming carol@acme.com", err)
 	}
-	if _, a, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, deskKey, desk, at); err != nil || a.Serial == "" {
-		t.Fatalf("the owner's machine's approval: %+v %v", a, err)
+	_, g, err := grantAct(t, o.iss, GrantAct{Act: GrantApprove, ID: "req-00000001", Digest: d}, deskKey, desk, at)
+	if err != nil || g.Serial == "" {
+		t.Fatalf("the owner's machine's approval: %+v %v", g, err)
+	}
+	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantRevoke, ID: g.Serial}, carolKey, carol, at); !errors.Is(err, ErrRefused) {
+		t.Fatalf("a member named for nothing revokes: %v, want refused", err)
+	}
+	if _, _, err := grantAct(t, o.iss, GrantAct{Act: GrantRevoke, ID: g.Serial}, deskKey, desk, at); err != nil {
+		t.Fatalf("the owner's machine revokes: %v", err)
 	}
 
 	o.must(t, o.root, orglog.OpDelegate, orglog.Delegate{Key: encKey(t, carol.PublicKey), Person: "carol@acme.com", Machine: "carol-mac"})

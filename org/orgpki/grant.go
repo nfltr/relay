@@ -255,7 +255,8 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 		person, anyService := i.approverOf(person, cert)
 		return i.grantAnswer(a, r, name, person, cert == nil, anyService, now)
 	case GrantRevoke:
-		return i.grantRevoke(a, person, cert == nil, now)
+		person, anyService := i.approverOf(person, cert)
+		return i.grantRevoke(a, person, cert == nil, anyService, now)
 	}
 	return GrantAnswer{}, i.refuse(refusal, "no grant act "+a.Act)
 }
@@ -421,7 +422,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 // grantRevoke revokes grant a.ID (its serial): by an approver of its
 // service, its holder's person, or the owner (Grant.tla Revoke). It is on
 // every CRL from the next until it ends. Callers hold mu.
-func (i *Issuer) grantRevoke(a GrantAct, person string, owner bool, now time.Time) (GrantAnswer, error) {
+func (i *Issuer) grantRevoke(a GrantAct, person string, owner, anyService bool, now time.Time) (GrantAnswer, error) {
 	g := i.grants.issued[a.ID]
 	e := Entry{Time: now, Act: ActGrantRevoke, Actor: person, Grant: &GrantEntry{Serial: a.ID}}
 	if owner {
@@ -436,8 +437,8 @@ func (i *Issuer) grantRevoke(a GrantAct, person string, owner bool, now time.Tim
 		return GrantAnswer{}, i.refuse(e, "no such grant")
 	case g.revoked:
 		return GrantAnswer{}, i.refuse(e, "grant "+a.ID+" is revoked already")
-	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person:
-		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%q may not revoke a grant of %s/%s: an approver of it, its holder or the owner may", person, g.Where, g.Service))
+	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person:
+		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%q may not revoke a grant of %s/%s: an approver of it, its holder, an admin or the owner may", person, g.Where, g.Service))
 	}
 	e.Grant.ID = g.ID
 	if err := i.commit(e); err != nil {
