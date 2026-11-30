@@ -3,12 +3,14 @@
 (* The root-held member log (lane ROOTHELD, 2026-11-28, design; nfltr      *)
 (* docs/decisions/root-held-membership-2026-11-28.md). Every fact that     *)
 (* admits a machine key is an entry of an append-only, hash-chained log    *)
-(* signed by the root or by an admin key the root delegated in the log.    *)
-(* The attacker owns the relay AND the issuer: it carries, orders,         *)
-(* withholds and replays every entry, signs anything with the issuer key   *)
-(* and with every admin key it stole, and forks the log at any prefix.     *)
-(* Honest: the root, the admins it did not steal (they sign only on the    *)
-(* head their own copy holds; a stale copy signs a fork, the R85PREP       *)
+(* signed by the root, by an admin key the root delegated in the log, or   *)
+(* by a one-shot key (an invite or an add code) a root or admin entry      *)
+(* authorised. The attacker owns the relay AND the issuer: it carries,     *)
+(* orders, withholds and replays every entry, signs anything with the      *)
+(* issuer key, its own key X and every key it stole (admin keys, the old   *)
+(* root, one-shot keys), and forks the log at any prefix. Honest: the      *)
+(* recovery key, the root, the admins it did not steal (they sign only on  *)
+(* the head their own copy holds; a stale copy signs a fork, the R85PREP   *)
 (* stale-head case), the verifiers (serving machines).                     *)
 (*                                                                         *)
 (* An entry is <<prefix, item>>: the hash chain binds an item to its whole *)
@@ -18,97 +20,138 @@
 (* a removal or undelegation takes effect from any valid entry seen, on    *)
 (* any branch (denial is monotone: only a valid signer can deny).          *)
 (*                                                                         *)
-(* Abstracted: time, the issuer's CRL and status (it can only deny, so it  *)
-(* shrinks Admit and no invariant needs it; spec/enrol/Enrol.tla holds     *)
-(* their lifetimes), groups and persons (an add item stands for the whole  *)
-(* (key, machine, person, groups) fact it signs), root rotation (a         *)
-(* recovery-signed rotate entry ends the old root exactly as Undelegate    *)
-(* ends an admin: the same position rule), invites and add codes (one-shot *)
-(* signers an entry of the root or an admin authorises: lane RH1 adds      *)
-(* them), the signatures (spec/proverif/rootheld.pv).                      *)
+(* Lane RH1 (org/orglog) added: rotate (the recovery key names a new root; *)
+(* the old root becomes a revoked signer by the same position rule as an   *)
+(* undelegated admin), invites and add codes as one kind of one-shot       *)
+(* signer (inv authorises it, use is its one machine add: once per chain;  *)
+(* the code's extra authority, a machine of the person, and the person and *)
+(* groups the use inherits are org/orglog's table tests), and expiry: the  *)
+(* honest sequencer (orglog.Log.Append, the issuer) refuses a use past its *)
+(* one-shot key's expiry; a verifier checks no clock, so a hostile issuer  *)
+(* holding a stolen, expired, unused one-shot key can still admit one key  *)
+(* for that person (the design's residual, its section 4).                 *)
+(*                                                                         *)
+(* Abstracted: time beyond expiry, the issuer's CRL and status (it can     *)
+(* only deny), groups and persons (an add item stands for the whole (key,  *)
+(* machine, person, groups) fact it signs), the signatures                 *)
+(* (spec/proverif/rootheld.pv), a second rotation and the second recovery  *)
+(* key (either one signs; one stands for both).                            *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
     Keys,       \* machine keys an entry may add or remove
     Admins,     \* admin device keys the root may delegate
+    OneShot,    \* invite and add-code keys
     V,          \* verifiers
-    Names,      \* a sequence of Keys \cup Admins: the fork choice's order
+    Names,      \* a sequence of every subject and signer: the fork choice's order
     MaxLen,     \* the longest chain anyone signs on
     MaxForge,   \* entries the attacker signs
+    ForgeOps,   \* the ops the attacker signs
+    Rotation,   \* TRUE: the recovery key may rotate (its configs: MemberLogRotate.cfg)
     Mutant      \* "none" or a bug put back (scripts/spec-rootheld.sh mutants)
 
-Root == "root"
+R0 == "r0"      \* the genesis root
+R1 == "r1"      \* the root a rotate names
+Rec == "rec"    \* a recovery key named in genesis (honest)
 Iss == "iss"
-Signers == {Root, Iss} \cup Admins
+X == "x"        \* the attacker's own key (it may delegate it: MemberLogDlg.cfg)
+Roots == {R0, R1}
+Signers == Roots \cup {Rec, Iss, X} \cup Admins \cup OneShot
 
 VARIABLES
     log,        \* the canonical log: what the honest issuer sequenced
     signed,     \* every entry anyone signed (the attacker sees them all)
-    stolen,     \* admin keys the attacker holds
+    stolen,     \* keys the attacker holds: admins, the old root, one-shot keys
     forged,     \* entries the attacker signed
     stale,      \* an honest signer signed on a stale copy (once)
+    expiry,     \* the canonical length at which each one-shot key expired
     seen,       \* the entries each verifier has received
     copy        \* each verifier's chosen chain
 
-vars == <<log, signed, stolen, forged, stale, seen, copy>>
+vars == <<log, signed, stolen, forged, stale, expiry, seen, copy>>
 
-Ops == {"add", "rm", "dlg", "undlg"}
+Never == MaxLen + 1
 Item(o, s, b) == [op |-> o, subj |-> s, by |-> b]
-Items == {Item(o, s, b) : o \in {"add", "rm"}, s \in Keys, b \in Signers}
-    \cup {Item(o, s, b) : o \in {"dlg", "undlg"}, s \in Admins, b \in Signers}
+Items ==
+    {Item(o, s, b) : o \in {"add", "rm", "use"}, s \in Keys, b \in Signers}
+    \cup {Item(o, s, b) : o \in {"dlg", "undlg"}, s \in Admins \cup {X}, b \in Signers}
+    \cup {Item("inv", s, b) : s \in OneShot, b \in Signers}
+    \cup {Item("rot", R1, b) : b \in Signers}
 Entry(p, i) == [log |-> p, it |-> i]
 Range(s) == {s[i] : i \in DOMAIN s}
 Take(s, n) == SubSeq(s, 1, n)
 IsPrefix(p, s) == Len(p) <= Len(s) /\ Take(s, Len(p)) = p
 \* The entries a chain consists of.
 EntriesOf(c) == {Entry(Take(c, i - 1), c[i]) : i \in 1..Len(c)}
+Has(p, o, s) == \E i \in DOMAIN p : p[i].op = o /\ p[i].subj = s
 
-\* a is delegated on prefix p: the root's dlg, no undlg.
+\* The root on prefix p in truth (the recovery key is honest, so every rot
+\* entry is its own) ...
+TrueRoot(p) == IF \E i \in DOMAIN p : p[i].op = "rot" /\ p[i].by = Rec THEN R1 ELSE R0
+\* ... and by the verifier's rule. The root on prefix p: the genesis root until a rotate (mutant
+\* old-root-signs: the verifier ignores the rotate).
+Rotated(p) == \E i \in DOMAIN p : p[i].op = "rot"
+Root(p) == IF Rotated(p) /\ Mutant # "old-root-signs" THEN R1 ELSE R0
+
+\* a is delegated on prefix p (whose entries are valid): a dlg, no undlg.
 Delegated(p, a) ==
-    /\ Item("dlg", a, Root) \in Range(p)
-    /\ (Mutant = "undelegate-ignored" \/ Item("undlg", a, Root) \notin Range(p))
+    /\ Has(p, "dlg", a)
+    /\ (Mutant = "undelegate-ignored" \/ ~Has(p, "undlg", a))
 
 \* The verifier's rule: who may sign item i on prefix p. The root signs
-\* every op; a delegated admin adds and removes keys; nothing else (the
-\* issuer signs no entry).
+\* every op but rot; a delegated admin adds, removes and invites (never
+\* delegates); a recovery key rotates, once; a one-shot key adds one key,
+\* once on its chain, after an inv for it; nothing else (the issuer signs no
+\* entry).
 Authorised(p, i) ==
-    \/ i.by = Root
-    \/ i.by \in Admins /\ i.op \in {"add", "rm"} /\ Delegated(p, i.by)
+    \/ i.by = Root(p) /\ i.op \in {"add", "rm", "dlg", "undlg", "inv"}
+    \/ /\ i.by \in Admins /\ Delegated(p, i.by)
+       /\ i.op \in {"add", "rm", "inv"} \cup (IF Mutant = "admin-delegates" THEN {"dlg"} ELSE {})
+    \/ i.by = Rec /\ i.op = "rot" /\ ~Rotated(p)
+    \/ /\ i.by \in OneShot /\ i.op = "use" /\ Has(p, "inv", i.by)
+       /\ (Mutant = "join-twice" \/ ~\E j \in DOMAIN p : p[j].op = "use" /\ p[j].by = i.by)
     \/ Mutant = "issuer-member" /\ i.by = Iss /\ i.op = "add"
 
-\* u is the root's undelegation of a.
-Undelegates(u, a) == u.it = Item("undlg", a, Root)
+\* u revokes signer b: the root's undelegation of admin b, or a rotate (it
+\* revokes the old root).
+Revokes(u, b) ==
+    \/ b \in Admins /\ u.it.op = "undlg" /\ u.it.subj = b
+    \/ b = R0 /\ u.it.op = "rot" /\ Mutant # "old-root-signs"
 
-\* An admin's entry is refused once its undelegation is seen anywhere,
-\* unless the entry lies in that undelegation's own prefix (signed before
-\* it, on the chain the root built on): a fork a stolen key signs behind
-\* the undelegation is refused retroactively.
+\* An entry of a revoked signer is refused once the revocation is seen
+\* anywhere, unless the entry lies in that revocation's own prefix (signed
+\* before it, on the chain it extends): a fork a stolen key signs behind
+\* its undelegation, or the old root behind the rotate, is refused
+\* retroactively.
 NotRevoked(S, e) ==
-    \/ e.it.by \notin Admins
-    \/ Mutant \in {"revoke-not-retroactive", "undelegate-ignored"}
-    \/ \A u \in S : Undelegates(u, e.it.by) => IsPrefix(Append(e.log, e.it), u.log)
+    \/ e.it.by \notin Admins \cup {R0}
+    \/ e.it.by \in Admins /\ Mutant \in {"revoke-not-retroactive", "undelegate-ignored"}
+    \/ \A u \in S : Revokes(u, e.it.by) => IsPrefix(Append(e.log, e.it), u.log)
 
-\* e is valid for a verifier holding S: its prefix's entries are held,
-\* its signer is authorised there, and not revoked.
-Valid(S, e) ==
-    /\ EntriesOf(e.log) \subseteq S
-    /\ Authorised(e.log, e.it)
-    /\ NotRevoked(S, e)
+\* c is a chain of valid entries for a verifier holding S: each is held,
+\* authorised on its prefix and not revoked.
+ValidChain(S, c) ==
+    \A i \in 1..Len(c) :
+        LET e == Entry(Take(c, i - 1), c[i])
+        IN e \in S /\ Authorised(e.log, e.it) /\ NotRevoked(S, e)
+Valid(S, e) == ValidChain(S, Append(e.log, e.it))
 
-\* Fork choice: on one prefix the root's item beats an admin's; then the
-\* lower rank (the item's hash, Tailnet Lock's lowest-hash tie-break).
-\* The configs' order (TLC configs take no sequence literal).
-CfgNames == <<"a1", "k1", "k2">>
+\* Fork choice: on one prefix the root's and the recovery key's items beat
+\* the others'; then the lower rank (the item's hash, Tailnet Lock's
+\* lowest-hash tie-break). The configs' order (TLC configs take no sequence
+\* literal).
+CfgNames == <<"a1", "j1", "x", "k1", "r1", "k2">>
 Idx(x) == CHOOSE i \in 1..Len(Names) : Names[i] = x
-OpRank(o) == CASE o = "dlg" -> 1 [] o = "undlg" -> 2 [] o = "add" -> 3 [] o = "rm" -> 4
-SignerRank(b) == IF b = Root THEN 0 ELSE IF b = Iss THEN 9 ELSE Idx(b)
+OpRank(o) == CASE o = "rot" -> 0 [] o = "dlg" -> 1 [] o = "undlg" -> 2 [] o = "inv" -> 3
+                [] o = "add" -> 4 [] o = "rm" -> 5 [] o = "use" -> 6
+SignerRank(b) == IF b \in Roots \cup {Rec} THEN 0 ELSE IF b = Iss THEN 9 ELSE Idx(b)
 Rank(i) == SignerRank(i.by) * 100 + OpRank(i.op) * 10 + Idx(i.subj)
 Best(C) == CHOOSE e \in C : \A f \in C : Rank(e.it) <= Rank(f.it)
 
 RECURSIVE ChainFrom(_, _)
 ChainFrom(S, p) ==
-    LET C == {e \in S : e.log = p /\ Valid(S, e)}
+    LET C == {e \in S : e.log = p /\ Authorised(p, e.it) /\ NotRevoked(S, e)}
     IN IF C = {} THEN p ELSE ChainFrom(S, Append(p, Best(C).it))
 
 \* The verifier's new copy after receiving entries.
@@ -119,25 +162,26 @@ NewCopy(v, S) ==
          IN IF IsPrefix(copy[v], c) THEN c ELSE ChainFrom(S, copy[v])
     ELSE ChainFrom(S, <<>>)
 
-AddsIn(c) == {c[i].subj : i \in {j \in DOMAIN c : c[j].op = "add"}}
+AddsIn(c) == {c[i].subj : i \in {j \in DOMAIN c : c[j].op \in {"add", "use"}}}
 \* A key is removed for v by any valid removal it has seen, on any branch.
 Removed(v, k) ==
     IF Mutant = "rm-in-copy-only"
-    THEN \E i \in DOMAIN copy[v] : copy[v][i].op = "rm" /\ copy[v][i].subj = k
+    THEN Has(copy[v], "rm", k)
     ELSE \E e \in seen[v] : e.it.op = "rm" /\ e.it.subj = k /\ Valid(seen[v], e)
 
 \* The keys v admits now (the issuer's CRL and status may only shrink this).
 Admit(v) ==
     IF Mutant = "admit-from-seen"
-    THEN {k \in Keys : (\E e \in seen[v] : e.it.op = "add" /\ e.it.subj = k /\ Valid(seen[v], e)) /\ ~Removed(v, k)}
+    THEN {k \in Keys : (\E e \in seen[v] : e.it.op \in {"add", "use"} /\ e.it.subj = k /\ Valid(seen[v], e)) /\ ~Removed(v, k)}
     ELSE {k \in AddsIn(copy[v]) : ~Removed(v, k)}
 
 TypeOK ==
     /\ log \in Seq(Items)
     /\ signed \subseteq [log : Seq(Items), it : Items]
-    /\ stolen \subseteq Admins
+    /\ stolen \subseteq Admins \cup OneShot \cup {R0}
     /\ forged \in 0..MaxForge
     /\ stale \in BOOLEAN
+    /\ expiry \in [OneShot -> 0..Never]
     /\ seen \in [V -> SUBSET signed]
     /\ copy \in [V -> Seq(Items)]
 
@@ -147,32 +191,45 @@ Init ==
     /\ stolen = {}
     /\ forged = 0
     /\ stale = FALSE
+    /\ expiry = [j \in OneShot |-> Never]
     /\ seen = [v \in V |-> {}]
     /\ copy = [v \in V |-> <<>>]
 
 \* An honest signer appends i to the canonical log (it held the head; the
-\* honest issuer's compare-and-set took it).
+\* honest issuer's compare-and-set took it, and refuses a use past its
+\* one-shot key's expiry: mutant redeem-after-expiry).
 Append1(i) ==
     /\ Len(log) < MaxLen
     /\ Authorised(log, i)
+    /\ (i.op = "use" /\ Mutant # "redeem-after-expiry" => Len(log) < expiry[i.by])
     /\ signed' = signed \cup {Entry(log, i)}
     /\ log' = Append(log, i)
-    /\ UNCHANGED <<stolen, forged, stale, seen, copy>>
+    /\ UNCHANGED <<stolen, forged, stale, expiry, seen, copy>>
 
 Once(i) == i \notin Range(log)
-Delegate(a) == Once(Item("dlg", a, Root)) /\ Append1(Item("dlg", a, Root))
+Added(k) == Has(log, "add", k) \/ Has(log, "use", k)
+Delegate(a) == Once(Item("dlg", a, TrueRoot(log))) /\ Append1(Item("dlg", a, TrueRoot(log)))
 Undelegate(a) ==
-    /\ Item("dlg", a, Root) \in Range(log)
-    /\ Once(Item("undlg", a, Root))
-    /\ Append1(Item("undlg", a, Root))
+    /\ Has(log, "dlg", a)
+    /\ ~Has(log, "undlg", a)
+    /\ Append1(Item("undlg", a, TrueRoot(log)))
+\* The recovery key's holder names the new root.
+Rotate == Rotation /\ Append1(Item("rot", R1, Rec))
 \* s: the root or an admin (honest, or its owner before it was stolen).
-Add(s, k) ==
-    /\ \A b \in Signers : Item("add", k, b) \notin Range(log)
-    /\ Append1(Item("add", k, s))
+Add(s, k) == ~Added(k) /\ Append1(Item("add", k, s))
 Remove(s, k) ==
-    /\ \E b \in Signers : Item("add", k, b) \in Range(log)
-    /\ \A b \in Signers : Item("rm", k, b) \notin Range(log)
+    /\ Added(k)
+    /\ ~Has(log, "rm", k)
     /\ Append1(Item("rm", k, s))
+Invite(s, j) == ~Has(log, "inv", j) /\ Append1(Item("inv", j, s))
+\* The device holding one-shot key j adds its own key k.
+Join(j, k) == ~Added(k) /\ Append1(Item("use", k, j))
+\* Time passes past j's expiry (the canonical log's length then).
+Expire(j) ==
+    /\ expiry[j] = Never
+    /\ Has(log, "inv", j)
+    /\ expiry' = [expiry EXCEPT ![j] = Len(log)]
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, seen, copy>>
 
 \* An honest signer whose copy is stale signs i on an older prefix; the
 \* honest issuer refuses it (the head moved) and the signer re-signs on the
@@ -183,23 +240,25 @@ StaleSign(s, k, n) ==
     /\ Authorised(Take(log, n), Item("add", k, s))
     /\ signed' = signed \cup {Entry(Take(log, n), Item("add", k, s))}
     /\ stale' = TRUE
-    /\ UNCHANGED <<log, stolen, forged, seen, copy>>
+    /\ UNCHANGED <<log, stolen, forged, expiry, seen, copy>>
 
+\* The attacker takes an admin key, the old root, or a one-shot key.
 Steal(a) ==
     /\ a \notin stolen
     /\ stolen' = stolen \cup {a}
-    /\ UNCHANGED <<log, signed, forged, stale, seen, copy>>
+    /\ UNCHANGED <<log, signed, forged, stale, expiry, seen, copy>>
 
-\* The attacker signs any add or remove with the issuer key or a stolen
-\* key, on any prefix of a chain that exists (a fork, or a later entry).
+\* The attacker signs any item of ForgeOps with the issuer key, its own key
+\* or a stolen key, on any prefix of a chain that exists (a fork, or a
+\* later entry).
 Prefixes == {<<>>} \cup {Append(e.log, e.it) : e \in signed}
 Forge(p, o, k, b) ==
     /\ forged < MaxForge
     /\ Len(p) < MaxLen
-    /\ b \in {Iss} \cup stolen
+    /\ b \in {Iss, X} \cup stolen
     /\ signed' = signed \cup {Entry(p, Item(o, k, b))}
     /\ forged' = forged + 1
-    /\ UNCHANGED <<log, stolen, stale, seen, copy>>
+    /\ UNCHANGED <<log, stolen, stale, expiry, seen, copy>>
 
 \* The relay (the attacker) hands v any signed chain (an entry with its
 \* prefix: a verifier asks for what it lacks), any branch, in any order, or
@@ -208,7 +267,7 @@ Deliver(v, e) ==
     /\ e \notin seen[v]
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(Append(e.log, e.it))]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale>>
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
 \* An honest carrier (a session with a member that holds the canonical
 \* log: every session exchanges heads end to end) gives v the whole log.
@@ -216,13 +275,26 @@ Sync(v) ==
     /\ ~(EntriesOf(log) \subseteq seen[v])
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(log)]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale>>
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
+Subjects(o) == CASE o \in {"dlg", "undlg"} -> Admins \cup {X}
+                 [] o = "inv" -> OneShot
+                 [] o = "rot" -> {R1}
+                 [] OTHER -> Keys
+\* One action per disjunct: TLC's -coverage counts each disjunct apart.
+Honest == {TrueRoot(log)} \cup Admins
 Next ==
-    \/ \E a \in Admins : Delegate(a) \/ Undelegate(a) \/ Steal(a)
-    \/ \E s \in {Root} \cup Admins, k \in Keys : Add(s, k) \/ Remove(s, k)
-    \/ \E s \in {Root} \cup Admins, k \in Keys, n \in 0..MaxLen : StaleSign(s, k, n)
-    \/ \E p \in Prefixes, o \in {"add", "rm"}, k \in Keys, b \in Signers : Forge(p, o, k, b)
+    \/ \E a \in Admins : Delegate(a)
+    \/ \E a \in Admins : Undelegate(a)
+    \/ \E a \in Admins \cup OneShot \cup (IF Rotation THEN {R0} ELSE {}) : Steal(a)
+    \/ Rotate
+    \/ \E s \in Honest, k \in Keys : Add(s, k)
+    \/ \E s \in Honest, k \in Keys : Remove(s, k)
+    \/ \E s \in Honest, j \in OneShot : Invite(s, j)
+    \/ \E j \in OneShot, k \in Keys : Join(j, k)
+    \/ \E j \in OneShot : Expire(j)
+    \/ \E s \in Honest, k \in Keys, n \in 0..MaxLen : StaleSign(s, k, n)
+    \/ \E p \in Prefixes, o \in ForgeOps, b \in Signers : \E k \in Subjects(o) : Forge(p, o, k, b)
     \/ \E v \in V : \E e \in signed : Deliver(v, e)
     \/ \E v \in V : Sync(v)
 
@@ -230,19 +302,29 @@ Spec == Init /\ [][Next]_vars
 LiveSpec == Spec /\ \A v \in V : WF_vars(Sync(v))
 
 -----------------------------------------------------------------------------
-\* Ground truth, independent of the verifier's rule: e was signed by the
-\* root, or by an admin the root had delegated on e's own prefix and not
-\* undelegated there.
+\* Ground truth, independent of the verifier's rule (and of its mutants):
+\* who really held each authority on a prefix. The recovery key is honest,
+\* so every rot entry is its own.
+\* a was delegated on p by the root of that position, and not undelegated.
+TrueDlg(p, a) ==
+    /\ \E i \in DOMAIN p : p[i] = Item("dlg", a, TrueRoot(Take(p, i - 1)))
+    /\ ~Has(p, "undlg", a)
+\* An entry e may admit its subject: an add by the root or a delegate of
+\* its own prefix, or the first use of a one-shot key an inv of the root
+\* or a delegate authorised on that prefix.
 RootOrDelegate(e) ==
-    \/ e.it.by = Root
-    \/ /\ e.it.by \in Admins
-       /\ Item("dlg", e.it.by, Root) \in Range(e.log)
-       /\ Item("undlg", e.it.by, Root) \notin Range(e.log)
+    \/ e.it.op = "add" /\ e.it.by = TrueRoot(e.log)
+    \/ e.it.op = "add" /\ e.it.by \in Admins /\ TrueDlg(e.log, e.it.by)
+    \/ /\ e.it.op = "use"
+       /\ \E i \in DOMAIN e.log :
+            /\ e.log[i].op = "inv" /\ e.log[i].subj = e.it.by
+            /\ e.log[i].by = TrueRoot(Take(e.log, i - 1)) \/ TrueDlg(Take(e.log, i - 1), e.log[i].by)
+       /\ ~\E i \in DOMAIN e.log : e.log[i].op = "use" /\ e.log[i].by = e.it.by
 
-\* 1. No admission without a root- or delegate-signed add in the log.
+\* 1. No admission without a root-, delegate- or one-shot-signed add in the log.
 AdmitOnlyLogged ==
     \A v \in V : \A k \in Admit(v) :
-        \E e \in signed : e.it.op = "add" /\ e.it.subj = k /\ RootOrDelegate(e)
+        \E e \in signed : e.it.op \in {"add", "use"} /\ e.it.subj = k /\ RootOrDelegate(e)
 
 \* 2. A revoked delegate's later entries are refused: no entry of an
 \* undelegated admin in a verifier's copy past the undelegation in the
@@ -250,8 +332,30 @@ AdmitOnlyLogged ==
 RevokedDelegateRefused ==
     \A v \in V : \A i \in 1..Len(copy[v]) :
         copy[v][i].by \in Admins =>
-            /\ Item("undlg", copy[v][i].by, Root) \notin Range(Take(copy[v], i - 1))
-            /\ \A u \in seen[v] : Undelegates(u, copy[v][i].by) => IsPrefix(Take(copy[v], i), u.log)
+            /\ ~Has(Take(copy[v], i - 1), "undlg", copy[v][i].by)
+            /\ \A u \in seen[v] : u.it.op = "undlg" /\ u.it.subj = copy[v][i].by => IsPrefix(Take(copy[v], i), u.log)
+
+\* 2b. The same for the old root after a rotate.
+RevokedRootRefused ==
+    \A v \in V : \A i \in 1..Len(copy[v]) :
+        copy[v][i].by = R0 =>
+            /\ ~\E j \in 1..(i - 1) : copy[v][j].op = "rot"
+            /\ \A u \in seen[v] : u.it.op = "rot" => IsPrefix(Take(copy[v], i), u.log)
+
+\* 2c. A one-shot key adds at most one key to a verifier's chain.
+OneShotOnce ==
+    \A v \in V : \A i, j \in DOMAIN copy[v] :
+        copy[v][i].op = "use" /\ copy[v][j].op = "use" /\ copy[v][i].by = copy[v][j].by => i = j
+
+\* 2d. Only the root delegates: every dlg in a verifier's chain is the
+\* root's of its position (PEOPLE: an admin never delegates).
+OnlyRootDelegates ==
+    \A v \in V : \A i \in DOMAIN copy[v] :
+        copy[v][i].op = "dlg" => copy[v][i].by = TrueRoot(Take(copy[v], i - 1))
+
+\* 2e. The honest sequencer appends no use past its key's expiry.
+UseBeforeExpiry ==
+    \A i \in DOMAIN log : log[i].op = "use" => i <= expiry[log[i].by]
 
 \* 3. A verifier never accepts a forked log: what it admits comes from one
 \* chain of valid entries it holds, never from two branches at once ...
@@ -276,7 +380,7 @@ W_AdminAdmits == ~\E v \in V : \E i \in DOMAIN copy[v] :
     copy[v][i].op = "add" /\ copy[v][i].by \in Admins /\ copy[v][i].subj \in Admit(v)
 \* A stolen admin's fork behind its undelegation, seen and refused.
 W_RevokedForkRefused == ~\E v \in V : \E e \in seen[v] :
-    e.it.by \in stolen /\ e.it.op = "add" /\ (\E u \in seen[v] : Undelegates(u, e.it.by)) /\ ~Valid(seen[v], e)
+    e.it.by \in stolen \cap Admins /\ e.it.op = "add" /\ (\E u \in seen[v] : Revokes(u, e.it.by)) /\ ~Valid(seen[v], e)
 \* Two valid siblings seen by one verifier (a fork), one chain kept.
 W_ForkSeen == ~\E v \in V : \E e, f \in seen[v] :
     e # f /\ e.log = f.log /\ Valid(seen[v], e) /\ Valid(seen[v], f)
@@ -285,5 +389,13 @@ W_IssuerRefused == ~\E v \in V : \E e \in seen[v] :
     e.it.by = Iss /\ e.it.op = "add" /\ e.it.subj \notin Admit(v) /\ EntriesOf(e.log) \subseteq seen[v]
 \* A removal on a losing branch still denies.
 W_RemovedOffChain == ~\E v \in V, k \in Keys :
-    k \in AddsIn(copy[v]) /\ Removed(v, k) /\ ~\E i \in DOMAIN copy[v] : copy[v][i].op = "rm" /\ copy[v][i].subj = k
+    k \in AddsIn(copy[v]) /\ Removed(v, k) /\ ~Has(copy[v], "rm", k)
+\* A key a one-shot key added is admitted.
+W_Joined == ~\E v \in V : \E i \in DOMAIN copy[v] :
+    copy[v][i].op = "use" /\ copy[v][i].subj \in Admit(v)
+\* A rotation taken: the new root's entry in a verifier's chain.
+W_Rotated == ~\E v \in V : \E i \in DOMAIN copy[v] : copy[v][i].by = R1
+\* The stolen old root's entry, after a rotate the verifier saw, refused.
+W_OldRootRefused == ~\E v \in V : \E e \in seen[v] :
+    e.it.by = R0 /\ R0 \in stolen /\ (\E u \in seen[v] : u.it.op = "rot") /\ EntriesOf(e.log) \subseteq seen[v] /\ ~Valid(seen[v], e)
 =============================================================================
