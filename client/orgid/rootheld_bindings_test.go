@@ -21,6 +21,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 )
@@ -136,7 +137,7 @@ func TestRootHeldVerifierModelBindings(t *testing.T) {
 	check(t, err)
 	var ids []string
 	for _, m := range regexp.MustCompile(`BIND:(rh\.[a-z0-9.]+)`).FindAllSubmatch(src, -1) {
-		if id := string(m[1]); id != "rh.dlgroot" && id != "rh.notissuer" && !slices.Contains(ids, id) { // client/orglog's rows
+		if id := string(m[1]); id != "rh.dlgroot" && id != "rh.notissuer" && !strings.HasPrefix(id, "rh.cp") && !slices.Contains(ids, id) { // client/orglog's rows; the checkpoint's: checkpoint_bindings_test.go
 			ids = append(ids, id)
 		}
 	}
