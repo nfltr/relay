@@ -259,7 +259,7 @@ func (v *Verifier) Gossip(issuers []byte) Gossip { return v.gossipOf(issuers) }
 // KeepGossip takes a peer's lines and CRL of issuers into v and writes what
 // it took to dir (LogFile: every entry v holds; IssuersFile), for a
 // machine identity's TakeGossip (held: the CRL of issuers it took last).
-// logFile is the log file's new bytes (nil: unchanged).
+// It returns the log file's new bytes (nil: unchanged).
 func KeepGossip(dir string, v *Verifier, lines [][]byte, issuers, held []byte) (logFile []byte, newIssuers, changed bool, err error) {
 	var errs []error
 	if len(lines) > 0 {
