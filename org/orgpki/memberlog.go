@@ -276,7 +276,9 @@ func (i *Issuer) nameHasKey(n *nameRec, key string) bool {
 // logGate is the leaf's check under a member log (GroupIssuer.tla Issue,
 // LeafLogged): the log must admit pub; the leaf takes the log's name,
 // person and groups (a renewal after a move: the new groups; mutants
-// leaf-unlogged-key, leaf-removed-key, renew-old-groups). Without a log
+// leaf-unlogged-key, leaf-removed-key, renew-old-groups); a person the
+// leaf names must be the log's (a join's leaf names it, a redeemed
+// server's names none, as a token's did). Without a log
 // the issuer's own records stand, as before lane RH3. Callers hold mu.
 func (i *Issuer) logGate(name string, groups []string, dev Device, pub crypto.PublicKey) (string, []string, Device, error) {
 	if !i.held() {
@@ -293,7 +295,9 @@ func (i *Issuer) logGate(name string, groups []string, dev Device, pub crypto.Pu
 	if m.Machine != name {
 		return "", nil, Device{}, fmt.Errorf("the member log names this key %s, not %s", m.Machine, name)
 	}
-	dev.Person = m.Person
+	if dev.Person != "" && dev.Person != m.Person {
+		return "", nil, Device{}, fmt.Errorf("the member log names this key %s's, not %s's", m.Person, dev.Person)
+	}
 	return m.Machine, slices.Clone(m.Groups), dev, nil
 }
 
@@ -334,7 +338,13 @@ func (i *Issuer) EnrolByLog(req EnrolRequest, now time.Time) ([]byte, LogAnswer,
 		}
 		return nil, a, err
 	}
-	der, err := i.issue(ActIssued, j.Machine, nil, "", Device{}, pub, "", "", now)
+	var dev Device
+	if e.Op == orglog.OpJoin { // a person's device: its leaf names the person
+		key, _ := orglog.KeyID(pub)
+		m, _ := i.mlog.log.State().Admits(key)
+		dev.Person = m.Person
+	}
+	der, err := i.issue(ActIssued, j.Machine, nil, "", dev, pub, "", "", now)
 	return der, a, err
 }
 

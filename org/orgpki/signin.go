@@ -297,6 +297,9 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 				why = err.Error()
 			}
 		}
+		if why == "" && req.Invite != nil { // the roster, the issuer's copy for its people acts, records the join it carried
+			inv, _ = i.checkInvite(req, dev.Person, now)
+		}
 		if why != "" {
 			tr("refuse", "", "invite", pub)
 			return nil, i.refuse(refusal, why)
