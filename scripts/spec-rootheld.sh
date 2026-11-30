@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # spec-rootheld.sh ci|check|full|live|mutants|witnesses|coverage: the TLA+ model
 # of the root-held member log (spec/rootheld/README.md; its code is
-# org/orglog).
+# client/orglog).
 #   check     TLC on spec/rootheld/MemberLog.cfg and the rotation, one-shot
 #             and delegation configs: every invariant.
 #   full      the same on MemberLogTwo.cfg, two verifiers (nightly: make spec-traces).
@@ -11,7 +11,7 @@
 #   mutants   each line of spec/rootheld/mutants.txt must be caught.
 #   witnesses each W_* must be violated (reachable).
 #   coverage  check with -coverage 1; fails on an action never taken.
-#   traces    org/orglog's tests (TRACE_TESTS) built -tags relaytrace, each
+#   traces    client/orglog's tests (TRACE_TESTS) built -tags relaytrace, each
 #             log's trace checked against spec/rootheld/TraceMemberLog.tla,
 #             and each spec/rootheld/testdata/reject-*.ndjson rejected.
 #   ci        check, live, mutants, witnesses, coverage, traces
@@ -33,13 +33,16 @@ trap 'st=$?; "$cicache" end "$CICACHE_STAGE" $st || st=1; rm -rf "$work"; exit $
 dir=spec/rootheld
 spec=MemberLog
 temporal="RemovalTakesEffect"
-actprops=""
+actprops="SeenKept"
 mfile=mutants.txt
 # Sync is a Deliver of the canonical head, apart only for its fairness
 # (LiveSpec): it reaches no state Deliver does not, so coverage skips it.
-covskip=Sync
+# Restart (lane RH2) ends a verifier's sessions and keeps its entries: the
+# state is one with no session open, always reached before, so it finds no
+# new one; mutant restart-forgets (caught by SeenKept) shows it taken.
+covskip="Sync|Restart"
 # <witness>[:<cfg>]: a witness and the config it is reached on (MemberLog.cfg by default).
-witnesses="W_AdminAdmits W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg"
+witnesses="W_AdminAdmits W_SessionOpen W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg"
 # The configs check runs, and coverage sums: an action is taken when one of them takes it.
 checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg"
 tlc() {
@@ -179,7 +182,7 @@ CFG
 traces() {
 	d=$work/traces
 	mkdir -p "$d"
-	(cd org && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$TRACE_TESTS" ./orglog/) >"$work/tracetest.out" 2>&1 || {
+	(cd client && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$TRACE_TESTS" ./orglog/) >"$work/tracetest.out" 2>&1 || {
 		cat "$work/tracetest.out"
 		return 1
 	}

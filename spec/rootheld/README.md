@@ -9,7 +9,7 @@ in it. `MemberLog.tla` checks that the attacker, owning the relay AND the
 issuer, can withhold and deny but never admit. Its message-level half
 (signatures, the grant's approval, secrecy) is `spec/proverif/rootheld.pv`.
 
-Lane RH1 (2026-11-30) extended the model, ahead of its code `org/orglog`,
+Lane RH1 (2026-11-30) extended the model, ahead of its code `client/orglog`,
 with the root's rotation by a recovery key, invites and add codes (one kind
 of one-shot signer: `inv` authorises the key, `use` is its one machine
 add), the sequencer's refusal of a use past its key's expiry, and an
@@ -31,6 +31,8 @@ attacker key `X` an admin might delegate.
 | `Forge(p, o, k, b)` | the attacker signs an op of `ForgeOps` with the issuer key, its own key `X` or a stolen key on any prefix (a fork or a later entry) | - |
 | `Deliver(v, e)` | the relay hands a verifier any entry, any order, or none | the log mailbox, the status copy |
 | `Sync(v)` | an honest carrier (a session with a member holding the log: head exchange) gives a verifier the whole log | the head exchange in member sessions |
+| `Open(v, k)` (lane RH2) | a serving machine admits `k`'s session: the log it holds admits `k` | `client/orgid` `Verifier.Check` (`logAdmits`) |
+| `Restart(v)` (lane RH2) | a serving machine restarts: its sessions end, it reads back every entry it held, on every branch (`log.jsonl`) | `orgid.Identity` / `orgmachine.Machine` `Reload` (`TakeLogFile`) |
 
 The verifier's copy is the chain its fork choice picks from the valid
 entries it holds (on one prefix the root's entry beats an admin's, then the
@@ -50,6 +52,8 @@ undelegation takes effect from any valid entry seen, on any branch.
 | `OneShotOnce` | a one-shot key adds at most one key to a verifier's chain | `join-twice` (`MemberLogJoin.cfg`) |
 | `UseBeforeExpiry` | the honest sequencer appends no use past its key's expiry | `redeem-after-expiry` (`MemberLogJoin.cfg`) |
 | `OnlyRootDelegates` | every delegation in a verifier's chain is the root's of its position (PEOPLE: an admin never delegates) | `admin-delegates` (`MemberLogDlg.cfg`) |
+| `SessionsAdmitted` (lane RH2) | no session stays open for a key its verifier's copy no longer admits: entries taken mid-session (`Deliver`, `Sync`) re-check every open session (`Recheck`: `Identity.Changed`) | `keep-session` |
+| `SeenKept` (action property, lane RH2) | a verifier never holds fewer entries than before: a restart reads back every one, so a removal off its chain keeps denying | `restart-forgets` |
 
 `AdmitOnlyLogged`'s ground truth counts a use as logged only when it is
 its key's first on its prefix and an `inv` of the true root or a true
@@ -58,7 +62,7 @@ delegate of that prefix authorised the key.
 Witnesses (each violated): `W_AdminAdmits`, `W_RevokedForkRefused`,
 `W_ForkSeen`, `W_IssuerRefused`, `W_RemovedOffChain` (`MemberLog.cfg`),
 `W_Joined` (a key a one-shot key added, admitted: `MemberLogJoin.cfg`),
-`W_Rotated` (the new root's entry in a chain) and `W_OldRootRefused` (the
+`W_SessionOpen` (lane RH2: a session open at a verifier), `W_Rotated` (the new root's entry in a chain) and `W_OldRootRefused` (the
 stolen old root's entry, after a rotate the verifier saw, refused:
 `MemberLogRotate.cfg`).
 
@@ -85,7 +89,7 @@ entries passed a million states in a minute).
 
 ## Traces (`TraceMemberLog.tla`, lane RH1)
 
-`org/orglog`'s tests built `-tags relaytrace` (`ROOTHELDTRACE=<dir>`)
+`client/orglog`'s tests built `-tags relaytrace` (`ROOTHELDTRACE=<dir>`)
 write one line per step of each log (a merge that added an entry, an
 append): every entry it holds as `<<prefix, item>>`, the same entries in
 entry-id order, the chosen chain and the keys it admits, in the spec's
@@ -127,6 +131,7 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | signatures are unforgeable; only a key's holder signs with it | `Forge` signs only with the issuer key and stolen keys | `spec/proverif/rootheld.pv` |
 | SHA-256 is collision resistant: an entry id binds its whole prefix | entries are `<<prefix, item>>` | FIPS 180-4 |
 | the honest issuer appends only on its head (compare-and-set) | `Append1`, `StaleSign` | the design, section 3 |
+| a file a member wrote (`log.jsonl`, by rename) is read back whole after a restart or a crash | `Restart` keeps `seen` | POSIX rename(2) atomicity; `org/internal/orgfiles` `Write` |
 | every member session carries both ends' heads end to end | `Sync` and its fairness | the design, section 2; `spec/proverif/e2ee_tcp.pv` (the session is the members') |
 | the sequencer's clock decides a one-shot key's expiry; no verifier check reads a clock | `Expire`, `UseBeforeExpiry` (a hostile issuer holding a stolen, expired, unused one-shot key can still admit one key for its person: the design's section 4) | the design, section 4 ("clock set back") |
 | a recovery key is honest (whoever holds one is the organisation) | `Rotate` by `Rec` only; no `Steal` of it | the design, section 1 "Root custody" |
@@ -135,8 +140,8 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 
 | spec | code |
 |---|---|
-| MemberLog.tla (the verifier's rule: `Authorised`, `NotRevoked`, `Valid`, `ChainFrom`, `Removed`, `Admit`; the sequencer's `Append1`) | `org/orglog/state.go`, `org/orglog/log.go`, `org/orglog/entry.go` |
-| TraceMemberLog.tla | `org/orglog/trace_on.go`, `org/orglog/trace.go` |
+| MemberLog.tla (the verifier's rule: `Authorised`, `NotRevoked`, `Valid`, `ChainFrom`, `Removed`, `Admit`; the sequencer's `Append1`) | `client/orglog/state.go`, `client/orglog/log.go`, `client/orglog/entry.go` |
+| TraceMemberLog.tla | `client/orglog/trace_on.go`, `client/orglog/trace.go` |
+| MemberLog.tla (the verifier after its check: `Open`, `Recheck`, `Restart`; lane RH2) | `client/orgid/verify.go`, `client/orgid/identity.go`, `org/orgmachine/orgmachine.go` |
 
-Lanes RH2 (the verifier in `client/orgid`) and RH3 (the issuer as
-sequencer, `org/orgpki`) add their packages here.
+Lane RH3 (the issuer as sequencer, `org/orgpki`) adds its package here.

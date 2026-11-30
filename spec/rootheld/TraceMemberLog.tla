@@ -1,6 +1,6 @@
 --------------------------- MODULE TraceMemberLog ---------------------------
-(* Trace validation of MemberLog.tla's verifier rule against org/orglog   *)
-(* (lane RH1; -tags relaytrace, org/orglog trace_on.go,                   *)
+(* Trace validation of MemberLog.tla's verifier rule against client/orglog   *)
+(* (lane RH1; -tags relaytrace, client/orglog trace_on.go,                   *)
 (* scripts/spec-rootheld.sh traces). Each line is one log's whole view    *)
 (* after a step: every entry held (seen, as <<prefix, item>>; genesis is  *)
 (* the empty prefix; an ancestor not held a "gap" item), the same entries *)

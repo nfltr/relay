@@ -20,10 +20,10 @@ import (
 	"testing"
 )
 
-// rhLater: the model's ids whose rows lane RH2 adds (client
-// modelbind.Pending; one string, so client's TestEveryModelBindingHasARow
-// does not take them for rows here).
-var rhLater = strings.Fields("rh.apprmember rh.apprpol rh.memberkey rh.nogrant")
+// rhLater: the model's ids whose rows are the verifier's (client/orgid
+// TestRootHeldVerifierModelBindings, lane RH2; one string, so client's
+// TestEveryModelBindingHasARow does not take them for rows here).
+var rhLater = strings.Fields("rh.apprall rh.apprmember rh.apprpol rh.fresh rh.grantsvc rh.grantwho rh.memberkey rh.nogrant")
 
 // rootHeldBindings: each row signs the honest admin's machine add (or its
 // delegation) under another key and requires it refused.
