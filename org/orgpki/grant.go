@@ -323,7 +323,7 @@ func (i *Issuer) notApprover(name, person, where, service string) string {
 	case name == "": // the root's own act
 		return fmt.Sprintf("the root is not an approver of %s/%s: it names them (nfltr access approvers); approve on a machine of the owner, of an admin, or of an approver", where, service)
 	case person != "":
-		return fmt.Sprintf("%s is not an approver of %s/%s (nfltr access approvers)", person, where, service)
+		return fmt.Sprintf("%s is not an approver of %s/%s: approve on an admin's machine (the root's is one), or have the root name them (nfltr access approvers)", person, where, service)
 	case !i.held():
 		return fmt.Sprintf("machine %s belongs to no person, so it approves nothing: on the root's machine run %s (it makes the root's machine an admin, which approves any request), then approve again", name, orgid.UpgradeCommand)
 	}
