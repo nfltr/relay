@@ -256,14 +256,20 @@ type fleet struct {
 	// copy: the relay keeps a copy of the CRL (copyRelay, copy_test.go)
 	// for the issuer and the keeper.
 	copy bool
+	// wrap, when set, is the relay as the issuer sees it.
+	wrap func(Mailbox) Mailbox
 }
 
 // mailbox is the relay as the fleet's issuer and keeper use it.
 func (f *fleet) mailbox() Mailbox {
+	var mb Mailbox = f.relay
 	if f.copy {
-		return copyRelay{f.relay}
+		mb = copyRelay{f.relay}
 	}
-	return f.relay
+	if f.wrap != nil {
+		mb = f.wrap(mb)
+	}
+	return mb
 }
 
 // machineKeys is the issuer's machine keys (the caller's shape: a
@@ -1130,6 +1136,47 @@ func TestOwnerPublishedIssuersKept(t *testing.T) {
 	check(t, json.Unmarshal(data, &rm))
 	if !bytes.Equal(rm.Issuers, second) {
 		t.Fatal("the root message lost the owner's CRL of issuers")
+	}
+}
+
+// rootReadFails fails every pull of the root's mailbox while fail is set
+// (a connection the relay's side ends: EOF), and counts those pulls.
+type rootReadFails struct {
+	Mailbox
+	fail   atomic.Bool
+	failed atomic.Int32
+}
+
+func (r *rootReadFails) Pull(ctx context.Context, mailbox string, after uint64, max int, wait time.Duration) ([]mailboxclient.Envelope, string, error) {
+	if r.fail.Load() && strings.HasSuffix(mailbox, ".root") {
+		r.failed.Add(1)
+		return nil, "", io.EOF
+	}
+	return r.Mailbox.Pull(ctx, mailbox, after, max, wait)
+}
+
+// The issuer service whose read of the root's mailbox fails does not
+// republish the root over it: the owner's newer CRL of issuers there
+// stays (lane ISSUERPUB; mutant service-publishes-unread-root).
+func TestRootReadFailedKeepsOwnersIssuers(t *testing.T) {
+	rf := &rootReadFails{}
+	f := newFleetWith(t, func(f *fleet) { f.wrap = func(mb Mailbox) Mailbox { rf.Mailbox = mb; return rf } })
+	root := f.org.root(t)
+	var cert *x509.Certificate
+	f.org.do(t, func(i *orgpki.Issuer, _ *orgissuer.Store) { cert = i.Cert() })
+	revoked, err := orgpki.SignIssuerCRL(root, f.org.rootKey, nil, []*x509.Certificate{cert}, f.clk.Now())
+	check(t, err)
+	rf.fail.Store(true)
+	check(t, PublishIssuers(f.ctx, f.relay, root, revoked, hang))
+	f.clk.Add(rootEvery) // the service publishes the root again
+	eventually(t, "the service read the root's mailbox", func() bool { return rf.failed.Load() >= 1 })
+	time.Sleep(200 * time.Millisecond) // its round ends (50ms each)
+	data, err := latest(f.ctx, f.relay, orgpki.RootMailbox(f.org.id), hang)
+	check(t, err)
+	var rm orgpki.RootMessage
+	check(t, json.Unmarshal(data, &rm))
+	if !bytes.Equal(rm.Issuers, revoked) {
+		t.Fatal("the issuer service published the root over the owner's CRL of issuers it could not read")
 	}
 }
 
