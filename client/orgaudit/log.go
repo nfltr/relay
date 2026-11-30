@@ -103,12 +103,14 @@ func (l *Log) Refused(who Who, service, why string, at time.Time) {
 	}
 	l.refused[key] = refusal{at: at}
 	l.mu.Unlock()
-	l.line(Record{Kind: KindRefused, Service: service, Who: who, Opened: at.UTC(), Reason: why, Repeats: last.n}, nil, nil)
+	_ = l.line(Record{Kind: KindRefused, Service: service, Who: who, Opened: at.UTC(), Reason: why, Repeats: last.n}, nil, nil)
 }
 
 // Audit writes s's open line now (its ID made when empty) and returns the
-// writer of its close line.
-func (l *Log) Audit(s Session) (end func(End)) {
+// writer of its close line; an open line not written is its error, and
+// the session must not be served (spec/AuditLog.tla ServedIsDurable,
+// FailOpen; mutant serve-after-failed-write).
+func (l *Log) Audit(s Session) (end func(End), err error) {
 	listed := false
 	if s.ID == "" {
 		s.ID, listed = l.takeSpare()
@@ -127,16 +129,18 @@ func (l *Log) Audit(s Session) (end func(End)) {
 	if listed {
 		before = nil
 	}
-	l.line(s.Open(), before, nil)
+	if err := l.line(s.Open(), before, nil); err != nil {
+		return nil, err
+	}
 	return func(e End) {
 		e.Closed = e.Closed.UTC()
-		l.line(s.Close(e), nil, func() { l.remove(s.ID) })
-	}
+		_ = l.line(s.Close(e), nil, func() { l.remove(s.ID) })
+	}, nil
 }
 
 // line appends r under the log's lock, with before and after (when set)
-// run under the same hold.
-func (l *Log) line(r Record, before, after func()) {
+// run under the same hold; its error is a line not written.
+func (l *Log) line(r Record, before, after func()) error {
 	cert, key := l.Signer()
 	err := withLog(l.Dir, func(f *os.File) error {
 		if before != nil {
@@ -145,22 +149,26 @@ func (l *Log) line(r Record, before, after func()) {
 		if after != nil {
 			defer after()
 		}
-		if cert == nil || key == nil {
-			return errors.New("no Ed25519 certificate and key to sign it")
+		seq, err := uint64(0), errors.New("no Ed25519 certificate and key to sign it")
+		if cert != nil && key != nil {
+			seq, err = appendLine(f, r, cert, key, time.Now())
 		}
-		seq, err := appendLine(f, r, cert, key, time.Now())
-		if err == nil {
+		switch {
+		case err == nil:
 			l.trace(r.Kind, r.Session, "", seq)
+		case r.Kind == KindOpen:
+			l.trace("openfail", r.Session, "", 0) // its intent listed, its open not written (FailOpen)
 		}
 		return err
 	})
 	if err != nil {
 		slog.Default().Warn("org: a session's audit record was not written", "session", r.Session, "kind", r.Kind, "error", err)
-		return
+		return err
 	}
 	if l.Written != nil {
 		l.Written()
 	}
+	return nil
 }
 
 // WhoOf is the client as its certificate names it.

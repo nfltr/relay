@@ -39,7 +39,10 @@ func BenchmarkAuditOpen(b *testing.B) {
 				if !spare {
 					s.ID = "x" + randomHex(4)
 				}
-				end := l.Audit(s)
+				end, err := l.Audit(s)
+				if err != nil {
+					b.Fatal(err)
+				}
 				b.StopTimer()
 				end(End{Closed: time.Now()})
 				b.StartTimer()

@@ -1625,7 +1625,7 @@ before). `OpenLine` and the target's `Dial` then run side by side
 (client/agent `serveE2EETCP`) and `Serve` waits for both. The open path
 went from three fsyncs (the owner file, its directory, the line) to one
 (`BenchmarkAuditOpen`: 15 ms to 6-7 ms on an M5 under load;
-`TestAuditTakesTheSpare`, `TestOrgSessionOpenLineBesideTheDial`).
+`TestAuditTakesTheSpare`, `TestOrgSessionDialAfterTheOpenLine`).
 `Targets` (TRUE only in `AuditLogServe.cfg`: 2 processes, 2 sessions, 1
 rotation, 120k states) models the dial and serving; the other configs
 leave them out (`AuditLog.cfg` 206k states). Not traced: the dial and the
