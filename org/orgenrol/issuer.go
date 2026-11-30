@@ -327,6 +327,8 @@ func watchDir(dir string, logger *slog.Logger) (wake <-chan struct{}, stop func(
 				case orgissuer.CRLFile, orgissuer.LogFile:
 					traceNotice(dir)
 					notify()
+				case orgissuer.MemberLogFile: // an entry another process appended: published at once (no RevokePush.tla step)
+					notify()
 				case orgissuer.IssuersFile: // the root's CRL of issuers: published with the root (no RevokePush.tla step)
 					notify()
 				}
@@ -348,12 +350,16 @@ func (s *service) with(f func(*orgpki.Issuer, *orgissuer.Store) error) error {
 		return err
 	}
 	defer st.Unlock()
-	size := func() int64 {
-		fi, err := os.Stat(st.Path(orgissuer.LogFile))
-		if err != nil {
-			return -1
+	size := func() int64 { // the audit log's and the member log's (another process appends to either: nfltr org token, a revoke)
+		var n int64
+		for _, f := range []string{orgissuer.LogFile, orgissuer.MemberLogFile} {
+			if fi, err := os.Stat(st.Path(f)); err == nil {
+				n += fi.Size()
+			} else if f == orgissuer.LogFile {
+				return -1
+			}
 		}
-		return fi.Size()
+		return n
 	}
 	if s.iss == nil || size() != s.logSize {
 		if s.iss, err = st.Open(); err != nil {
