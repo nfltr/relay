@@ -303,6 +303,7 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		_ = tc.Close()
 		return
 	}
+	gin, gout := tc.Bytes() // the head exchange's frames: not the session's bytes (its audit)
 	_ = tc.SetDeadline(time.Time{})
 	// Admitted: only now is the service reached. Its open line is written
 	// beside the dial, and no byte of the session crosses before both are
@@ -330,7 +331,8 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 	var reason atomic.Pointer[string] // why it ended, when not by either side
 	defer func() {
 		e := orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonClosed, Path: PathRelayed}
-		e.In, e.Out = tc.Bytes()
+		in, out := tc.Bytes()
+		e.In, e.Out = in-gin, out-gout
 		if r := reason.Load(); r != nil {
 			e.Reason = *r
 		}
