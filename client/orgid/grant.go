@@ -73,6 +73,14 @@ type GrantAct struct {
 	Digest   string    `json:"digest,omitempty"`
 	Until    time.Time `json:"until,omitzero"`
 	NotAfter time.Time `json:"not_after"`
+	// A cross-organisation approval (crossgrant.go) also names the
+	// vendor's organisation (VOrg: its member log's genesis id), when it
+	// was signed (At), its start (NB) and that every session is recorded
+	// (Rec, RecSessions). Empty in any other act: its encoding unchanged.
+	VOrg string    `json:"vorg,omitempty"`
+	At   time.Time `json:"at,omitzero"`
+	NB   time.Time `json:"nb,omitzero"`
+	Rec  string    `json:"rec,omitempty"`
 }
 
 // SignedAct is a GrantAct's JSON bytes signed over GrantActPrefix and them:
@@ -97,6 +105,7 @@ type Grant struct {
 	Where   string
 	Service string
 	By      string
+	VOrg    string // a cross-organisation grant's vendor organisation (CheckCrossGrant)
 	Serial  string // hex
 	Until   time.Time
 	// Approval: the approver's SignedAct (JSON) the grant was signed for,
@@ -210,21 +219,16 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	if gr.Approval == "" || json.Unmarshal([]byte(gr.Approval), &sa) != nil { // BIND:rh.nogrant
 		return gr, time.Time{}, "approval", errors.New("the grant carries no approval an approver signed: an issuer's signature admits nothing")
 	}
-	ac, err := x509.ParseCertificate(sa.Cert)
-	if err != nil {
-		return gr, time.Time{}, "approval", fmt.Errorf("the approval's signer: %w", err)
-	}
+	person, key, err := v.approver(sa)
 	st := v.log.State()
-	key, _ := orglog.KeyID(ac.PublicKey)
-	m, ok := st.Admits(key)
 	switch {
-	case !ok || m.Person == "" || !RootSigned(ac, append([]byte(GrantActPrefix), sa.Body...), sa.Sig): // BIND:rh.apprmember
-		return gr, time.Time{}, "approval", errors.New("the approval is not signed by a machine key the member log binds to a person")
-	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request: // BIND:rh.apprall
+	case err != nil:
+		return gr, time.Time{}, "approval", err
+	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request || a.VOrg != "": // BIND:rh.apprall
 		return gr, time.Time{}, "approval", errors.New("the approval is not this organisation's approval of the grant's request")
-	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, key): // BIND:rh.apprpol
-		return gr, time.Time{}, "approval", fmt.Errorf("%s is not an approver the root named for %s/%s", m.Person, a.Where, a.Service)
-	case a.Who == KindPerson+":"+m.Person:
+	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol
+		return gr, time.Time{}, "approval", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
+	case a.Who == KindPerson+":"+person:
 		return gr, time.Time{}, "approval", errors.New("an approver never approves their own request")
 	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), a.Who != PrincipalOf(client): // BIND:rh.grantwho
 		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's", a.Who, PrincipalOf(client))
@@ -233,34 +237,62 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	case !now.Before(a.Until) || !now.Before(g.NotAfter):
 		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", minTime(a.Until, g.NotAfter).UTC().Format(time.RFC3339))
 	}
+	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
+	if err != nil {
+		return gr, time.Time{}, why, err
+	}
+	gr.By = person
+	until := minTime(minTime(a.Until, g.NotAfter), minTime(next, client.Until))
+	gr.Until = minTime(a.Until, g.NotAfter)
+	return gr, until, "", nil
+}
+
+// approver is the person the member log binds to the machine key (key) that
+// signed sa (BIND:rh.apprmember); an act with no machine certificate is
+// none. Callers hold mu.
+func (v *Verifier) approver(sa SignedAct) (person, key string, err error) {
+	ac, err := x509.ParseCertificate(sa.Cert)
+	if err != nil {
+		return "", "", fmt.Errorf("the approval's signer: %w", err)
+	}
+	key, _ = orglog.KeyID(ac.PublicKey)
+	m, ok := v.log.State().Admits(key)
+	if !ok || m.Person == "" || !RootSigned(ac, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) { // BIND:rh.apprmember
+		return "", "", errors.New("the approval is not signed by a machine key the member log binds to a person")
+	}
+	return m.Person, key, nil
+}
+
+// checkCarrier checks g, the certificate carrying approval a: under the
+// organisation's root through issuer, restating a, and its serial not on
+// that issuer's CRL, which is fresh; next is the CRL's NextUpdate.
+// Callers hold mu.
+func (v *Verifier) checkCarrier(g *x509.Certificate, gr Grant, a GrantAct, issuer *x509.Certificate, now time.Time) (next time.Time, why string, err error) {
 	chains, err := v.verify(g, issuer, "", now) // BIND:svc.grantsig
 	switch {
 	case err != nil:
-		return gr, time.Time{}, "chain", fmt.Errorf("the grant is not the organisation's: %w", err)
+		return time.Time{}, "chain", fmt.Errorf("the grant is not the organisation's: %w", err)
 	case g.URIs[0].Host != Domain(v.orgID):
-		return gr, time.Time{}, "chain", errors.New("the grant is another organisation's")
+		return time.Time{}, "chain", errors.New("the grant is another organisation's")
 	case gr.Who != a.Who: // BIND:svc.grantwho
-		return gr, time.Time{}, "who", fmt.Errorf("the grant names %s, its approval %s", gr.Who, a.Who)
+		return time.Time{}, "who", fmt.Errorf("the grant names %s, its approval %s", gr.Who, a.Who)
 	case gr.Where != a.Where || gr.Service != a.Service: // BIND:svc.grantsvc
-		return gr, time.Time{}, "service", fmt.Errorf("the grant names %s/%s, its approval %s/%s", gr.Where, gr.Service, a.Where, a.Service)
+		return time.Time{}, "service", fmt.Errorf("the grant names %s/%s, its approval %s/%s", gr.Where, gr.Service, a.Where, a.Service)
 	}
 	iss, err := issuerOf(chains[0])
 	if err != nil {
-		return gr, time.Time{}, "chain", err
+		return time.Time{}, "chain", err
 	}
-	gr.By = m.Person
 	crl := v.crls[KeyFingerprint(iss.PublicKey)] // the grant's issuer: its CRL denies the serial
 	switch {
 	case crl == nil:
-		return gr, time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")
+		return time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")
 	case !now.Before(crl.next): // the issuer's deny, as for its leaf
-		return gr, time.Time{}, "lapsed", errors.New("the issuer's CRL lapsed: fail closed for grants")
+		return time.Time{}, "lapsed", errors.New("the issuer's CRL lapsed: fail closed for grants")
 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed
-		return gr, time.Time{}, "revoked", fmt.Errorf("grant %s was revoked", gr.Serial)
+		return time.Time{}, "revoked", fmt.Errorf("grant %s was revoked", gr.Serial)
 	}
-	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until))
-	gr.Until = minTime(a.Until, g.NotAfter)
-	return gr, until, "", nil
+	return crl.next, "", nil
 }
 
 func minTime(a, b time.Time) time.Time {
@@ -274,7 +306,10 @@ func minTime(a, b time.Time) time.Time {
 // CheckClient; Identity and relay org orgmachine.Machine): certs are the
 // client's certificate, its issuer's and, when it holds one, a grant. The
 // certificate is checked (chain, NotAfter, CRL), then a rule of rules
-// admits it, else the grant does (CheckGrant).
+// admits it, else the grant does (CheckGrant). Four certificates are a
+// vendor's engineer on a cross-organisation grant: its certificate, its
+// issuer's, the grant and the grant's issuer (CheckCrossGrant); no rule
+// applies to it.
 func AdmitClient(ver *Verifier, rules *Rules, certs []*x509.Certificate, self Checked, services []string, now time.Time) (time.Time, error) {
 	until, _, err := admitClient(ver, rules, certs, self, services, now)
 	return until, err
@@ -294,6 +329,13 @@ func AdmittedBy(ver *Verifier, rules *Rules, certs []*x509.Certificate, self Che
 
 // admitClient is AdmitClient with what admitted (AdmittedBy's words).
 func admitClient(ver *Verifier, rules *Rules, certs []*x509.Certificate, self Checked, services []string, now time.Time) (time.Time, string, error) {
+	if len(certs) == 4 { // a vendor's engineer: its leaf and issuer, the grant and the customer's issuer (crossgrant.go)
+		g, until, err := ver.CheckCrossGrant(certs[2], certs[3], certs[0], certs[1], self, services, now)
+		if err != nil {
+			return time.Time{}, "", err
+		}
+		return until, "grant " + g.Request + " by " + g.By + " for " + g.VOrg, nil
+	}
 	if len(certs) != 2 && len(certs) != 3 {
 		return time.Time{}, "", errNoChain
 	}

@@ -77,6 +77,10 @@ type Verifier struct {
 	// (TakeCheckpoint, CheckpointFile; lane CHECKPOINT). Once it has
 	// lapsed, or with none, no one is admitted (MemberLog.tla Fresh).
 	cp *orglog.Checkpoint
+	// vendors: the verifiers of the vendor organisations a
+	// cross-organisation grant names, by the genesis id of each one's log
+	// (Vendor, crossgrant.go).
+	vendors map[string]*Verifier
 }
 
 // NewVerifier pins an organisation from its root's and recovery's

@@ -1,6 +1,6 @@
 Incompatible changes:
-- ./agent.OrgAuditor.Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
 - ./orgaudit.(*Log).Audit: changed from func(Session) func(End) to func(Session) (func(End), error)
+- ./agent.OrgAuditor.Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
 - ./orgid.(*Identity).Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
 Compatible changes:
 - ./grpcclient.CloseRelayConnsNotOn: added
@@ -11,6 +11,7 @@ Compatible changes:
 - ./orgid.(*Identity).GossipLines: added
 - ./orgid.(*Identity).ReserveAudit: added
 - ./orgid.(*Identity).TakeGossip: added
+- ./orgid.(*Verifier).CheckCrossGrant: added
 - ./orgid.(*Verifier).Checkpoint: added
 - ./orgid.(*Verifier).CheckpointTime: added
 - ./orgid.(*Verifier).Gossip: added
@@ -20,11 +21,13 @@ Compatible changes:
 - ./orgid.(*Verifier).TakeCheckpoint: added
 - ./orgid.(*Verifier).TakeLog: added
 - ./orgid.ApprovesAny: added
+- ./orgid.(*Verifier).Vendor: added
 - ./orgid.CheckpointFile: added
 - ./orgid.ErrLogDisagrees: added
 - ./orgid.ErrNoMemberLog: added
 - ./orgid.ErrNotAdmin: added
 - ./orgid.Grant.Approval: added
+- ./orgid.Grant.VOrg: added
 - ./orgid.GrantAct: added
 - ./orgid.GrantActPrefix: added
 - ./orgid.GrantApproveAct: added
@@ -32,6 +35,8 @@ Compatible changes:
 - ./orgid.LogFile: added
 - ./orgid.MemberLogURI: added
 - ./orgid.NamesMemberLog: added
+- ./orgid.MaxCrossGrantLife: added
+- ./orgid.RecSessions: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
 - ./agent.AuditReserver: added
