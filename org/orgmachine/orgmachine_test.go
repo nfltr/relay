@@ -526,3 +526,48 @@ func TestRenewDueAtTheHostCertsHalfLife(t *testing.T) {
 		t.Fatalf("due %s after NotBefore, want the host certificate's half life (%s to %s)", due, orgpki.HostLife/2, orgpki.HostLife/2+orgpki.HostLife/10)
 	}
 }
+
+// Install refuses the certificate the machine holds and one that ends
+// before it (an old answer the relay hands back under a new request's id:
+// under a member log a renewal keeps its key, lane RH3), and installs a
+// newer one.
+func TestInstallRefusesAnOldAnswer(t *testing.T) {
+	now := time.Now()
+	o := orgmachinetest.New(t, now)
+	dir := filepath.Join(t.TempDir(), "web")
+	o.Enrol(t, dir, "web", now, "web")
+	m := open(t, dir)
+	cur, key := m.Current()
+	renew := func(at time.Time) []byte {
+		csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		der, err := o.Issuer.Renew(orgpki.NewRenewRequest(cur.Raw, key, csr), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return der
+	}
+	older, newer := renew(now.Add(-time.Minute)), renew(now.Add(time.Minute))
+	unlock, err := m.LockRenewal()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+	host := func(der []byte) []byte {
+		h, err := o.Issuer.HostCert(der, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	for what, der := range map[string][]byte{"the certificate held": cur.Raw, "an older one": older} {
+		if err := m.Install(der, o.Issuer.Cert().Raw, host(der), key, now); !errors.Is(err, orgmachine.ErrNotNewer) {
+			t.Fatalf("%s installed: %v", what, err)
+		}
+	}
+	if err := m.Install(newer, o.Issuer.Cert().Raw, host(newer), key, now); err != nil {
+		t.Fatalf("a newer one: %v", err)
+	}
+}
