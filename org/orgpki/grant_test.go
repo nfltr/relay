@@ -405,7 +405,7 @@ func TestGrantCarriesTheApproval(t *testing.T) {
 	gr, ok := orgid.GrantOf(o.grantCert(t, ans.Serial, at))
 	var sa orgid.SignedAct
 	var a orgid.GrantAct
-	if !ok || json.Unmarshal(gr.Approval, &sa) != nil || json.Unmarshal(sa.Body, &a) != nil {
+	if !ok || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &a) != nil {
 		t.Fatalf("the grant carries no approval: %+v", gr)
 	}
 	if a.Who != r.Who || a.Where != r.Where || a.Service != r.Service || !a.Until.Equal(until) || !bytes.Equal(sa.Cert, o.alice.cert.Raw) {
