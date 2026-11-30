@@ -510,6 +510,12 @@ func (m *Machine) LockRenewal() (unlock func(), err error) {
 // request's id; Enrol.tla MachineHoldsItsKey, mutant install-stale-answer).
 var ErrNotForKey = errors.New("the certificate is not for the key this machine made for the request")
 
+// ErrNotNewer: Install refused the certificate held, or one that ends
+// before it: under a member log a renewal keeps its key (lane RH3), so an
+// old answer the relay hands back under a new request's id is told by its
+// serial and end, not by its key (Enrol.tla MachineHoldsItsKey).
+var ErrNotNewer = errors.New("the certificate is the one this machine holds, or ends before it: an old answer")
+
 // hostCertOf is the SSH host certificate's block of a CertFile, nil if
 // none.
 func hostCertOf(chain []byte) []byte {
@@ -555,6 +561,11 @@ func (m *Machine) Install(certDER, issuerDER, hostCert []byte, key ed25519.Priva
 	cur, _ := m.Current()
 	if err := Checked(m.ver, certDER, issuerDER, hostCert, key, cur.Subject.CommonName, now); err != nil {
 		return err
+	}
+	if c, err := x509.ParseCertificate(certDER); err != nil {
+		return err
+	} else if c.SerialNumber.Cmp(cur.SerialNumber) == 0 || c.NotAfter.Before(cur.NotAfter) { // mutant install-older
+		return ErrNotNewer
 	}
 	if err := writeIdentity(m.dir, certDER, issuerDER, hostCert, key); err != nil {
 		return err
