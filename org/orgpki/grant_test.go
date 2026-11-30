@@ -85,7 +85,7 @@ func (o *grantOrg) act(t *testing.T, m *member, a GrantAct, at time.Time) (Grant
 	if a.Act == GrantApprove && a.Who == "" { // the approval names what it approves (lane RH2: the verifier holding the log checks it)
 		for _, r := range o.status(t, at).Requests {
 			if r.ID == a.ID {
-				a.Who, a.Where, a.Service, a.Until = r.Who, r.Where, r.Service, at.Add(time.Duration(r.ForS)*time.Second)
+				a.Who, a.Where, a.Service, a.Until = r.Who, r.Where, r.Service, at.Add(time.Duration(r.ForS)*time.Second+time.Hour) // past the request's: the issuer's cap shows (dur-from-request)
 			}
 		}
 	}

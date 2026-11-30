@@ -67,6 +67,15 @@ func TestRebindRetiresTheOldID(t *testing.T) {
 	if got := o.iss.NameOfMachine("m-web"); got != "" {
 		t.Fatalf("NameOfMachine(old id) = %q, want none", got)
 	}
+	crl, err := o.iss.CRL(at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []*x509.Certificate{first, second} { // retired: listed (mutant rebind-keeps-serials; the log refuses them too)
+		if !listedIn(t, crl, c) {
+			t.Fatalf("serial %s of the old id is not in the CRL", c.SerialNumber)
+		}
+	}
 	o.takeCRL(t, at)
 	for name, c := range map[string]*x509.Certificate{"the old id's renewed certificate": second, "the old id's first certificate": first} {
 		_, err := o.ver.Check(c, o.iss.Cert(), orgid.Peer{Group: "db"}, at)
