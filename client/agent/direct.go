@@ -560,11 +560,18 @@ func newPSConn(c *pathswitch.Conn, first net.Conn) *psConn { return &psConn{Conn
 // close_notify after this end's, crossing), the session can end only
 // reset: Close sends that reset before it returns, so a caller that ends
 // the transport next leaves the peer no Detach to wait out
-// (TestDatagramDirectMovesAndFallsBack's leak; lane ENDACK).
+// (TestDatagramDirectMovesAndFallsBack's leak; lane ENDACK). When the
+// peer's END came (pathswitch PeerEnded), Close returns once the session
+// is done (its ACK of that END and its FIN written), at most psResetBound:
+// the peer's END comes with its own Close (crypto/tls ends both reads
+// above at close_notify), and a caller that exits right after a Close that
+// returned at its own END's ACK dropped the ACK of that END still queued;
+// the peer's Close failed with this error
+// (TestPSConnCloseThenExitAcknowledgesThePeersEnd; lane CATRELIABLE).
 func (c *psConn) Close() error {
 	c.closed.Store(true)
+	_ = c.CloseWrite() // the END first, then CloseRead's ACK of the peer's: the peer has the END once that ACK ends its WaitAcked (pathswitch PeerEnded; lane CATRELIABLE)
 	_ = c.CloseRead()
-	_ = c.CloseWrite()
 	if !c.WaitAcked(c.Written()+1, psCloseBound) { // +1: the END
 		c.Abort()
 		return fmt.Errorf("close: the peer did not acknowledge the stream's end: %w", pathswitch.ErrReset)
@@ -574,6 +581,14 @@ func (c *psConn) Close() error {
 		return nil
 	}
 	go func() { _ = c.Conn.Close() }()
+	if c.PeerEnded() { // the session ends now: this end's ACK of the peer's END and its FIN out before a caller that exits next drops the stream (lane CATRELIABLE)
+		t := time.NewTimer(psResetBound)
+		defer t.Stop()
+		select {
+		case <-c.Done():
+		case <-t.C:
+		}
+	}
 	return nil
 }
 
