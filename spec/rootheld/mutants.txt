@@ -6,3 +6,7 @@ revoke-not-retroactive RevokedDelegateRefused
 admit-from-seen NoForkAccepted
 first-seen Converge MemberLogTwo.cfg
 rm-in-copy-only RemovalTakesEffect
+old-root-signs RevokedRootRefused MemberLogRotate.cfg
+join-twice OneShotOnce MemberLogJoin.cfg
+redeem-after-expiry UseBeforeExpiry MemberLogJoin.cfg
+admin-delegates OnlyRootDelegates MemberLogDlg.cfg

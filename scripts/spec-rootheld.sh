@@ -2,9 +2,10 @@
 # Copyright 2026 nfltr
 # SPDX-License-Identifier: Apache-2.0
 # spec-rootheld.sh ci|check|full|live|mutants|witnesses|coverage: the TLA+ model
-# of the root-held member log (spec/rootheld/README.md; a design: no code
-# and so no trace recorder yet, lane RH1 adds it with the code).
-#   check     TLC on spec/rootheld/MemberLog.cfg: every invariant.
+# of the root-held member log (spec/rootheld/README.md; its code is
+# org/orglog).
+#   check     TLC on spec/rootheld/MemberLog.cfg and the rotation, one-shot
+#             and delegation configs: every invariant.
 #   full      the same on MemberLogTwo.cfg, two verifiers (nightly: make spec-traces).
 #   live      TLC on spec/rootheld/MemberLogLive.cfg: RemovalTakesEffect.
 #   mutants   each line of spec/rootheld/mutants.txt must be caught.
@@ -33,7 +34,10 @@ mfile=mutants.txt
 # Sync is a Deliver of the canonical head, apart only for its fairness
 # (LiveSpec): it reaches no state Deliver does not, so coverage skips it.
 covskip=Sync
-witnesses="W_AdminAdmits W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain"
+# <witness>[:<cfg>]: a witness and the config it is reached on (MemberLog.cfg by default).
+witnesses="W_AdminAdmits W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg"
+# The configs check runs, and coverage sums: an action is taken when one of them takes it.
+checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg"
 tlc() {
 	cfg_=$1
 	shift
@@ -99,30 +103,54 @@ witness1() {
 
 witnesses() {
 	pool_start "$work/pool"
-	for w in $witnesses; do
-		{ consts; printf '    Mutant = "none"\nSPECIFICATION Spec\nINVARIANTS\n    %s\n' "$w"; } >"$work/W-$w.cfg"
+	for wc in $witnesses; do
+		w=${wc%%:*}
+		c=; [ "$w" = "$wc" ] || c=${wc#*:}
+		{ consts $c; printf '    Mutant = "none"\nSPECIFICATION Spec\nINVARIANTS\n    %s\n' "$w"; } >"$work/W-$w.cfg"
 		pool witness1 "$w"
 	done
 	pool_end
 }
 
+# coverage: each config of $checks with -coverage 1; an action (by its
+# name) none of them takes fails.
 coverage() {
-	tlc $spec.cfg -coverage 1 >"$work/cov.out" 2>&1 || { tail -20 "$work/cov.out"; return 1; }
-	grep -E '^<[A-Za-z]+(\(.*\))? line' "$work/cov.out"
-	if grep -E '^<[A-Za-z]+(\(.*\))? line' "$work/cov.out" | grep -Ev "^<(${covskip:-^})[ (]" | grep -qE ': 0:|: 0$'; then
-		echo "coverage: an action is never taken"
+	: >"$work/cov.all"
+	for c in $checks; do
+		tlc $c -coverage 1 >"$work/cov.out" 2>&1 || { tail -20 "$work/cov.out"; return 1; }
+		grep -E '^<[A-Za-z0-9_]+(\(.*\))? line' "$work/cov.out" | sed "s/^/$c /" >>"$work/cov.all"
+	done
+	cat "$work/cov.all"
+	# each action -> the most distinct states any config's run of it found.
+	# TLC names an action by its operator, or a Next disjunct by its
+	# location (when its quantifier is empty in a config, or the disjunct
+	# is no plain call): such a disjunct takes the name of the action its
+	# source line calls (one per line).
+	never=$(grep '>: [0-9]' "$work/cov.all" | sed 's/^[^ ]* //' | awk '
+		NR == FNR { src[FNR] = $0; next }
+		{ k = $0; sub(/ line .*/, "", k); sub(/^</, "", k)
+		  if (match($0, /\(([0-9]+) [0-9]+ [0-9]+ [0-9]+\)>/)) {
+			l = substr($0, RSTART + 1); sub(/ .*/, "", l); t = src[l + 0]
+			sub(/\([^()]*\)[^()]*$/, "", t); sub(/.*[^A-Za-z0-9_]/, "", t); k = t }
+		  d = $0; sub(/.*>: /, "", d); sub(/:.*/, "", d)
+		  if (!(k in m) || d + 0 > m[k]) m[k] = d + 0 }
+		END { for (k in m) if (m[k] == 0) print k }' $dir/$spec.tla - | grep -Ev "^(${covskip:-^})$" || true)
+	if [ -n "$never" ]; then
+		echo "coverage: never taken: $never"
 		return 1
 	fi
 	echo "coverage: every action taken"
 }
 
+checkall() { for c in $checks; do run $c || return 1; done; }
+
 case ${1:-} in
-check) run MemberLog.cfg ;;
+check) checkall ;;
 full) run MemberLogTwo.cfg ;;
 live) run MemberLogLive.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
 coverage) coverage ;;
-ci) run MemberLog.cfg && run MemberLogLive.cfg && mutants && witnesses && coverage ;;
+ci) checkall && run MemberLogLive.cfg && mutants && witnesses && coverage ;;
 *) sed -n '4,13p' "$0" >&2; exit 2 ;;
 esac
