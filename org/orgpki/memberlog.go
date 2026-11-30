@@ -373,6 +373,9 @@ func (i *Issuer) EnrolByLog(req EnrolRequest, now time.Time) ([]byte, LogAnswer,
 	if k, err := orglog.EncodeKey(pub); err != nil || k != j.Key { // the relay cannot attach another key to the entry
 		return nil, LogAnswer{}, i.refuse(refusal, "the entry is for another key than the request's")
 	}
+	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2)
+		return nil, LogAnswer{}, i.refuse(refusal, j.Machine+" was revoked and is never certified again: a machine joins again under a new name")
+	}
 	a, err := i.appendLog(req.Entry, now)
 	if err != nil {
 		if errors.Is(err, ErrRefused) {
