@@ -98,7 +98,7 @@ grant check, the audit record); the drift check holds them to this spec.
 |---|---|
 | `Open` | `client/orgid/crossgrant.go` `CheckCrossGrant` (from `AdmitClient`: four certificates) |
 | `Flow`, `RecordFails` | `client/agent/org.go` `orgServerConfig` (the open record in the handshake, refused when not written: `spec/AuditLog.tla` `FailOpen`) |
-| `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip` `crossOrg`, `ServeVendor`; `client/orgid` `TakeVendor`, only for an organisation a customer-signed grant named. The vendor's CRL mailbox is phase 2 step 3. |
+| `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip/orggossip.go` (`crossOrg`, `ServeVendor`), `client/orgid/crossgrant.go` (`TakeVendor`, only for an organisation a customer-signed grant named). The vendor's CRL mailbox is phase 2 step 3. |
 | `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until) |
 | `Sign`, `CRevoke`, `VRemove` | the CLI and issuers (phase 2 steps 3 and 4, next lanes) |
 
