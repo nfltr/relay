@@ -1,0 +1,70 @@
+{
+  "comment": "nfltr member log entries (relay org/orglog; nfltr docs/decisions/root-held-membership-2026-11-28.md section 1): each line is the exact bytes; signed = \"nfltr-org-log-v1\\u0000\" + the line without its sig member; id = sha256(signed), hex; ECDSA P-256 signs sha256(signed), ASN.1 DER; Ed25519 signs signed itself. Canonical JSON: Go encoding/json field order, no HTML escaping, no spaces.",
+  "vectors": [
+    {
+      "name": "genesis",
+      "alg": "p256",
+      "private": "1100000000000000000000000000000000000000000000000000000000000001",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==",
+      "key_id": "761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9",
+      "line": "{\"v\":1,\"org\":\"\",\"n\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"op\":\"genesis\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"name\":\"example\",\"root\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==\",\"recovery\":[\"MCowBQYDK2VwAyEAzsrK79487yHrbUM8/hMrjOQ+qHI9Mxq4q5zfWaj2UWE=\",\"MCowBQYDK2VwAyEAX+dBNOOzA9UD4Fvgtz4Ba5DGJvFWN9H3T/LBcJ8Gop8=\"],\"domains\":[\"example.com\"]},\"sig\":\"MEYCIQCUbaGE/x8gqOUk/BaCpToM0mEGeFhqxpQRMvPj/W/wSgIhANylcKybtFfJl8HGJKvt089yvQEHXBTJ+uB5wO3JpfMU\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"\",\"n\":1,\"prev\":\"0000000000000000000000000000000000000000000000000000000000000000\",\"op\":\"genesis\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"name\":\"example\",\"root\":\"MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==\",\"recovery\":[\"MCowBQYDK2VwAyEAzsrK79487yHrbUM8/hMrjOQ+qHI9Mxq4q5zfWaj2UWE=\",\"MCowBQYDK2VwAyEAX+dBNOOzA9UD4Fvgtz4Ba5DGJvFWN9H3T/LBcJ8Gop8=\"],\"domains\":[\"example.com\"]}}",
+      "id": "8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540"
+    },
+    {
+      "name": "person-add",
+      "alg": "p256",
+      "private": "1100000000000000000000000000000000000000000000000000000000000001",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==",
+      "key_id": "761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9",
+      "line": "{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":2,\"prev\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"op\":\"person-add\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"email\":\"ad@example.com\",\"guest\":false},\"sig\":\"MEYCIQC7XSYJf1OTkndQzJuNvmdUEfFGSpN2qGKPfMZTMF1FfwIhAL8e0TNP9cWehjGtnXKObwHdAF1xYveG1zjYxmqVNCYK\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":2,\"prev\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"op\":\"person-add\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"email\":\"ad@example.com\",\"guest\":false}}",
+      "id": "df9c6a2f0b2d99b1c79107a0b36ca34b272115e7c07f1dd919dbe696fb6b093d"
+    },
+    {
+      "name": "machine-add",
+      "alg": "p256",
+      "private": "1100000000000000000000000000000000000000000000000000000000000001",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==",
+      "key_id": "761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9",
+      "line": "{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":3,\"prev\":\"df9c6a2f0b2d99b1c79107a0b36ca34b272115e7c07f1dd919dbe696fb6b093d\",\"op\":\"machine-add\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAzh+59MiRnmWHohpjivnzAywStkEpMhzaNZ4pz03f/F4=\",\"machine\":\"ad-1\",\"person\":\"ad@example.com\",\"groups\":[\"ops\"]},\"sig\":\"MEUCIGk0AgLEvkdhhmFY1Z6sc4sxlGRVBQ8tMZA7b+TVVzZxAiEA60CsYb/zI9Zp/LSsafaqEdVRk9HSKQ46kCHPvMGe3S4=\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":3,\"prev\":\"df9c6a2f0b2d99b1c79107a0b36ca34b272115e7c07f1dd919dbe696fb6b093d\",\"op\":\"machine-add\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAzh+59MiRnmWHohpjivnzAywStkEpMhzaNZ4pz03f/F4=\",\"machine\":\"ad-1\",\"person\":\"ad@example.com\",\"groups\":[\"ops\"]}}",
+      "id": "2f8469fba51171cb7ceff0431b0728ce69f7f7c496a8a73e75aebfa3e14edf83"
+    },
+    {
+      "name": "delegate",
+      "alg": "p256",
+      "private": "1100000000000000000000000000000000000000000000000000000000000001",
+      "public": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEnt57DGDGW0NBPYLGSav3Ed9XIbwIEVjOf45GPjy+aBLIX9tmUD3PDAK+6a4PEiWT88/ELs50f56a2CPEv5cGEw==",
+      "key_id": "761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9",
+      "line": "{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":4,\"prev\":\"2f8469fba51171cb7ceff0431b0728ce69f7f7c496a8a73e75aebfa3e14edf83\",\"op\":\"delegate\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAzh+59MiRnmWHohpjivnzAywStkEpMhzaNZ4pz03f/F4=\",\"person\":\"ad@example.com\",\"machine\":\"ad-1\"},\"sig\":\"MEUCIC5/zR2tmRj3Su4Ho3saTanAkWvoGompMB086JnrHrZnAiEAlGI5of4qAhu+ZdV7Lo17Kyggj9OV+g+BeK6d8WEHKWw=\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":4,\"prev\":\"2f8469fba51171cb7ceff0431b0728ce69f7f7c496a8a73e75aebfa3e14edf83\",\"op\":\"delegate\",\"by\":\"761a6db3e87fddb92c0fc85879eed846d05780aefd90e896ae6ec6cad438d6b9\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAzh+59MiRnmWHohpjivnzAywStkEpMhzaNZ4pz03f/F4=\",\"person\":\"ad@example.com\",\"machine\":\"ad-1\"}}",
+      "id": "14253472a8d74b7302db2cb28900dc720fb2b327c829833eecfd5351258b19ae"
+    },
+    {
+      "name": "invite",
+      "alg": "ed25519",
+      "private": "060000000000000000000000000000000000000000000000000000000000005a",
+      "public": "MCowBQYDK2VwAyEAzh+59MiRnmWHohpjivnzAywStkEpMhzaNZ4pz03f/F4=",
+      "key_id": "37d8a579cd0e736ce636176b7537a6cca71fafaa3d672002367068433ed4a92a",
+      "line": "{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":5,\"prev\":\"14253472a8d74b7302db2cb28900dc720fb2b327c829833eecfd5351258b19ae\",\"op\":\"invite\",\"by\":\"37d8a579cd0e736ce636176b7537a6cca71fafaa3d672002367068433ed4a92a\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAQldfIpZ7pZ4gjdbel3k2FG71JuQKAKAEE5rTDnbITdY=\",\"email\":\"cy@example.com\",\"guest\":false,\"expires\":\"2026-12-07T09:00:00Z\"},\"sig\":\"nomg3Gu2erJobxS/rL64j46NKfInqJOO3invQIV6tvUeGAP062XWJbEUinRYHNN/gVIA224mqmLqtK5+T0CUCA==\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":5,\"prev\":\"14253472a8d74b7302db2cb28900dc720fb2b327c829833eecfd5351258b19ae\",\"op\":\"invite\",\"by\":\"37d8a579cd0e736ce636176b7537a6cca71fafaa3d672002367068433ed4a92a\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAQldfIpZ7pZ4gjdbel3k2FG71JuQKAKAEE5rTDnbITdY=\",\"email\":\"cy@example.com\",\"guest\":false,\"expires\":\"2026-12-07T09:00:00Z\"}}",
+      "id": "43ad7c863685f58c4fa0d319d5b19505d0615788e3d39bfb2df8b551da3b9ad6"
+    },
+    {
+      "name": "join",
+      "alg": "ed25519",
+      "private": "0a0000000000000000000000000000000000000000000000000000000000005a",
+      "public": "MCowBQYDK2VwAyEAQldfIpZ7pZ4gjdbel3k2FG71JuQKAKAEE5rTDnbITdY=",
+      "key_id": "883ce603a6eef4193fdbc3d0a05cf4ff9dbdc31c7a278e8554896cc3c529f9a3",
+      "line": "{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":6,\"prev\":\"43ad7c863685f58c4fa0d319d5b19505d0615788e3d39bfb2df8b551da3b9ad6\",\"op\":\"join\",\"by\":\"883ce603a6eef4193fdbc3d0a05cf4ff9dbdc31c7a278e8554896cc3c529f9a3\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAL5KBFRjF6R+LLhwA9bs1cY+Te4mUoaSDBq+J6gU0tE0=\",\"machine\":\"cy-1\"},\"sig\":\"EwWxtwDJFQ8UO6QrwhEZ8VcfsaHt8Y/bD7xdd6gT3ImeGrxvxplHmsyk7fMcPWIw+iMtVqG8JMpcesJoe71jAA==\"}",
+      "signed": "nfltr-org-log-v1\u0000{\"v\":1,\"org\":\"8c92f9faf6b7b9dd52ab8d0629c07acfadcd9ccff62afede0cfebe8fd5791540\",\"n\":6,\"prev\":\"43ad7c863685f58c4fa0d319d5b19505d0615788e3d39bfb2df8b551da3b9ad6\",\"op\":\"join\",\"by\":\"883ce603a6eef4193fdbc3d0a05cf4ff9dbdc31c7a278e8554896cc3c529f9a3\",\"at\":\"2026-11-30T09:00:00Z\",\"body\":{\"key\":\"MCowBQYDK2VwAyEAL5KBFRjF6R+LLhwA9bs1cY+Te4mUoaSDBq+J6gU0tE0=\",\"machine\":\"cy-1\"}}",
+      "id": "907a234ca8e7af6f942934f2ba40ba3aeb9dfd646364529e5893a03ae854a48d"
+    }
+  ],
+  "head": "907a234ca8e7af6f942934f2ba40ba3aeb9dfd646364529e5893a03ae854a48d",
+  "admits": [
+    "37d8a579cd0e736ce636176b7537a6cca71fafaa3d672002367068433ed4a92a",
+    "e00c833d083abaaf6fa4b77f55e7bd3eeaf004df236de51d0dd5854a32b519d4"
+  ]
+}
