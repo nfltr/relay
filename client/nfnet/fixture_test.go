@@ -172,7 +172,7 @@ func (r *dataRelay) serveSession(open *pb.TCPData, s *dataplane.Session) {
 	refuse := func(a *link.Abort) { _ = s.AbortWith(a) }
 	var c net.Conn = s
 	srv := r.org.web
-	if open.GetName() == "old/pg" { // a relay before pb.TCPData.name: an empty agent_id
+	if open.GetName() == "old/pg" { // a relay before pb.TCPData.Name: an empty agent_id
 		refuse(dataplane.Refusal(relayv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT, "invalid agent ID"))
 		return
 	}

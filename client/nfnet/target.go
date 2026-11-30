@@ -35,7 +35,7 @@ const (
 	// AddressTarget is a capability address nf1...
 	AddressTarget
 	// NameTarget is <where>/<service> as the user typed it (nfltr's dial
-	// name), which the relay resolves at the open (pb.TCPData.name): a
+	// name), which the relay resolves at the open (pb.TCPData.Name): a
 	// machine of the account, else an organisation group. Its session
 	// checks the server by the form the server negotiates (BIND:org.open).
 	// ParseTarget never returns one: its <agent>/<service> is an agent's.
