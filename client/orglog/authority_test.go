@@ -4,6 +4,7 @@
 package orglog
 
 import (
+	"bytes"
 	"crypto"
 	"testing"
 )
@@ -225,4 +226,22 @@ func TestRecoveryKeys(t *testing.T) {
 	f := newOrg(t)
 	f.refused(kRec1, OpRotate, Rotate{Root: enc(t, kAna)})
 	f.refused(kRec1, OpRotate, Rotate{Root: enc(t, kRec2)})
+}
+
+// TestJoinTakesTheInvitesGroups: an invite may name the joining machine's
+// groups (lane RH3: a sign-in rule's, signed by the root or an admin with
+// the invite); a join then adds the machine in them. An invite naming none
+// encodes as before (vectors unchanged).
+func TestJoinTakesTheInvitesGroups(t *testing.T) {
+	f := newOrg(t)
+	inv, dev := key(200), key(201)
+	f.must(kRoot, OpInvite, Invite{Key: enc(t, inv), Email: "dee@example.com", Expires: exp, Groups: []string{"support"}})
+	f.must(inv, OpJoin, Join{Key: enc(t, dev), Machine: "dee-1"})
+	if m, ok := f.log.State().Admits(kid(t, dev)); !ok || len(m.Groups) != 1 || m.Groups[0] != "support" {
+		t.Fatalf("join: %+v %v", m, ok)
+	}
+	b, err := Body(Invite{Key: "k", Email: "e", Expires: exp})
+	if err != nil || bytes.Contains(b, []byte("groups")) {
+		t.Fatalf("an invite of no groups encodes %s (%v)", b, err)
+	}
 }

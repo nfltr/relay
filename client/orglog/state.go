@@ -356,7 +356,7 @@ func (s *State) apply(e *Entry, parent string, n uint64, verified map[string]boo
 		if s.RemovedPersons[b.Email] || b.Email == "" {
 			return nil, authErr(e, "%q was removed", b.Email)
 		}
-		return nil, s.addOneShot(e, b.Key, b.Expires, &oneShot{op: OpInvite, person: b.Email, guest: b.Guest})
+		return nil, s.addOneShot(e, b.Key, b.Expires, &oneShot{op: OpInvite, person: b.Email, guest: b.Guest, groups: slices.Clone(b.Groups)})
 
 	case OpCode:
 		var b Code
