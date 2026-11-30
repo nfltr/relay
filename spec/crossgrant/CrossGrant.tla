@@ -1,0 +1,311 @@
+---------------------------- MODULE CrossGrant ----------------------------
+\* A vendor's engineer reaches a customer's service on a cross-organisation
+\* grant (spec/crossgrant/README.md; nfltr
+\* docs/decisions/vendor-access-2026-11-30.md, lane VENDORFLOW). A design:
+\* no code yet (phase 2).
+\*
+\* The customer's root, or a person its member log names as an approver of
+\* the service, signs a grant: the vendor's organisation id (the genesis id
+\* of the vendor's member log, which pins the vendor's root), the vendor's
+\* person or group, the customer's service, a start (nb) and an end
+\* (until), when it was signed (at), and that every session is recorded.
+\* The customer's serving machine (the agent) admits an engineer's key k
+\* for service s when: the grant is the customer root's or an approver's of
+\* s; it names s, k's organisation and k's person or one of k's groups
+\* (taken from the vendor's member log, never from a certificate); the
+\* vendor's log admits k (a leaf the vendor's issuer minted for a key the
+\* log never added admits nothing); nb <= now < until and until - at <=
+\* MaxLife; the customer's CRL it holds is fresh and does not list the
+\* grant; the vendor's CRL it holds is fresh and does not list k; the
+\* vendor's checkpoint it holds is fresh, and no removal of k it holds (the
+\* checkpoint's entries) ends k. A session carries no byte before its open
+\* record is durable on the agent; a record that cannot be written refuses
+\* the session.
+\*
+\* The attacker owns both relays and both issuers: it signs grants with the
+\* customer's issuer key and the vendor's root key is not the customer's
+\* (a vendor root signing its own grant is refused), the vendor's issuer
+\* mints leaves for keys of its choosing (mv), a second organisation x has
+\* a member x1 with the same person name as the vendor's e1, and it
+\* delivers, withholds or delays every CRL and checkpoint: it may deliver
+\* only one an honest signer produced at some time t <= now (signatures are
+\* spec/proverif/crossgrant.pv's). An issuer marked hostile publishes CRLs
+\* that omit any revocation or removal.
+EXTENDS Integers, FiniteSets, TLC
+
+CONSTANTS
+    Keys,       \* client keys
+    Org,        \* Org[k]: the organisation whose member log binds k
+    Person,     \* Person[k]: k's person in that log
+    Grp,        \* Grp[k]: k's groups in that log
+    LogKeys,    \* the keys their organisation's member log admits
+    VKeys,      \* the vendor's keys the vendor can remove (its log's)
+    VOrgs,      \* organisation ids a grant may name
+    Who,        \* persons and groups a grant may name
+    Signers,    \* keys that may sign a grant (the attacker's among them)
+    Choices,    \* the grants a signer may sign: [by, vorg, who, s, dnb (start - at), d (until - start)]
+    Approvers,  \* Approvers[s]: who the customer's log names for s
+    S,          \* the customer's services
+    MaxGrants,  \* grants signed (state bound)
+    MaxTime,    \* clock bound
+    CrlLife,    \* a CRL's life at the agent (24 h)
+    CpLife,     \* a checkpoint's life at the agent (7 days)
+    MaxLife,    \* a grant's longest until - at (7 days)
+    Mutant
+
+Root == "root"          \* the customer's root
+
+VARIABLES
+    now,
+    grants,     \* grants signed: [id, by, vorg, who, s, at, nb, until]
+    crev,       \* crev[i]: when the customer revoked grant i, or -1
+    vrem,       \* vrem[k]: when the vendor removed k from its log, or -1
+    chonest,    \* the customer's issuer lists every revocation
+    vhonest,    \* the vendor's issuer lists every removal
+    ccrl,       \* the customer's CRL the agent holds: [at, rev]
+    vcrl,       \* the vendor's CRL the agent holds: [at, rev]
+    vcp,        \* when the vendor's checkpoint the agent holds was signed
+    vlogd,      \* the vendor's removals the agent holds as log entries
+    sess,       \* open sessions [k, s, g, st]: st "new" (admitted), "flow" (record durable, bytes carried)
+    recs,       \* durable open records [k, s, g]
+    flowed      \* history: sessions that carried a byte [k, s, g]
+
+vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+
+Grant == [id : 1..MaxGrants, by : Signers, vorg : VOrgs, who : Who, s : S,
+          at : 0..MaxTime, nb : 0..MaxTime, until : 0..MaxTime]
+
+TypeOK ==
+    /\ now \in 0..MaxTime
+    /\ grants \subseteq Grant
+    /\ crev \in [1..MaxGrants -> -1..MaxTime]
+    /\ vrem \in [VKeys -> -1..MaxTime]
+    /\ chonest \in BOOLEAN /\ vhonest \in BOOLEAN
+    /\ ccrl \in [at : 0..MaxTime, rev : SUBSET (1..MaxGrants)]
+    /\ vcrl \in [at : 0..MaxTime, rev : SUBSET VKeys]
+    /\ vcp \in 0..MaxTime
+    /\ vlogd \subseteq VKeys
+    /\ \A x \in sess : x.k \in Keys /\ x.s \in S /\ x.g \in Grant /\ x.st \in {"new", "flow"}
+
+Init ==
+    /\ now = 0
+    /\ grants = {}
+    /\ crev = [i \in 1..MaxGrants |-> -1]
+    /\ vrem = [k \in VKeys |-> -1]
+    /\ chonest \in BOOLEAN
+    /\ vhonest \in BOOLEAN
+    /\ ccrl = [at |-> 0, rev |-> {}]
+    /\ vcrl = [at |-> 0, rev |-> {}]
+    /\ vcp = 0
+    /\ vlogd = {}
+    /\ sess = {}
+    /\ recs = {}
+    /\ flowed = {}
+
+\* What an honest signer's statement at time t names.
+CRevoked(t) == {i \in 1..MaxGrants : crev[i] # -1 /\ crev[i] <= t}
+VRemoved(t) == {k \in VKeys : vrem[k] # -1 /\ vrem[k] <= t}
+
+\* The grant names k: its organisation, and its person or a group of it.
+Names(g, k) ==
+    /\ g.vorg = Org[k] \/ Mutant = "vorg-unpinned"
+    /\ g.who = Person[k] \/ g.who \in Grp[k] \/ Mutant = "who-unchecked"
+
+\* The customer's root, or an approver its log names for s.
+CustomerSigned(g, s) ==
+    \/ g.by = Root
+    \/ g.by \in Approvers[s]
+    \/ Mutant = "approver-any-service" /\ \E t \in S : g.by \in Approvers[t]
+    \/ Mutant = "issuer-grants" /\ g.by = "ciss"
+    \/ Mutant = "vendor-grants" /\ g.by = "vroot"
+
+\* The agent's freshness: every statement it holds, by its own clock.
+Fresh(t) ==
+    /\ t < ccrl.at + CrlLife
+    /\ t < vcrl.at + CrlLife \/ Mutant = "vcrl-no-lapse"
+    /\ t < vcp + CpLife \/ Mutant = "vcp-no-lapse"
+
+\* k and its grant still stand on what the agent holds at time t.
+Stands(k, g, t) ==
+    /\ t < g.until \/ Mutant = "no-end-check"
+    /\ g.nb <= t \/ Mutant = "no-start-check"
+    /\ g.id \notin ccrl.rev
+    /\ (k \notin vcrl.rev /\ k \notin vlogd) \/ Mutant = "vremove-ignored"
+    /\ Fresh(t)
+
+\* Any signer signs any grant (the attacker's keys included); an honest one
+\* signs its own clock as at and a start no earlier.
+Sign(c) ==
+    /\ Cardinality(grants) < MaxGrants
+    /\ now + c.dnb + c.d <= MaxTime
+    /\ grants' = grants \cup {[id |-> Cardinality(grants) + 1, by |-> c.by, vorg |-> c.vorg, who |-> c.who, s |-> c.s,
+                               at |-> now, nb |-> now + c.dnb, until |-> now + c.dnb + c.d]}
+    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+
+\* The customer revokes a grant (nfltr access revoke): its issuer lists it.
+CRevoke(i) ==
+    /\ \E g \in grants : g.id = i
+    /\ crev[i] = -1
+    /\ crev' = [crev EXCEPT ![i] = now]
+    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+
+\* The vendor removes its engineer's key (a machine-remove or
+\* person-remove in the vendor's log; its issuer lists the key).
+VRemove(k) ==
+    /\ vrem[k] = -1
+    /\ vrem' = [vrem EXCEPT ![k] = now]
+    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+
+\* A relay hands the agent the customer's CRL of time t, newer than the one
+\* it holds; a hostile issuer's omits any revocation. Sessions it ends end.
+DeliverC(t, r) ==
+    /\ ccrl.at < t /\ t <= now
+    /\ IF chonest THEN r = CRevoked(t) ELSE r \subseteq CRevoked(t)
+    /\ ccrl' = [at |-> t, rev |-> r]
+    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id \notin r}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, recs, flowed>>
+
+\* ... the vendor's CRL of time t.
+DeliverV(t, r) ==
+    /\ vcrl.at < t /\ t <= now
+    /\ IF vhonest THEN r = VRemoved(t) ELSE r \subseteq VRemoved(t)
+    /\ vcrl' = [at |-> t, rev |-> r]
+    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin r}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, recs, flowed>>
+
+\* ... the vendor's checkpoint the vendor's root or admin signed at t, with
+\* the log entries up to the head it names (the agent takes a checkpoint
+\* only when it holds that head: MemberLog.tla CpTakes): every removal of
+\* the vendor's log at t.
+DeliverVCp(t) ==
+    /\ vcp < t /\ t <= now
+    /\ vcp' = t
+    /\ vlogd' = vlogd \cup VRemoved(t)
+    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin vlogd'}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, recs, flowed>>
+
+\* A client proves key k inside the session's TLS and presents grant g (any
+\* the relays carried) for service s (client/orgid: phase 2).
+Open(k, s, g) ==
+    /\ k \in LogKeys \/ Mutant = "issuer-leaf-admits"
+    /\ CustomerSigned(g, s)
+    /\ g.s = s \/ Mutant = "any-service"
+    /\ Names(g, k)
+    /\ g.until - g.at <= MaxLife \/ Mutant = "no-life-cap"
+    /\ Stands(k, g, now)
+    /\ ~\E x \in sess : x.k = k /\ x.s = s /\ x.g = g
+    /\ sess' = sess \cup {[k |-> k, s |-> s, g |-> g, st |-> "new"]}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+
+Key(x) == [k |-> x.k, s |-> x.s, g |-> x.g]
+
+\* The first byte, once the agent's open record is written and synced
+\* (orgaudit; phase 2 makes the write a condition of the session).
+Flow(x) ==
+    /\ x.st = "new"
+    /\ recs' = IF Mutant = "flow-before-record" THEN recs ELSE recs \cup {Key(x)}
+    /\ sess' = (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
+    /\ flowed' = flowed \cup {Key(x)}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd>>
+
+\* The write fails (a full disk, a read-only log): the session is refused,
+\* not carried unrecorded.
+RecordFails(x) ==
+    /\ x.st = "new"
+    /\ sess' = IF Mutant = "record-fail-open" THEN (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
+               ELSE sess \ {x}
+    /\ flowed' = IF Mutant = "record-fail-open" THEN flowed \cup {Key(x)} ELSE flowed
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs>>
+
+\* (A client's own close only removes a session: every property holds of
+\* each open session alone, so it is left out.)
+
+\* Time passes; the agent's timer ends every session that no longer stands
+\* (the grant's end, a CRL or checkpoint lapsing).
+Tick ==
+    /\ now < MaxTime
+    /\ now' = now + 1
+    /\ sess' = IF Mutant = "expiry-refuses-only" THEN sess
+               ELSE {x \in sess : Stands(x.k, x.g, now')}
+    /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+
+Next ==
+    \/ \E c \in Choices : Sign(c)
+    \/ \E i \in 1..MaxGrants : CRevoke(i)
+    \/ \E k \in VKeys : VRemove(k)
+    \/ \E t \in 1..now, r \in SUBSET (1..MaxGrants) : DeliverC(t, r)
+    \/ \E t \in 1..now, r \in SUBSET VKeys : DeliverV(t, r)
+    \/ \E t \in 1..now : DeliverVCp(t)
+    \/ \E k \in Keys, s \in S, g \in grants : Open(k, s, g)
+    \/ \E x \in sess : Flow(x) \/ RecordFails(x)
+    \/ Tick
+
+Spec == Init /\ [][Next]_vars
+
+\* Fair: time passes (the safety properties assume none of this).
+LiveSpec == Spec /\ WF_vars(Tick)
+
+---------------------------------------------------------------------------
+\* No session outside its grant's window.
+InWindow == \A x \in sess : x.g.nb <= now /\ now < x.g.until
+
+\* No session without the customer's signature: its root or an approver
+\* its log names for that service.
+CustomerOnly == \A x \in sess : x.g.by = Root \/ x.g.by \in Approvers[x.s]
+
+\* Every session is a key the grant names: its service, the vendor's
+\* organisation, the person or a group, as the key's own log says.
+NamedOnly == \A x \in sess : x.g.s = x.s /\ x.g.vorg = Org[x.k] /\ (x.g.who = Person[x.k] \/ x.g.who \in Grp[x.k])
+
+\* The vendor's issuer admits no one: every session's key is in its log.
+LogOnly == \A x \in sess : x.k \in LogKeys
+
+\* A key the vendor removed has no session 7 days (CpLife) on, whatever
+\* the relays and the vendor's issuer withhold; 24 h (CrlLife) on when the
+\* vendor's issuer lists it, whatever the relays withhold.
+VRemoveBound == \A x \in sess : x.k \in VKeys /\ vrem[x.k] # -1 => now < vrem[x.k] + CpLife
+VRemoveCrlBound == \A x \in sess : x.k \in VKeys /\ vrem[x.k] # -1 /\ vhonest => now < vrem[x.k] + CrlLife
+
+\* A grant the customer revoked has no session 24 h on when its issuer
+\* lists it, whatever the relays withhold; MaxLife on whatever both do.
+CRevokeCrlBound == \A x \in sess : crev[x.g.id] # -1 /\ chonest => now < crev[x.g.id] + CrlLife
+CRevokeBound == \A x \in sess : crev[x.g.id] # -1 => now < crev[x.g.id] + MaxLife
+
+\* Seconds when delivered: no open session is one that a revocation,
+\* removal or checkpoint the agent holds refuses.
+HeldCuts == \A x \in sess : x.g.id \notin ccrl.rev /\ x.k \notin vcrl.rev /\ x.k \notin vlogd
+
+\* No byte before the session's record is durable on the agent.
+Recorded == flowed \subseteq recs
+
+\* Every session ends (the agent's timer, not the client).
+SessionsEnd == <>[](sess = {})
+
+\* Witnesses: each must be violated (the state is reachable).
+WitnessFlowed == flowed = {}
+WitnessGroup == ~\E x \in sess : x.st = "flow" /\ x.g.who \in Grp[x.k] /\ x.g.who # Person[x.k]
+WitnessScheduled == ~\E x \in sess : x.g.nb > x.g.at
+WitnessRemovedCut == ~\E k \in VKeys : vrem[k] # -1 /\ k \in vlogd /\ \E f \in flowed : f.k = k
+WitnessRevokedCut == ~\E f \in flowed : crev[f.g.id] # -1 /\ f.g.id \in ccrl.rev
+WitnessHostileVendor == ~(~vhonest /\ \E k \in VKeys : vrem[k] # -1 /\ k \notin vcrl.rev /\ \E f \in flowed : f.k = k /\ now >= vrem[k] + CrlLife)
+WitnessRefusedRecord == ~\E x \in sess : x.st = "new" /\ now > 0
+
+\* The model's organisations: v (the vendor) and x (another); e1 is p1 of
+\* v, e2 is p2 of v in group g1, x1 is p1 of x in g1, mv a key the vendor's
+\* issuer minted that v's log never added.
+MCOrg == [k \in Keys |-> IF k = "x1" THEN "x" ELSE "v"]
+MCPerson == [k \in Keys |-> IF k = "e2" THEN "p2" ELSE "p1"]
+MCGrp == [k \in Keys |-> IF k = "e1" THEN {} ELSE {"g1"}]
+MCApprovers == [s \in S |-> IF s = "s1" THEN {"appr"} ELSE {}]
+
+\* One grant of each kind a mutant needs: the approver's for p1 and for g1
+\* (s1), the root's scheduled one (s2, starting a tick later), one too long
+\* (3 > MaxLife), the approver's for a service it does not approve, the
+\* customer's issuer's and the vendor's root's. Any key may present any of
+\* them for any service (vorg-unpinned: x1, who-unchecked: e2 on p1's).
+G(by, w, s, dnb, d) == [by |-> by, vorg |-> "v", who |-> w, s |-> s, dnb |-> dnb, d |-> d]
+MCLiveChoices == {G("appr", "p1", "s1", 0, 1), G("appr", "g1", "s1", 0, 2)}
+MCChoices == {G("appr", "p1", "s1", 0, 1), G("appr", "g1", "s1", 0, 2), G("root", "p1", "s2", 1, 1),
+              G("appr", "p1", "s1", 0, 3), G("appr", "p1", "s2", 0, 1), G("ciss", "p1", "s1", 0, 1),
+              G("vroot", "p1", "s1", 0, 1)}
+=============================================================================

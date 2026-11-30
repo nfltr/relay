@@ -1282,6 +1282,33 @@ without phases: `spec/rootheld/MemberLog.tla` holds it (`OneShotOnce`,
 leaked one-shot key admits one key for its person, as a stolen admin key
 admits what an admin may: no query changes.
 
+### crossgrant.pv: a vendor's engineer on a customer's grant (design, lane VENDORFLOW)
+
+nfltr `docs/decisions/vendor-access-2026-11-30.md`. The customer's root,
+or a person its member log names as approver of the service, signs a
+cross-organisation grant: the vendor's organisation id (its log's genesis
+id, which names the vendor's root), the vendor's person or group, the
+service, the window and the record flag. The customer's serving machine
+takes the engineer's person and groups from a member entry under the root
+the grant pins, for exactly the session's key. The attacker owns both
+relays, both issuers' keys and an organisation of its own whose log binds
+the engineer's person name and group to its key.
+
+| # | query | mutants that break it |
+|---|---|---|
+| 1 | admission only on a grant the customer's root or a named approver signed, every field as admitted | `grant-issuer` (the customer's issuer key signs one), `approver-unchecked` (any customer member's machine), `svc-unbound` |
+| 2 | on a grant to the vendor, only a key the vendor's root bound to the person or group named | `vorg-unpinned` (a member entry under any root), `vissuer-member` (the vendor's issuer signs one), `who-unbound` |
+| 3 | ... the key's holder opened that service | `vorg-unpinned`, `vissuer-member` |
+| 4 | the engineer's session secret is never the attacker's | - |
+| 5-6 | witnesses: admitted by person, by group | - |
+
+Bindings `xg.vorg`, `xg.vmember`, `xg.who`, `xg.svc`, `xg.window`,
+`xg.rec`, `xg.signer`, `xg.notissuer`: pending in `modelbind.Pending`
+until phase 2's verifier (relay `client/orgid`) has their rows. Time,
+revocation, removal and the record before the first byte are state:
+`spec/crossgrant/CrossGrant.tla`. Not modelled here: the vendor's
+delegated admins and checkpoints (`rootheld.pv`, `MemberLog.tla`).
+
 ## Code map
 
 | model | code |
@@ -1324,6 +1351,7 @@ admits what an admin may: no query changes.
 | rootheld.pv | client/orgid/grant.go |
 | rootheld.pv | client/orglog/state.go |
 | rootheld.pv | client/orglog/checkpoint.go |
+| crossgrant.pv | client/orgid/grant.go |
 | e2ee_tcp.pv | client/orgid/identity.go |
 | e2ee_tcp.pv | client/orgid/follow.go |
 | e2ee_tcp.pv | client/orgid/group_dial_bindings_test.go |

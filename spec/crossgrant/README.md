@@ -1,0 +1,99 @@
+# A vendor's engineer on a customer's grant, in TLA+ (lane VENDORFLOW, 2026-11-30, design)
+
+Designed in nfltr `docs/decisions/vendor-access-2026-11-30.md`; no code
+yet (phase 2). The vendor's engineer stays in the vendor's organisation.
+The customer's root, or a person the customer's member log names as an
+approver of the service, signs a cross-organisation grant: the vendor's
+organisation id (the genesis id of the vendor's member log, which pins its
+root), the vendor's person or group, the customer's service, a start and
+an end, when it was signed, and that every session is recorded. The
+customer's serving machine (the agent) admits the engineer's key when the
+grant's signer has that authority in its own log, the grant names the
+service and the key's organisation and person or group (as the vendor's
+log says), the vendor's log admits the key, the window holds by its clock
+and the grant is at most `MaxLife` (7 days) from its signing, the
+customer's CRL (grant ids) and the vendor's CRL (keys) it holds are fresh
+and list neither, and the vendor's checkpoint it holds is fresh and none
+of the vendor's removals it holds ends the key. The session's open record
+is durable before its first byte; a record that cannot be written refuses
+the session.
+
+The attacker owns both relays and both issuers: it signs grants with the
+customer's issuer key (`ciss`) and with the vendor's root (`vroot`, an
+organisation's root that is not the customer's), the vendor's issuer
+mints a leaf for a key the vendor's log never added (`mv`), a second
+organisation `x` has a member `x1` with the engineer `e1`'s person name
+and group, and it delivers, withholds or delays every CRL and checkpoint.
+An issuer the model marks hostile (`chonest`, `vhonest` false) publishes
+CRLs that omit any revocation or removal. Who can forge or widen a grant
+is `spec/proverif/crossgrant.pv`.
+
+`make spec-crossgrant-ci` (`scripts/spec-crossgrant.sh ci`): check, the
+liveness config, every mutant, every witness, `-coverage 1`.
+
+## Invariants and properties
+
+| property | means | mutants that break it |
+|---|---|---|
+| InWindow | no session before the grant's start or at or after its end | `no-start-check`, `no-end-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
+| CustomerOnly | every session stands on a grant the customer's root or an approver of that service signed | `issuer-grants`, `vendor-grants`, `approver-any-service` |
+| NamedOnly | the grant names the session's service, the key's organisation, and its person or one of its groups | `any-service`, `vorg-unpinned` (x1, same person, other organisation), `who-unchecked` |
+| LogOnly | the vendor's issuer admits no one: every key is in its organisation's log | `issuer-leaf-admits` |
+| VRemoveBound | a key the vendor removed has no session `CpLife` (7 days) on, whatever the relays and the vendor's issuer withhold | `vremove-ignored`, `vcp-no-lapse` |
+| VRemoveCrlBound | ... `CrlLife` (24 h) on when the vendor's issuer lists it, whatever the relays withhold | `vcrl-no-lapse` |
+| CRevokeCrlBound | a grant the customer revoked has no session `CrlLife` on when its issuer lists it | - (as Grant.tla's RevokeBound; `revoke-refuses-only` is HeldCuts's) |
+| CRevokeBound | ... `MaxLife` (7 days) on whatever both the relays and the customer's issuer do | `no-life-cap` |
+| HeldCuts | seconds when delivered: no open session is one that a CRL, removal or checkpoint the agent holds refuses | `revoke-refuses-only` |
+| Recorded | no byte before the session's open record is durable | `flow-before-record`, `record-fail-open` |
+| SessionsEnd (liveness, `CrossGrantLive.cfg`, fair clock) | every session ends by the agent's timer, not the client | `expiry-refuses-only` |
+
+Witnesses (each must be violated): `WitnessFlowed`, `WitnessGroup` (a
+session on a group grant), `WitnessScheduled` (a grant that starts after
+its signing), `WitnessRemovedCut`, `WitnessRevokedCut`,
+`WitnessHostileVendor` (a removed key's session past `CrlLife` under a
+hostile vendor issuer: the 7-day bound is the one that holds),
+`WitnessRefusedRecord`.
+
+`CrossGrant.cfg` (one grant from seven kinds, each a mutant's target;
+the vendor removes one key; `CrlLife` 1, `CpLife` 2, `MaxLife` 2, 3
+ticks): 286,233 distinct states, about 20 s with two workers; all 19
+mutant lines caught; every witness reached; `-coverage 1` every action.
+`CrossGrantLive.cfg` uses the two honest grants only (118,438 states).
+
+Why the customer's revocation needs no log entry: a grant lasts at most 7
+days from its signing (`MaxLife`, the agent's check), the checkpoint's
+life, so a hostile customer issuer that never lists the revocation keeps
+it no longer than the checkpoint bound would (`CRevokeBound`). A longer
+grant would need a `grant-revoke` log entry under the customer's
+checkpoint; the design defers it until a buyer asks.
+
+Not modelled: the logs' own rules (delegation, forks, rotation and the
+checkpoint's signer: `spec/rootheld/MemberLog.tla`); the customer removing
+the approver (its grants then fail the signer check at the next session,
+as single-organisation grants: `spec/grant/`); a client's own close (it
+only removes a session); clocks (one clock; a real bound is plus the
+skew, as `spec/grant/`).
+
+## Environment assumptions
+
+| assumption | source |
+|---|---|
+| one clock; the agent's clock is the signers' within the skew the organisation certificates already assume | RFC 5280 4.1.2.5, `spec/grant/README.md` |
+| a CRL is signed and numbered; the agent takes only a newer one, and refuses all once it lapses | RFC 5280 5.2.3, `spec/enrol/CrlCarriers.tla` |
+| a checkpoint is taken only with the log entries up to its head, so a removal it covers is held | `spec/rootheld/MemberLog.tla` `CpTakes` |
+| the open record is on disk once its write and fsync return | POSIX fsync(2); relay `client/orgaudit` `Log.Audit` |
+| a relay may withhold, delay or replay any message; it cannot forge a signature | `spec/proverif/crossgrant.pv` |
+
+## Code map
+
+The files phase 2 changes for this model (the agent's admission, the
+grant check, the audit record); the drift check holds them to this spec.
+
+| model | files |
+|---|---|
+| CrossGrant.tla | `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go` |
+
+## Traces
+
+None yet: the recorder (`client/orgid`, behind a build tag) and the
+trace module come with the code in phase 2, as `spec/grant/`'s.

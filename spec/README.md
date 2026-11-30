@@ -14,7 +14,9 @@ Time-limited, approved access to a service is `spec/grant/`, `make
 spec-grant-ci` (in `make ci`), its traces in `make spec-traces`. The
 issuer's half of one set of groups (the root's move orders) is
 `spec/onegroup/`, `make spec-onegroup-ci` (in `make ci`), its traces in
-`make spec-traces`.
+`make spec-traces`. A vendor's engineer on a customer's
+cross-organisation grant is `spec/crossgrant/`, `make spec-crossgrant-ci`
+(in `make ci`; a design, no traces yet).
 
 ## CallCredit.tla: per-call credit for agent-to-agent calls
 

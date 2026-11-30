@@ -31,6 +31,17 @@ var Pending = map[string]string{
 	// the member log's since lane RH1 (rh.dlgroot, rh.notissuer: client/orglog
 	// TestRootHeldModelBindings), the verifier's since lane RH2
 	// (client/orgid TestRootHeldVerifierModelBindings).
+	// spec/proverif/crossgrant.pv (a design, lane VENDORFLOW): the rows
+	// come with the verifier's cross-organisation grant (nfltr
+	// docs/decisions/vendor-access-2026-11-30.md, phase 2).
+	"xg.vorg":      "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.vmember":   "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.who":       "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.svc":       "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.window":    "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.rec":       "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.signer":    "VENDORFLOW phase 2: client/orgid cross-organisation grant",
+	"xg.notissuer": "VENDORFLOW phase 2: client/orgid cross-organisation grant",
 }
 
 // Check compares the BIND ids model (a model's source) declares that id

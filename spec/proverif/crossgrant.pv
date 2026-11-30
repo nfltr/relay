@@ -1,0 +1,159 @@
+(* Copyright 2026 nfltr
+   SPDX-License-Identifier: Apache-2.0
+
+   crossgrant.pv: a vendor's engineer on a customer's cross-organisation
+   grant (nfltr docs/decisions/vendor-access-2026-11-30.md, lane
+   VENDORFLOW; a design, no code yet). Its time, revocation, removal and
+   recording are state: spec/crossgrant/CrossGrant.tla. The member logs'
+   own rules (delegation, forks, checkpoints) are rootheld.pv's and
+   spec/rootheld/MemberLog.tla's. spec/proverif/README.md.
+
+   The attacker owns both relays AND both issuers: the customer's issuer
+   key kci and the vendor's issuer key kvi are public, so it signs any
+   grant, leaf, CRL or freshness statement under them; it carries, drops
+   and replays every grant, log entry and session message. It runs an
+   organisation of its own (root kxr, public) whose log binds its key kX to
+   the vendor engineer's person name pe and the vendor's group gv.
+   Honest: the customer's root kcr; alice (kA), whose machine the
+   customer's log binds and whom the customer's root names as approver of
+   sv1; carol (kC), a customer member named for nothing, who signs what
+   her prompt shows too; the vendor's root kvr and its engineer's machine
+   ke (person pe, group gv); the customer's serving machine.
+
+   - The vendor's organisation id is the genesis id of its log, which
+     names its root: orgid(pk(kvr)). A grant pins it.
+   - The grant: (lXGrant, vorg, who, s, nb, until, rec), signed by the
+     customer's root, or by a machine key the customer's log binds to an
+     approver the root named for s. who is a person or a group of the
+     vendor's; rec says every session is recorded.
+   - The agent: inside the session's TLS the client proves its key over
+     the agent's challenge and the service; the agent takes the person and
+     group for exactly that key from a member entry under the root that
+     the grant's vorg names (a delegated admin's entry is rootheld.pv's
+     rule, not repeated here); the grant names that person or group, the
+     service opened, and the window; the issuers' freshness statements are
+     required and can only refuse.
+
+   Bindings (make spec-bindings; rows come with the code, phase 2:
+   client/internal/modelbind Pending):
+     BIND:xg.vorg      the vendor's member entry only under the root the grant's vorg pins (=orgid(rk))
+     BIND:xg.vmember   ... for exactly the session's key (=pkp)
+     BIND:xg.who       the grant names that entry's person or group (=w)
+     BIND:xg.svc       the grant's service is the one opened (=s)
+     BIND:xg.window    nb and until are the grant's, signed (the agent's clock judges them: CrossGrant.tla)
+     BIND:xg.rec       the record flag is the grant's, signed
+     BIND:xg.signer    the customer's root, or an approver's machine the customer's log binds and its root named for s
+     BIND:xg.notissuer neither issuer's key signs a grant or member entry the agent takes *)
+
+free c: channel.
+
+type skey.
+fun pk(skey): bitstring.
+fun orgid(bitstring): bitstring.      (* a log's genesis id: it names the root *)
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, s: skey; checksign(sign(m, s), pk(s)) = m.
+reduc forall m: bitstring, s: skey; getmsg(sign(m, s)) = m.
+fun aenc(bitstring, bitstring): bitstring.
+reduc forall m: bitstring, s: skey; adec(aenc(m, pk(s)), s) = m.
+
+const lMember, lApprover, lXGrant, lFresh, lSess: bitstring.
+const alice, carol, pe: bitstring.
+const sv1, sv2: bitstring.
+const gv: bitstring.
+const recAll: bitstring.
+
+free kcr, kA, kC, kvr, ke: skey [private].
+free kci, kvi: skey.                  (* both issuers' keys: the attacker's *)
+free kxr, kX: skey.                   (* the attacker's own organisation *)
+
+event Granted(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring). (* vorg, who, s, nb, until, rec: the customer's root or a named approver signed it *)
+event VMember(bitstring, bitstring, bitstring).                     (* vorg, person or group, key: the vendor's root bound them *)
+event Opened(bitstring, bitstring).                                  (* key, service: its holder opened *)
+event Admitted(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring, bitstring). (* vorg, who, key, s, nb, until, rec *)
+event SessKey(bitstring, bitstring).                                 (* key, the session secret *)
+
+(* A machine opens s: proves its key over the agent's challenge. *)
+let Client(k: skey) =
+  !(in(c, (ch: bitstring, s: bitstring));
+    event Opened(pk(k), s);
+    out(c, sign((lSess, ch, s), k));
+    in(c, x: bitstring); let sk = adec(x, k) in 0).
+
+(* The customer's root signs any grant its owner asks for; alice signs what
+   her prompt shows (every field) for sv1, the service she approves. *)
+let RootGrants =
+  !(in(c, (o: bitstring, w: bitstring, s: bitstring, nb: bitstring, u: bitstring, r: bitstring));
+    event Granted(o, w, s, nb, u, r);
+    out(c, sign((lXGrant, o, w, s, nb, u, r), kcr))).
+let AliceGrants =
+  !(in(c, (o: bitstring, w: bitstring, nb: bitstring, u: bitstring, r: bitstring));
+    event Granted(o, w, sv1, nb, u, r);
+    out(c, sign((lXGrant, o, w, sv1, nb, u, r), kA))).
+(* carol is named for nothing: what she signs is no grant. *)
+let CarolSigns =
+  !(in(c, (o: bitstring, w: bitstring, s: bitstring, nb: bitstring, u: bitstring, r: bitstring));
+    out(c, sign((lXGrant, o, w, s, nb, u, r), kC))).
+
+(* The customer's serving machine, after the client's key pkp proved
+   itself for s: gm is the grant its signer's check gave. rk: the vendor's
+   root as its log's genesis names it; mem: the vendor's member entry for
+   pkp; fc, fv: the issuers' freshness statements (deny only). *)
+let Admit(s: bitstring, pkp: bitstring, gr: bitstring, gm: bitstring, rk: bitstring, mem: bitstring, fc: bitstring, fv: bitstring) =
+  let (=lXGrant, vorg: bitstring, w: bitstring, =s, nb: bitstring, u: bitstring, r: bitstring) = gm in   (* NOT:svc-unbound *)
+  (* ONLY:svc-unbound *) let (=lXGrant, vorg: bitstring, w: bitstring, s0: bitstring, nb: bitstring, u: bitstring, r: bitstring) = gm in
+  if orgid(rk) = vorg then                                               (* NOT:vorg-unpinned *)
+  (* ONLY:vorg-unpinned *) if true then
+  let mk = rk in                                                         (* NOT:vissuer-member *)
+  (* ONLY:vissuer-member *) let mk = pk(kvi) in
+  let (=lMember, p: bitstring, =pkp, g: bitstring) = checksign(mem, mk) in
+  if w = p || w = g then                                                 (* NOT:who-unbound *)
+  (* ONLY:who-unbound *) if true then
+  let (=lFresh, =gr) = checksign(fc, pk(kci)) in
+  let (=lFresh, =pkp) = checksign(fv, pk(kvi)) in
+  new sk: bitstring;
+  event Admitted(vorg, w, pkp, s, nb, u, r);
+  event SessKey(pkp, sk);
+  out(c, aenc(sk, pkp)).
+
+(* The grant's signer: the customer's root (gk = pk(kcr)), or a machine
+   key gk that the customer's member entry am binds to a person the
+   root's approver entry pol names for s. *)
+let Agent =
+  !(new ch: bitstring; out(c, ch);
+    in(c, (s: bitstring, pkp: bitstring, pf: bitstring, gr: bitstring, gk: bitstring,
+           am: bitstring, pol: bitstring, rk: bitstring, mem: bitstring, fc: bitstring, fv: bitstring));
+    if checksign(pf, pkp) = (lSess, ch, s) then
+    (
+      Admit(s, pkp, gr, checksign(gr, pk(kcr)), rk, mem, fc, fv)
+    | let (=lMember, ap: bitstring, =gk) = checksign(am, pk(kcr)) in
+      let (=lApprover, =s, =ap) = checksign(pol, pk(kcr)) in              (* NOT:approver-unchecked *)
+      Admit(s, pkp, gr, checksign(gr, gk), rk, mem, fc, fv)
+    (* ONLY:grant-issuer *) | Admit(s, pkp, gr, checksign(gr, pk(kci)), rk, mem, fc, fv)
+    )).
+
+(* 1. admission only on a grant the customer's root or a named approver
+   signed, every field as admitted *)
+query o: bitstring, w: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring, r: bitstring;
+  event(Admitted(o, w, k, s, nb, u, r)) ==> event(Granted(o, w, s, nb, u, r)).
+(* 2. on a grant to the vendor, only a key the vendor's root bound to the
+   person or group it names (the customer's root may grant the attacker's
+   own organisation: that admits the attacker's keys, by design) *)
+query w: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring, r: bitstring;
+  event(Admitted(orgid(pk(kvr)), w, k, s, nb, u, r)) ==> event(VMember(orgid(pk(kvr)), w, k)).
+(* 3. ... and its key holder's session: the key opened that service *)
+query w: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring, r: bitstring;
+  event(Admitted(orgid(pk(kvr)), w, k, s, nb, u, r)) ==> event(Opened(k, s)).
+(* 4. secrecy: an admitted engineer's session secret is never the attacker's *)
+query x: bitstring; event(SessKey(pk(ke), x)) && attacker(x).
+(* 5-6. witnesses: the engineer admitted by person and by group (read false) *)
+query nb: bitstring, u: bitstring, r: bitstring; event(Admitted(orgid(pk(kvr)), pe, pk(ke), sv1, nb, u, r)).
+query nb: bitstring, u: bitstring, r: bitstring; event(Admitted(orgid(pk(kvr)), gv, pk(ke), sv1, nb, u, r)).
+
+process
+  out(c, pk(kcr)); out(c, pk(kA)); out(c, pk(kC)); out(c, pk(kvr)); out(c, pk(ke));
+  out(c, sign((lMember, alice, pk(kA)), kcr));
+  out(c, sign((lMember, carol, pk(kC)), kcr));
+  out(c, sign((lApprover, sv1, alice), kcr));
+  event VMember(orgid(pk(kvr)), pe, pk(ke)); event VMember(orgid(pk(kvr)), gv, pk(ke));
+  out(c, sign((lMember, pe, pk(ke), gv), kvr));
+  (Client(ke) | RootGrants | AliceGrants | CarolSigns | Agent)
