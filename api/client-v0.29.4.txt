@@ -1,10 +1,9 @@
 Compatible changes:
+- ./grpcclient.CloseRelayConnsNotOn: added
 - ./orgaudit.(*Log).Reserve: added
-- ./agent.AuditReserver: added
-- ./orgid.(*Identity).ReserveAudit: added
-- ./agent.BindServiceTLSGossip: added
 - ./orgid.(*Identity).Gossip: added
 - ./orgid.(*Identity).GossipLines: added
+- ./orgid.(*Identity).ReserveAudit: added
 - ./orgid.(*Identity).TakeGossip: added
 - ./orgid.(*Verifier).Gossip: added
 - ./orgid.(*Verifier).GossipLines: added
@@ -19,6 +18,7 @@ Compatible changes:
 - ./orgid.LogFile: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
+- ./agent.AuditReserver: added
+- ./agent.BindServiceTLSGossip: added
 - package github.com/nfltr/relay/client/orglog: added
 - package github.com/nfltr/relay/client/orggossip: added
-- ./grpcclient.CloseRelayConnsNotOn: added

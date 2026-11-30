@@ -299,7 +299,6 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		if a, ok := p.org.(OrgAuditor); ok {
 			a.AuditRefused(adm.certs, p.bind.service, err, time.Now())
 		}
-		dropTarget(target)
 		_ = tc.Close()
 		return
 	}
