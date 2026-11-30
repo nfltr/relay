@@ -162,7 +162,7 @@ grant-stale-list-admits | ../../client/orgid/grant.go | 	case !now.Before(crl.ne
 grant-until-uncapped | ../../client/orgid/grant.go | 	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until)) | 	until := minTime(a.Until, g.NotAfter) | TestGrantUntilCappedByTheCRL
 # grant-as-machine (verify.go isGrant) is equivalent since lane RH3: a grant's key is its holder's machine key, whose log entry names a machine the grant does not, so the log refuses it too (two guards).
 issuer-no-replay-set | grant.go | 	case req.answered != "": // Grant.tla Sign: ap.id \notin used (issuer-no-replay-set, issuer-signs-denied) | 	case false: | TestGrantRefusals
-issuer-any-approver | grant.go | 	case !(owner && a.Act == GrantDeny) && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver) | 	case false: | TestGrantRefusals
+issuer-any-approver | grant.go | 	case !(owner && a.Act == GrantDeny) && !anyService && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver) | 	case false: | TestGrantRefusals
 self-approve | grant.go | 	case !owner && req.Who == orgid.KindPerson+":"+person: // Grant.tla self-approve | 	case false: | TestGrantRefusals
 approval-any-body | grant.go | 	case a.Digest != req.Digest: // BIND:svc.apprall | 	case false: | TestSvcAccessModelBindingsGrants
 dur-from-request | grant.go | 	until := now.Add(time.Duration(req.ForS) * time.Second) // Grant.tla dur-from-request: the request's, never the act's | 	until := now.Add(MaxGrantFor) | TestGrantRequestApproveAdmit
@@ -210,3 +210,5 @@ removal-not-listed | memberlog.go | 		case !ok: | 		case !ok && false: | TestLog
 # alone changes no outcome; removal-not-listed and move-keeps-old-cert plant
 # the first (log-move-keeps-old-cert: GroupIssuer.tla move-keeps-old-cert on the log path; the order path keeps the name).
 log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.groups): | 		case false: | TestLogMoveRenewsIntoItsGroups
+issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, i.orgID, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
+seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry

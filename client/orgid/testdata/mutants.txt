@@ -87,7 +87,7 @@ seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.
 log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
-approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
+approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, v.orgID, key): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
 self-approve | grant.go | 	case a.Who == KindPerson+":"+m.Person: | 	case false: | TestOrgGrantNeedsALoggedApproval
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
 log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
@@ -106,3 +106,5 @@ no-checkpoint-admits | verify.go | 	case v.cp == nil: | 	case false && v.cp == n
 cp-without-issuers | verify.go | 	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) { | 	if n := c.IssuersNumber(); false && n.Sign() > 0 { | TestCheckpointWithheldIssuerRevocation
 cp-older-replaces | verify.go | 	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil { | 	if false { | TestCheckpointLapseRefuses
 cp-until-uncapped | verify.go | 	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
+admin-unchecked | grant.go | 	_, admin := st.Admins[key] | 	admin := true | TestAdminOrOwnerApprovesAny
+owner-any-person | grant.go | 	return ok && (admin || m.Person == OwnerPerson(orgID)) | 	return ok && (admin || m.Person != "") | TestAdminOrOwnerApprovesAny
