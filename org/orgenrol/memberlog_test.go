@@ -195,10 +195,10 @@ func TestJoinSignInUnderTheLog(t *testing.T) {
 	nonce, err := appenrol.Nonce(kr.Public(), ko.Public())
 	check(t, err)
 	pins := f.org.pins
-	pins.Name = "alice-laptop"
+	pins.Name = "send-" // the first free send-<n> of the log
 	c, err := JoinSignIn(f.ctx, f.relay, filepath.Join(t.TempDir(), "device"), pins, f.org.id, "people", idp.Token(idp.Claims("send-desktop", nonce)), invite, ko, kr.Public(), hang, f.clk.Now)
 	check(t, err)
-	if c.Subject.CommonName != "alice-laptop" || !slices.Equal(c.EmailAddresses, []string{"alice@example.com"}) {
+	if c.Subject.CommonName != "send-1" || !slices.Equal(c.EmailAddresses, []string{"alice@example.com"}) {
 		t.Fatalf("certificate %s for %v", c.Subject.CommonName, c.EmailAddresses)
 	}
 	invite2, ipub2, err := orgpki.NewInvite(f.org.id)
