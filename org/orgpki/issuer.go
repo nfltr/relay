@@ -68,6 +68,10 @@ type EnrolRequest struct {
 	// (spec/enrol/Join.tla JoinedBound). An issuer before it ignores both.
 	MachineID  string `json:"machine_id,omitempty"`
 	MachineMAC []byte `json:"machine_mac,omitempty"`
+	// Entry, when set, is a join or redeem entry of the member log over
+	// the CSR's key (lane RH3, Issuer.EnrolByLog): no token, no MAC; the
+	// invite's or code's one-shot key signed it.
+	Entry []byte `json:"entry,omitempty"`
 }
 
 // RenewRequest is a renewal: the current certificate, a CSR for a new key,
@@ -144,6 +148,7 @@ type Issuer struct {
 	idps       providers
 	sink       Sink
 	move       MovePolicy // nil: no move without a rebind token
+	mlog       *memberLog // the member log it sequences (memberlog.go); nil: none (before lane RH3)
 }
 
 // MovePolicy admits moving name to the relay machine id: nil when id is
@@ -908,6 +913,11 @@ func (i *Issuer) issue(act, name string, groups []string, machineID string, dev 
 // issueEntry is issue with more of the log line (extra, when not nil:
 // a sign-in's).
 func (i *Issuer) issueEntry(act, name string, groups []string, machineID string, dev Device, pub crypto.PublicKey, token, from string, now time.Time, extra func(*Entry)) ([]byte, error) {
+	name0 := name
+	name, groups, dev, err := i.logGate(name, groups, dev, pub) // GroupIssuer.tla LeafLogged
+	if err != nil {
+		return nil, i.refuse(Entry{Time: now, Name: name0, Token: token, Serial: from}, err.Error())
+	}
 	if !subset(groups, i.cert.Subject.OrganizationalUnit) {
 		return nil, i.refuse(Entry{Time: now, Name: name, Token: token, Serial: from}, fmt.Sprintf("groups %v are outside the issuer's policy", groups))
 	}

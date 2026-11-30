@@ -49,7 +49,11 @@ type testOrg struct {
 	crlNum  int64
 	revoked []*big.Int
 	ver     *Verifier
-	dirs    []string // machine directories, for CRL updates
+	dirs    []string   // machine directories, for CRL updates
+	ml      *memberLog // the member log enrol and enrolDir add their leaves to (lane RH3: no log, no admission)
+	// alice: the approver of machine:web/svc grantFor's grants carry
+	alice    *x509.Certificate
+	aliceKey ed25519.PrivateKey
 }
 
 func check(t testing.TB, err error) {
@@ -148,7 +152,18 @@ func leafTemplate(t testing.TB, orgID, name string, groups []string, at time.Tim
 func (o *testOrg) enrol(t testing.TB, name string, groups ...string) (*x509.Certificate, ed25519.PrivateKey) {
 	t.Helper()
 	k := newKey(t)
-	return mint(t, leafTemplate(t, o.orgID, name, groups, t0), o.iss, k.Public(), o.issKey), k
+	c := mint(t, leafTemplate(t, o.orgID, name, groups, t0), o.iss, k.Public(), o.issKey)
+	o.logged(t, c)
+	return c, k
+}
+
+// logged is c added to the organisation's member log, which the verifier
+// takes (a rogue organisation's verifier refuses it: not its root).
+func (o *testOrg) logged(t testing.TB, c *x509.Certificate) *x509.Certificate {
+	t.Helper()
+	o.memberLog(t).add(c)
+	_, _ = o.ver.TakeLog(o.ml.lines())
+	return c
 }
 
 // crl is the issuer's next CRL at at, revoking every serial revoked so far.
@@ -177,6 +192,12 @@ func (o *testOrg) rotate(t testing.TB, at time.Time) *x509.Certificate {
 	check(t, err)
 	o.root, o.rootKey = rootCert(t, o.orgID, nk.Public(), o.rec, o.recKey, at), nk
 	o.certifyIssuer(t, at)
+	if o.ml != nil { // the log follows: a recovery key's rotate entry
+		o.ml.rotated()
+		for _, d := range o.dirs {
+			o.ml.write(d)
+		}
+	}
 	return o.root
 }
 
@@ -200,6 +221,10 @@ func (o *testOrg) enrolDir(t testing.TB, dir, name string, now time.Time, groups
 	write(CertFile, slices.Concat(certPEM(c.Raw), certPEM(o.iss.Raw), pem.EncodeToMemory(&pem.Block{Type: "NFLTR SSH HOST CERTIFICATE", Bytes: []byte("host")})))
 	write(KeyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk}))
 	o.dirs = append(o.dirs, dir)
+	o.memberLog(t).add(c)
+	for _, d := range o.dirs {
+		o.ml.write(d)
+	}
 	o.publishCRL(t, now)
 	return c
 }

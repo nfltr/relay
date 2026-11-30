@@ -51,6 +51,7 @@ func TestRebindRetiresTheOldID(t *testing.T) {
 		t.Fatal(err)
 	}
 	moved := parse(t, der)
+	o.admit(t, moved)
 	if got := orgid.MachineID(moved); got != mid {
 		t.Fatalf("rebound machine id %q, want %q", got, mid)
 	}

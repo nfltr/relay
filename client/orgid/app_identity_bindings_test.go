@@ -29,7 +29,7 @@ func (o *testOrg) device(t testing.TB, name, person, app string, groups ...strin
 	if app != "" {
 		tmpl.URIs = append(tmpl.URIs, &url.URL{Scheme: "nfltr", Host: Domain(o.orgID), Path: appURIPath + app})
 	}
-	return mint(t, tmpl, o.iss, newKey(t).Public(), o.issKey)
+	return o.logged(t, mint(t, tmpl, o.iss, newKey(t).Public(), o.issKey))
 }
 
 var appIdentityBindings = map[string]func(t *testing.T){

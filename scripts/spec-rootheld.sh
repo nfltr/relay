@@ -152,6 +152,7 @@ coverage() {
 # The tests whose logs use only what the spec models (no machine signers,
 # no person removals, no entry off its n): their every step is checked.
 TRACE_TESTS='^(TestRotate|TestOldRootForkRefused|TestRevokedForkRefused|TestForkChoice|TestIssuerMember|TestVectors|TestUndelegateKeepsTheMachine|TestRemovalFromAnyBranch)$'
+ISSUER_TRACE_TESTS='^(TestMemberLogAppendIsCompareAndSet|TestEnrolByRedeem|TestEnrolByJoin|TestLogRemovalListsTheLeaf|TestLogMoveRenewsIntoItsGroups|TestRedeemSignedBeforeARemovalIsRefused)$'
 
 # trace1 FILE: TraceMemberLog.tla accepts FILE (TLC reaches its end).
 trace1() {
@@ -183,6 +184,13 @@ traces() {
 	d=$work/traces
 	mkdir -p "$d"
 	(cd client && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$TRACE_TESTS" ./orglog/) >"$work/tracetest.out" 2>&1 || {
+		cat "$work/tracetest.out"
+		return 1
+	}
+	# The issuer's append path (lane RH3: org/orgpki memberlog.go, the
+	# sequencer's compare-and-set through orglog.Log.Append): its copy of
+	# the log recorded by the same hook, checked by the same spec.
+	(cd org && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$ISSUER_TRACE_TESTS" ./orgpki/) >>"$work/tracetest.out" 2>&1 || {
 		cat "$work/tracetest.out"
 		return 1
 	}

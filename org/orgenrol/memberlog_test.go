@@ -1,0 +1,251 @@
+// Copyright 2026 nfltr
+// SPDX-License-Identifier: Apache-2.0
+
+package orgenrol
+
+// The member log over the relay (memberlog.go; lane RH3).
+
+import (
+	"bytes"
+	"context"
+	"crypto"
+	"crypto/ecdsa"
+	"crypto/ed25519"
+	"crypto/elliptic"
+	"crypto/rand"
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+	"time"
+
+	"github.com/nfltr/relay/client/appenrol"
+	"github.com/nfltr/relay/client/appenrol/idptest"
+	"github.com/nfltr/relay/client/orglog"
+	"github.com/nfltr/relay/org/orgissuer"
+	"github.com/nfltr/relay/org/orgmachine"
+	"github.com/nfltr/relay/org/orgpki"
+)
+
+// logFleet is an issuer service whose member log the root began over the
+// relay (SendLog of its genesis), and the root's pinned copy.
+type logFleet struct {
+	relay *relay
+	org   *org
+	clk   *clock
+	ctx   context.Context
+	log   *orglog.Log
+}
+
+func newLogFleet(t *testing.T) *logFleet {
+	t.Helper()
+	clk := &clock{t: time.Now().Truncate(time.Second)}
+	f := &logFleet{relay: newRelay(), org: newOrg(t, clk.Now()), clk: clk}
+	ctx, cancel := context.WithCancel(context.Background())
+	f.ctx = ctx
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_ = Service{Mailbox: f.relay, Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: 50 * time.Millisecond}.Run(ctx)
+	}()
+	t.Cleanup(func() { cancel(); <-done })
+	r1, _, _ := ed25519.GenerateKey(rand.Reader)
+	r2, _, _ := ed25519.GenerateKey(rand.Reader)
+	g, err := orgpki.MemberLogGenesis(f.org.rootKey, f.org.id, "test", [2]crypto.PublicKey{r1, r2}, clk.Now())
+	check(t, err)
+	if a, err := SendLog(ctx, f.relay, f.org.id, g, hang); err != nil || !a.Appended {
+		t.Fatalf("genesis: %v %+v", err, a)
+	}
+	eventually(t, "the issuer publishes the log", func() bool {
+		l, err := ReadLog(ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+		f.log = l
+		return err == nil && l != nil
+	})
+	f.append(t, f.log, orglog.OpPersonAdd, orglog.PersonAdd{Email: "owner@example.com"})
+	return f
+}
+
+// append has the root sign op on l's head and the issuer append it.
+func (f *logFleet) append(t *testing.T, l *orglog.Log, op string, body any) int {
+	t.Helper()
+	signs := 0
+	check(t, Append(f.ctx, f.relay, f.org.id, l, func(prev string, n uint64) ([]byte, error) {
+		signs++
+		return orgpki.SignLogEntry(f.org.rootKey, orgpki.LogID(l), prev, n, op, body, f.clk.Now())
+	}, hang))
+	return signs
+}
+
+func (f *logFleet) code(t *testing.T, groups ...string) ed25519.PrivateKey {
+	t.Helper()
+	pub, ck, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	k, err := orglog.EncodeKey(pub)
+	check(t, err)
+	f.append(t, f.log, orglog.OpCode, orglog.Code{Key: k, Person: "owner@example.com", Groups: groups, Expires: f.clk.Now().Add(time.Hour).Format(time.RFC3339)})
+	return ck
+}
+
+// TestJoinByCodeKeepsTheLog: a machine redeems a root-signed code over the
+// relay: the issuer appends its redeem entry and certifies its key; the
+// machine keeps the log the answer carries (log.jsonl, 0600), which admits
+// it, and opens.
+func TestJoinByCodeKeepsTheLog(t *testing.T) {
+	f := newLogFleet(t)
+	dir := filepath.Join(t.TempDir(), "machine")
+	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	if c.Subject.CommonName != "db-1" || !slices.Equal(c.Subject.OrganizationalUnit, []string{"db"}) {
+		t.Fatalf("leaf %s %v", c.Subject.CommonName, c.Subject.OrganizationalUnit)
+	}
+	fi, err := os.Stat(filepath.Join(dir, orgmachine.LogFile))
+	check(t, err)
+	if fi.Mode().Perm() != 0o600 {
+		t.Fatalf("log.jsonl mode %v", fi.Mode().Perm())
+	}
+	m, err := orgmachine.Open(dir)
+	check(t, err)
+	if !m.HoldsLog() {
+		t.Fatal("the machine holds no log")
+	}
+}
+
+// TestAppendCatchesUpAStaleCopy: two signers on one head: the second is
+// answered with the first's entry, merges it and signs again on the new
+// head (People.tla Stale; root-held membership section 4, "a stale copy
+// at a signer").
+func TestAppendCatchesUpAStaleCopy(t *testing.T) {
+	f := newLogFleet(t)
+	other, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+	check(t, err)
+	if n := f.append(t, f.log, orglog.OpPersonAdd, orglog.PersonAdd{Email: "ana@example.com"}); n != 1 {
+		t.Fatalf("signed %d times on a current copy", n)
+	}
+	if n := f.append(t, other, orglog.OpPersonAdd, orglog.PersonAdd{Email: "bob@example.com"}); n != 2 {
+		t.Fatalf("signed %d times on a stale copy, want 2 (caught up once)", n)
+	}
+	if st := other.State(); len(st.Persons) != 3 {
+		t.Fatalf("the caught-up copy holds %v", st.Persons)
+	}
+}
+
+// TestSendLogRefusesAnUnsignedEntry: an entry no signer with the
+// authority signed is refused (the issuer is no authority).
+func TestSendLogRefusesAnUnsignedEntry(t *testing.T) {
+	f := newLogFleet(t)
+	_, k, _ := ed25519.GenerateKey(rand.Reader)
+	h, n := f.log.Head()
+	line, err := orgpki.SignLogEntry(k, orgpki.LogID(f.log), h, n, orglog.OpPersonAdd, orglog.PersonAdd{Email: "eve@example.com"}, f.clk.Now())
+	check(t, err)
+	if _, err := SendLog(f.ctx, f.relay, f.org.id, line, hang); !errors.Is(err, orgpki.ErrRefused) {
+		t.Fatalf("an entry of a key the log names no signer: %v", err)
+	}
+}
+
+// TestKeeperFollowsTheLogAndRenewsIntoItsGroups: a root-signed move of a
+// machine reaches its log.jsonl through the issuer's mailbox, and the
+// machine's renewal (its own key: the one the log admits) carries the
+// new groups.
+func TestKeeperFollowsTheLogAndRenewsIntoItsGroups(t *testing.T) {
+	f := newLogFleet(t)
+	dir := filepath.Join(t.TempDir(), "machine")
+	c, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	m, err := orgmachine.Open(dir)
+	check(t, err)
+	k := Keeper{Mailbox: f.relay, Machine: m, Logger: quiet(), Now: f.clk.Now, AnswerWait: hang, RetryWait: 10 * time.Millisecond, FollowEvery: 100 * time.Millisecond}
+	keep(t, f.ctx, k)
+	key, err := orglog.KeyID(c.PublicKey)
+	check(t, err)
+	f.append(t, f.log, orglog.OpMachineMove, orglog.MachineMove{Key: key, Groups: []string{"web"}})
+	eventually(t, "the machine's log takes the move", func() bool {
+		b, _ := os.ReadFile(filepath.Join(dir, orgmachine.LogFile))
+		return bytes.Contains(b, []byte(`"op":"machine-move"`))
+	})
+	f.clk.Add(17 * time.Hour)
+	check(t, k.renew(f.ctx, ""))
+	cur, _ := m.Current()
+	if !slices.Equal(cur.Subject.OrganizationalUnit, []string{"web"}) || !cur.PublicKey.(ed25519.PublicKey).Equal(c.PublicKey) {
+		t.Fatalf("renewed into %v (same key %v)", cur.Subject.OrganizationalUnit, cur.PublicKey.(ed25519.PublicKey).Equal(c.PublicKey))
+	}
+}
+
+// TestJoinSignInUnderTheLog: under a member log a person's device joins
+// by the invite the root logged: the invite's key signs the device's join
+// entry, the issuer appends it for the person the IdP signed in, and the
+// leaf names the log's person and machine; another person's sign-in with
+// the invite is refused (People.tla SignJoin, AppendJoin).
+func TestJoinSignInUnderTheLog(t *testing.T) {
+	f := newLogFleet(t)
+	idp := idptest.New("alice@example.com")
+	defer idp.Close()
+	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) {
+		check(t, iss.AddSignInRule(orgpki.SignInRule{ID: "people", Issuer: idp.URL, ClientIDs: []string{"send-desktop"}, App: "send", Groups: []string{"web"}}, f.clk.Now()))
+	})
+	invite, ipub, err := orgpki.NewInvite(f.org.id)
+	check(t, err)
+	ik, err := orglog.EncodeKey(ipub)
+	check(t, err)
+	f.append(t, f.log, orglog.OpInvite, orglog.Invite{Key: ik, Email: "alice@example.com", Expires: f.clk.Now().Add(time.Hour).Format(time.RFC3339)})
+	kr, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	check(t, err)
+	_, ko, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	nonce, err := appenrol.Nonce(kr.Public(), ko.Public())
+	check(t, err)
+	pins := f.org.pins
+	pins.Name = "alice-laptop"
+	c, err := JoinSignIn(f.ctx, f.relay, filepath.Join(t.TempDir(), "device"), pins, f.org.id, "people", idp.Token(idp.Claims("send-desktop", nonce)), invite, ko, kr.Public(), hang, f.clk.Now)
+	check(t, err)
+	if c.Subject.CommonName != "alice-laptop" || !slices.Equal(c.EmailAddresses, []string{"alice@example.com"}) {
+		t.Fatalf("certificate %s for %v", c.Subject.CommonName, c.EmailAddresses)
+	}
+	invite2, ipub2, err := orgpki.NewInvite(f.org.id)
+	check(t, err)
+	ik2, err := orglog.EncodeKey(ipub2)
+	check(t, err)
+	f.append(t, f.log, orglog.OpInvite, orglog.Invite{Key: ik2, Email: "carol@example.com", Expires: f.clk.Now().Add(time.Hour).Format(time.RFC3339)})
+	_, ko2, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	nonce2, err := appenrol.Nonce(kr.Public(), ko2.Public())
+	check(t, err)
+	pins.Name = "alice-2"
+	if _, err := JoinSignIn(f.ctx, f.relay, filepath.Join(t.TempDir(), "device2"), pins, f.org.id, "people", idp.Token(idp.Claims("send-desktop", nonce2)), invite2, ko2, kr.Public(), hang, f.clk.Now); err == nil {
+		t.Fatal("alice joined with carol's invite")
+	}
+}
+
+// holdLog gives the fleet's machine a member log the root signed admitting
+// its token-enrolled key (the issuer of these fixtures sequences none):
+// lane RH3's verifier admits no one without one. rotate appends the
+// recovery key's rotate entry to it.
+func (f *fleet) holdLog(t *testing.T) {
+	t.Helper()
+	_, other, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	g, err := orgpki.MemberLogGenesis(f.org.rootKey, f.org.id, "test", [2]crypto.PublicKey{f.org.recKey.Public(), other.Public()}, f.clk.Now())
+	check(t, err)
+	e, err := orglog.Parse(g)
+	check(t, err)
+	f.log = orglog.New(e.ID())
+	check(t, f.log.Merge(g))
+	c := f.joined.Cert
+	key, err := orglog.EncodeKey(c.PublicKey)
+	check(t, err)
+	f.logSign(t, f.org.rootKey, orglog.OpPersonAdd, orglog.PersonAdd{Email: "owner@example.com"})
+	f.logSign(t, f.org.rootKey, orglog.OpMachineAdd, orglog.MachineAdd{Key: key, Machine: c.Subject.CommonName, Person: "owner@example.com", Groups: append([]string{}, c.Subject.OrganizationalUnit...)})
+}
+
+func (f *fleet) logSign(t *testing.T, s crypto.Signer, op string, body any) {
+	t.Helper()
+	h, n := f.log.Head()
+	line, err := orgpki.SignLogEntry(s, orgpki.LogID(f.log), h, n, op, body, f.clk.Now())
+	check(t, err)
+	check(t, f.log.Append(line, f.clk.Now()))
+	check(t, os.WriteFile(filepath.Join(f.dir, orgmachine.LogFile), append(bytes.Join(f.log.Lines(), []byte("\n")), '\n'), 0o600))
+	if f.m != nil {
+		_, err := f.m.Reload(f.clk.Now())
+		check(t, err)
+	}
+}

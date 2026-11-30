@@ -249,7 +249,7 @@ func TestFollowTakesTheNewIssuersCRLAtTheRotation(t *testing.T) {
 		followCRL(ctx, r.box, r.cli, time.Hour, time.Now, slog.New(slog.NewTextHandler(notTaken, nil)))
 	})
 	cross := r.o.rotate(t, time.Now().Add(time.Minute))
-	renewed := mint(t, leafTemplate(t, r.o.orgID, "web", []string{"web"}, time.Now()), r.o.iss, newKey(t).Public(), r.o.issKey)
+	renewed := mint(t, leafTemplate(t, r.o.orgID, "web", []string{"web"}, time.Now()), r.o.iss, r.web.PublicKey, r.o.issKey) // a renewal keeps the key the log admits
 	r.box.push(t, CRLMessage{CRL: r.o.crl(t, time.Now()), Issuer: r.o.iss.Raw})
 	select {
 	case <-notTaken.ch:

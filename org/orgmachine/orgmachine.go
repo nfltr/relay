@@ -586,6 +586,7 @@ type Enrolment struct {
 	Issuers                           []byte // DER: the root's CRL of issuers (nil: none published)
 	HostCert                          []byte // SSH wire form
 	Key                               ed25519.PrivateKey
+	Log                               [][]byte // the member log the issuer answered with (LogFile; lane RH3); nil: none
 }
 
 // WriteFiles writes a new enrolment into dir (made 0700), the certificate
@@ -609,6 +610,11 @@ func WriteFiles(dir string, e Enrolment) error {
 	}
 	if e.Issuers != nil {
 		if err := orgfiles.Write(filepath.Join(dir, IssuersFile), e.Issuers, 0o600); err != nil {
+			return err
+		}
+	}
+	if e.Log != nil { // before the leaf: a machine never holds a leaf its log does not admit
+		if err := orgfiles.Write(filepath.Join(dir, LogFile), append(bytes.Join(e.Log, []byte("\n")), '\n'), 0o600); err != nil {
 			return err
 		}
 	}
@@ -791,6 +797,14 @@ func (m *Machine) Gossip() orggossip.Gossip {
 
 // GossipLines are the entries of m's log a peer at head may lack.
 func (m *Machine) GossipLines(head string, n uint64) [][]byte { return m.ver.GossipLines(head, n) }
+
+// HoldsLog: this machine holds a member log (LogFile): a renewal keeps
+// its key, the one the log admits (lane RH3).
+func (m *Machine) HoldsLog() bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.logFile != nil
+}
 
 // TakeGossip takes a session peer's entries and CRL of issuers (only what
 // the root or an admin signed counts), keeps them (log.jsonl,

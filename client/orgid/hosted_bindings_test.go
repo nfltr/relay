@@ -62,7 +62,7 @@ var hostedBindings = map[string]func(t *testing.T){
 	"hosted.until": func(t *testing.T) {
 		o := newTestOrg(t, t0)
 		at := o.iss.NotAfter.Add(-time.Minute)
-		forged := mint(t, leafTemplate(t, o.orgID, "web-1", []string{"web"}, at), o.iss, newKey(t).Public(), o.issKey)
+		forged := o.logged(t, mint(t, leafTemplate(t, o.orgID, "web-1", []string{"web"}, at), o.iss, newKey(t).Public(), o.issKey)) // its key logged: the bound is the issuer's
 		o.takeCRL(t, at)
 		id, err := o.ver.Check(forged, o.iss, Peer{Name: "web-1"}, at)
 		check(t, err)
