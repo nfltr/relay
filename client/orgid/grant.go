@@ -101,15 +101,15 @@ type Grant struct {
 	Until   time.Time
 	// Approval: the approver's SignedAct (JSON) the grant was signed for,
 	// carried in the URI's approval parameter: what a serving machine
-	// holding the member log admits by.
-	Approval []byte
+	// holding the member log admits by (a string: Grant stays comparable).
+	Approval string
 }
 
 // GrantURI is the URI SAN of a grant certificate of organisation orgID.
 func GrantURI(orgID string, g Grant) *url.URL {
 	q := url.Values{"who": {g.Who}, "where": {g.Where}, "service": {g.Service}, "by": {g.By}}
-	if g.Approval != nil {
-		q.Set("approval", base64.RawURLEncoding.EncodeToString(g.Approval))
+	if g.Approval != "" {
+		q.Set("approval", base64.RawURLEncoding.EncodeToString([]byte(g.Approval)))
 	}
 	return &url.URL{Scheme: "nfltr", Host: Domain(orgID), Path: grantURIPath + g.Request, RawQuery: q.Encode()}
 }
@@ -133,7 +133,7 @@ func GrantOf(c *x509.Certificate) (Grant, bool) {
 		if err != nil {
 			return Grant{}, false
 		}
-		g.Approval = b
+		g.Approval = string(b)
 	}
 	return g, true
 }
@@ -224,7 +224,7 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x509.Certificate, client, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
 	var sa SignedAct
 	var a GrantAct
-	if gr.Approval == nil || json.Unmarshal(gr.Approval, &sa) != nil { // BIND:rh.nogrant
+	if gr.Approval == "" || json.Unmarshal([]byte(gr.Approval), &sa) != nil { // BIND:rh.nogrant
 		return gr, time.Time{}, "approval", errors.New("the grant carries no approval an approver signed: an issuer's signature admits nothing")
 	}
 	ac, err := x509.ParseCertificate(sa.Cert)
