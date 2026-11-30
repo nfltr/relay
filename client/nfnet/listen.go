@@ -170,6 +170,8 @@ func listenService(cfg Config, service string, o ListenOptions) (agent.Service, 
 		return agent.Service{}, err
 	}
 	switch {
+	case cfg.LoadOrg != nil:
+		return agent.Service{}, usage("Listen: Config.LoadOrg is Dial's: give Config.Org")
 	case !agentservices.ValidName(cfg.Agent):
 		return agent.Service{}, usage(fmt.Sprintf("Listen: Config.Agent %q is no agent name (a DNS label starting with a letter)", cfg.Agent))
 	case !agentservices.ValidName(service):

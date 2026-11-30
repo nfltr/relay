@@ -14,3 +14,7 @@ closewrite-tls-only | ../tlsend/tlsend.go | 	if cw, ok := c.raw.Conn.(interface{
 open-client-no-name-check | ../orgid/identity.go | 		} else if until, err = m.CheckServer(cs.PeerCertificates, where, time.Now()); err != nil { | 		} else if until, err = time.Now().Add(time.Hour), nil; err != nil { | TestE2EETCPModelBindingsDialClient
 open-client-no-group-check | ../orgid/identity.go | 			if until, err = m.CheckServerGroup(cs.PeerCertificates, where, time.Now()); err != nil { | 			if until, err = time.Now().Add(time.Hour), nil; err != nil { | TestE2EETCPModelBindingsDialClient
 open-client-any-form | ../agent/service_alpn.go | 			if checkNegotiated(cs, p) == nil { | 			if p != "" { | TestE2EETCPModelBindingsDialClient
+# Lane CATOPEN5: Config.LoadOrg reads the identity beside the open, never
+# before it, and a failed read fails the dial, never a plain session.
+loadorg-before-open | dial.go | 	return func() (*orgid.Identity, error) { | 	<-done; return func() (*orgid.Identity, error) { | TestLoadOrgBesideTheOpen
+loadorg-fail-plain | dial.go | 	org, err := loadOrg() | 	org, err := loadOrg(); if err != nil { c.s, c.done = ls, ls.Done(); return c, nil } | TestLoadOrgBesideTheOpen

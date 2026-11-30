@@ -342,3 +342,48 @@ func TestGroupDialThroughTheRelay(t *testing.T) {
 		t.Fatalf("second open %v, want web excluded", second)
 	}
 }
+
+// TestLoadOrgBesideTheOpen (nfltr cat-parity "Lane CATOPEN5"): with
+// Config.LoadOrg the identity is read while the open is on its way, the
+// open is end to end encrypted before it is read, and a failed read fails
+// the dial (CodeAuth), never a plain session. Listen and both fields set
+// are refused.
+func TestLoadOrgBesideTheOpen(t *testing.T) {
+	r := newDataRelay(t, true)
+	cfg := r.config(true)
+	cfg.LoadOrg = func() (*orgid.Identity, error) {
+		// the relay has the open before the identity is read
+		select {
+		case open := <-r.opens:
+			if !open.GetE2Ee() {
+				t.Errorf("open %v before the identity, want end to end", open)
+			}
+			return r.org.cli, nil
+		case <-time.After(5 * time.Second):
+			return nil, errors.New("no open while the identity was read")
+		}
+	}
+	c, err := dial(t, dialer(t, cfg), Target{Kind: NameTarget, Where: "web", Service: "pg"}, DialOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	echoAndHalfClose(t, c, "identity read beside the open")
+
+	cfg.LoadOrg = func() (*orgid.Identity, error) { return nil, os.ErrPermission }
+	_, err = dial(t, dialer(t, cfg), Target{Kind: NameTarget, Where: "web", Service: "pg"}, DialOptions{})
+	if e := wantCode(t, "an unreadable identity", err, CodeAuth, ""); !errors.Is(e, os.ErrPermission) {
+		t.Fatalf("%v, want the read's error", e)
+	}
+	if open := <-r.opens; !open.GetE2Ee() {
+		t.Fatalf("open %v, want end to end", open)
+	}
+
+	cfg.Org = r.org.cli
+	if _, err := NewDialer(cfg); err == nil {
+		t.Error("Org and LoadOrg both set: taken")
+	}
+	cfg.Org, cfg.Agent = nil, "web"
+	if _, err := listenService(cfg, "pg", ListenOptions{}); err == nil {
+		t.Error("Listen took LoadOrg")
+	}
+}
