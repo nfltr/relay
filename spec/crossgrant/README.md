@@ -91,9 +91,36 @@ grant check, the audit record); the drift check holds them to this spec.
 
 | model | files |
 |---|---|
-| CrossGrant.tla | `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go` |
+| CrossGrant.tla | `client/orgid/crossgrant.go`, `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go` |
+| TraceCrossGrant.tla | `client/orgid/crossgrant.go` (`CheckCrossGrant`, `xgFacts`), `client/orgid/trace_on.go`, `client/orgid/trace.go` (`xgTrace`) |
+
+| action | code |
+|---|---|
+| `Open` | `client/orgid/crossgrant.go` `CheckCrossGrant` (from `AdmitClient`: four certificates) |
+| `Flow`, `RecordFails` | `client/agent/org.go` `orgServerConfig` (the open record in the handshake, refused when not written: `spec/AuditLog.tla` `FailOpen`) |
+| `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog` (the vendor's on its `Vendor` verifier; carried by the head exchange: phase 2 step 2, next lane) |
+| `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until) |
+| `Sign`, `CRevoke`, `VRemove` | the CLI and issuers (phase 2 steps 3 and 4, next lanes) |
 
 ## Traces
 
-None yet: the recorder (`client/orgid`, behind a build tag) and the
-trace module come with the code in phase 2, as `spec/grant/`'s.
+Lane VENDORFLOW2. Built with `-tags enroltrace` and `XGTRACE=<dir>`,
+`CheckCrossGrant` writes each admission check as one line (`open`: the
+grant's fields, the facts it saw about the key, both CRLs and the
+vendor's checkpoint, the verdict and the session's end).
+`TraceCrossGrant.tla` checks that each admitted line is one
+`CrossGrant.tla`'s `Open` allows on those facts. It names the model
+property whose mutant would admit it: `CustomerOnly`, `NamedOnly`,
+`InWindow`, `CRevokeBound`, `CRevokeCrlBound`, `VRemoveBound`,
+`VRemoveCrlBound`, `HeldCuts`. A line of any other kind is `Conforms`.
+`scripts/spec-crossgrant.sh traces` (`make spec-traces`) runs every
+`TestCrossGrant*` test of `client/orgid` in its own process and checks
+each trace. It fails when no admission was recorded. The fixtures in
+`traces/` run in `make spec-crossgrant-ci` (about 10 s):
+`accept-honest` is accepted, and each `<Property>-<mutant>` (one per
+model mutant the check could let through) is rejected by its property.
+
+Not traced: the clock and the deliveries (`Tick`, `Deliver*`) as steps.
+Each line carries what the verifier held at its check instead, so a
+line is checked alone, as `spec/grant/TraceGrant.tla` checks its
+`admit` lines.
