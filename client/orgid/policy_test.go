@@ -143,7 +143,7 @@ func TestAccessRulesEndAtRootRotation(t *testing.T) {
 		t.Fatal(err)
 	}
 	cli := o.logged(t, mint(t, leafTemplate(t, o.orgID, "cli", []string{"db"}, now), o.iss, newKey(t).Public(), o.issKey))
-	if _, err := web.TakeGossip(o.ml.lines(), nil); err != nil {
+	if _, err := web.TakeGossip(o.ml.lines(), nil, o.ml.checkpoint()); err != nil { // the new root's checkpoint
 		t.Fatal(err)
 	}
 	chain := []*x509.Certificate{cli, o.iss}

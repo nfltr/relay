@@ -25,3 +25,6 @@ no-n-check | state.go | 	} else if e.Op == OpGenesis || e.Prev != parent || e.N 
 no-canonical | entry.go | 	if b, err := encode(&e); err != nil || !bytes.Equal(b, line) { | 	if false { | TestChain
 code-any-groups | state.go | 		if !rootOrAdmin && !(mine && own.Person == b.Person && subset(b.Groups, own.Groups)) { | 		if !rootOrAdmin && !(mine && own.Person == b.Person) { | TestAuthority
 removed-person-returns | state.go | 	if _, ok := s.Persons[email]; ok || s.RemovedPersons[email] { | 	if _, ok := s.Persons[email]; ok { | TestPersonRemovalFromAnyBranch
+cp-any-signer | checkpoint.go | 	if _, admin := st.Admins[c.By]; c.By != st.Root && !admin { | 	if false { | TestCheckpointSigners
+cp-head-unheld | checkpoint.go | 	if h == nil || !res.valid[c.Head] { | 	if h == nil { | TestCheckpointNamesAHeldHead
+cp-life-uncapped | checkpoint.go | 	if c.Life <= 0 || c.Life > int64(MaxCheckpointLife/time.Second) { | 	if c.Life <= 0 { | TestCheckpointCanonical

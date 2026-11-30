@@ -180,6 +180,13 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	cp, err := os.ReadFile(filepath.Join(m.dir, orgid.CheckpointFile))
+	if errors.Is(err, os.ErrNotExist) {
+		cp, err = nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
 	m.mu.Lock()
 	// The member log: refused, the verifier admits no one (orgid.TakeLog).
 	newLog, logErr := orgid.TakeLogFile(m.ver, logFile, m.logFile)
@@ -188,6 +195,10 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil
 	if newIssuers {
 		m.issuers = issuers
+	}
+	newCp := false // after the log and the CRL of issuers: what it names must be held (lane CHECKPOINT)
+	if cp != nil && !bytes.Equal(cp, m.ver.Checkpoint()) {
+		newCp, _ = m.ver.TakeCheckpoint(cp, now) // refused: only not taken
 	}
 	newCRL := string(crl) != string(m.crl)
 	if newCRL {
@@ -213,7 +224,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if st, err := os.ReadFile(filepath.Join(m.dir, StatusFile)); err == nil { // #nosec G304 -- a file of the machine's own directory
 		newStatus, _ = m.rules.Take(st, m.ver, now)
 	}
-	if newCRL || newCert || newIssuers || newStatus || newLog {
+	if newCRL || newCert || newIssuers || newStatus || newLog || newCp {
 		m.signal()
 	}
 	m.mu.Unlock()
@@ -223,7 +234,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	// A KRL that cannot be written now is written at the next Reload;
 	// KRL (nfltr cat ssh, nfltr org trust) reports the error.
 	_ = m.keepKRL()
-	return rotated || newCRL || newCert || newIssuers || newStatus || newLog, logErr
+	return rotated || newCRL || newCert || newIssuers || newStatus || newLog || newCp, logErr
 }
 
 // TakeStatus takes the organisation's signed status from the relay for
@@ -598,6 +609,7 @@ type Enrolment struct {
 	HostCert                          []byte // SSH wire form
 	Key                               ed25519.PrivateKey
 	Log                               [][]byte // the member log the issuer answered with (LogFile; lane RH3); nil: none
+	Checkpoint                        []byte   // the checkpoint the issuer answered with (orgid.CheckpointFile; lane CHECKPOINT); nil: none
 }
 
 // WriteFiles writes a new enrolment into dir (made 0700), the certificate
@@ -621,6 +633,11 @@ func WriteFiles(dir string, e Enrolment) error {
 	}
 	if e.Issuers != nil {
 		if err := orgfiles.Write(filepath.Join(dir, IssuersFile), e.Issuers, 0o600); err != nil {
+			return err
+		}
+	}
+	if e.Checkpoint != nil {
+		if err := orgfiles.Write(filepath.Join(dir, orgid.CheckpointFile), e.Checkpoint, 0o600); err != nil {
 			return err
 		}
 	}
@@ -817,13 +834,14 @@ func (m *Machine) HoldsLog() bool {
 	return m.logFile != nil
 }
 
-// TakeGossip takes a session peer's entries and CRL of issuers (only what
-// the root or an admin signed counts), keeps them (log.jsonl,
-// issuers.crl) and signals Changed, so open sessions are checked again.
-func (m *Machine) TakeGossip(lines [][]byte, issuers []byte) (bool, error) {
+// TakeGossip takes a session peer's entries, CRL of issuers and
+// checkpoint (only what the root or an admin signed counts), keeps them
+// (log.jsonl, issuers.crl, checkpoint) and signals Changed, so open
+// sessions are checked again.
+func (m *Machine) TakeGossip(lines [][]byte, issuers, checkpoint []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	logFile, newIssuers, changed, err := orgid.KeepGossip(m.dir, m.ver, lines, issuers, m.issuers)
+	logFile, newIssuers, changed, err := orgid.KeepGossip(m.dir, m.ver, lines, issuers, m.issuers, checkpoint, time.Now())
 	if logFile != nil {
 		m.logFile = logFile
 	}

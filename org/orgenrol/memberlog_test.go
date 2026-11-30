@@ -65,7 +65,18 @@ func newLogFleet(t *testing.T) *logFleet {
 		return err == nil && l != nil
 	})
 	f.append(t, f.log, orglog.OpPersonAdd, orglog.PersonAdd{Email: "owner@example.com"})
+	f.checkpoint(t)
 	return f
+}
+
+// checkpoint has the root sign a checkpoint of l's head now and the issuer
+// carry it (SendCheckpoint; lane CHECKPOINT: a machine with none admits no
+// one).
+func (f *logFleet) checkpoint(t *testing.T) {
+	t.Helper()
+	cp, err := orglog.SignCheckpoint(f.org.rootKey, orglog.NewCheckpoint(f.log, nil, f.clk.Now()))
+	check(t, err)
+	check(t, SendCheckpoint(f.ctx, f.relay, f.org.id, cp, hang))
 }
 
 // append has the root sign op on l's head and the issuer append it.
@@ -249,6 +260,9 @@ func (f *fleet) logSign(t *testing.T, s crypto.Signer, op string, body any) {
 	check(t, err)
 	check(t, f.log.Append(line, f.clk.Now()))
 	check(t, os.WriteFile(filepath.Join(f.dir, orgmachine.LogFile), append(bytes.Join(f.log.Lines(), []byte("\n")), '\n'), 0o600))
+	cp, err := orglog.SignCheckpoint(f.org.rootKey, orglog.NewCheckpoint(f.log, nil, f.clk.Now())) // lane CHECKPOINT: with none it admits no one
+	check(t, err)
+	check(t, os.WriteFile(filepath.Join(f.dir, orgid.CheckpointFile), cp, 0o600))
 	if f.m != nil {
 		_, err := f.m.Reload(f.clk.Now())
 		check(t, err)
@@ -301,5 +315,33 @@ func TestTrustTakesThePublishedLog(t *testing.T) {
 	f.org.do(t, func(i *orgpki.Issuer, _ *orgissuer.Store) { iss = i.Cert() })
 	if _, err := ver.Check(c, iss, orgid.Peer{Name: "db-1"}, f.clk.Now()); err != nil {
 		t.Fatalf("the root holder's view refuses a logged machine: %v", err)
+	}
+}
+
+// TestIssuerCarriesTheCheckpoint (lane CHECKPOINT): the issuer carries the
+// root's checkpoint, never signs one: a join's answer brings it (the
+// machine's checkpoint file), the log's mailbox publishes it, and one its
+// log does not support (the issuer's own key, a stranger's) is refused.
+func TestIssuerCarriesTheCheckpoint(t *testing.T) {
+	f := newLogFleet(t)
+	dir := filepath.Join(t.TempDir(), "machine")
+	_, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	held, err := os.ReadFile(filepath.Join(dir, orgid.CheckpointFile))
+	check(t, err)
+	if _, err := orglog.ParseCheckpoint(held); err != nil {
+		t.Fatalf("the join's checkpoint: %v", err)
+	}
+	_, cp, err := ReadLogCheckpoint(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), hang)
+	check(t, err)
+	if !bytes.Equal(cp, held) {
+		t.Fatal("the log's mailbox carries another checkpoint than the join's")
+	}
+	_, stranger, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	forged, err := orglog.SignCheckpoint(stranger, orglog.NewCheckpoint(f.log, nil, f.clk.Now().Add(time.Hour)))
+	check(t, err)
+	if err := SendCheckpoint(f.ctx, f.relay, f.org.id, forged, hang); !errors.Is(err, orgpki.ErrRefused) {
+		t.Fatalf("a stranger's checkpoint: %v, want refused", err)
 	}
 }

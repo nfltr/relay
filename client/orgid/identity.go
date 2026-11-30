@@ -29,8 +29,11 @@ const (
 	KeyFile      = "machine.key"  // its key (PKCS#8 PEM), 0600
 	CRLFile      = "crl.der"      // the issuer's newest CRL
 	IssuersFile  = "issuers.crl"  // the root's CRL of issuers, once one is published (Verifier.TakeIssuerCRL)
-	StatusFile   = "status.json"  // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
-	LogFile      = "log.jsonl"    // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
+	// CheckpointFile: the newest checkpoint of the member log taken
+	// (Verifier.TakeCheckpoint, lane CHECKPOINT).
+	CheckpointFile = "checkpoint"
+	StatusFile     = "status.json" // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
+	LogFile        = "log.jsonl"   // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
 )
 
 // Dir is the machine directory under nfltr's config directory.
@@ -161,6 +164,10 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	cp, err := readOptional(filepath.Join(m.dir, CheckpointFile))
+	if err != nil {
+		return false, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken
@@ -170,6 +177,10 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil
 	if newIssuers {
 		m.issuers = issuers
+	}
+	newCp := false // after the log and the CRL of issuers: what it names must be held
+	if cp != nil && !bytes.Equal(cp, m.ver.Checkpoint()) {
+		newCp, _ = m.ver.TakeCheckpoint(cp, now) // refused: only not taken
 	}
 	newCRL := string(crl) != string(m.crl)
 	if newCRL {
@@ -190,10 +201,10 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if newCert {
 		m.cert = &cert
 	}
-	if newCRL || newCert || newIssuers || newLog {
+	if newCRL || newCert || newIssuers || newLog || newCp {
 		m.signal()
 	}
-	return rotated || newCRL || newCert || newIssuers || newLog, logErr
+	return rotated || newCRL || newCert || newIssuers || newLog || newCp, logErr
 }
 
 // TakeLogFile takes LogFile's lines b into ver when they differ from held,

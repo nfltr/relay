@@ -72,6 +72,10 @@ type Verifier struct {
 	// lane RH2); nil: none taken, no one admitted (lane RH3: the issuer
 	// writes the log at every join).
 	log *orglog.Log
+	// cp: the newest checkpoint of the log this machine took
+	// (TakeCheckpoint, CheckpointFile; lane CHECKPOINT). Once it has
+	// lapsed, or with none, no one is admitted (MemberLog.tla Fresh).
+	cp *orglog.Checkpoint
 }
 
 // NewVerifier pins an organisation from its root's and recovery's
@@ -327,6 +331,73 @@ func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, e
 
 func sameSet(a, b []string) bool { return subset(a, b) && subset(b, a) }
 
+// TakeCheckpoint takes a checkpoint line (orglog.Checkpoint) when it is
+// newer than the one v holds (or that one is no longer valid: its signer
+// undelegated, the root rotated) and v holds what it names: the head, as a
+// valid entry of its log, and a CRL of issuers at least as new as the one
+// it names (MemberLog.tla CpTakes). Its time is its signer's clock (the
+// root's or an admin's: one running ahead extends its own checkpoint by as
+// much). taken: v holds it now. A refused one changes nothing.
+func (v *Verifier) TakeCheckpoint(line []byte, _ time.Time) (taken bool, err error) {
+	c, err := orglog.ParseCheckpoint(line)
+	if err != nil {
+		return false, err
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.log == nil {
+		return false, errors.New("org: a checkpoint, and no member log to check it against")
+	}
+	if err := v.log.CheckCheckpoint(c); err != nil {
+		return false, err
+	}
+	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) {
+		return false, fmt.Errorf("org: the checkpoint names the root's CRL of issuers %s, which this machine does not hold yet", n)
+	}
+	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil {
+		return false, nil
+	}
+	v.cp = c
+	return true, nil
+}
+
+// Checkpoint is the line of the newest checkpoint v holds (nil: none).
+func (v *Verifier) Checkpoint() []byte {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.cp == nil {
+		return nil
+	}
+	return v.cp.Line()
+}
+
+// CheckpointTime is when the checkpoint v holds was signed and when it
+// lapses; ok false when v holds none that is valid.
+func (v *Verifier) CheckpointTime() (at, until time.Time, ok bool) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.cp == nil || v.log == nil || v.log.CheckCheckpoint(v.cp) != nil {
+		return time.Time{}, time.Time{}, false
+	}
+	return v.cp.Time(), v.cp.Until(), true
+}
+
+// fresh is the checkpoint rule (MemberLog.tla Fresh): v's newest
+// checkpoint is valid and has not lapsed at now; it returns when it
+// lapses. Callers hold mu.
+func (v *Verifier) fresh(now time.Time) (time.Time, error) {
+	switch {
+	case v.cp == nil:
+		return time.Time{}, errors.New("org: this machine holds no checkpoint of its organisation's member log: fail closed (an admin machine signs one; it comes from the relay and from every member session)")
+	case v.log.CheckCheckpoint(v.cp) != nil:
+		return time.Time{}, errors.New("org: the checkpoint this machine holds is no longer valid (its signer undelegated, or the root rotated): fail closed until a newer one")
+	case !now.Before(v.cp.Until()):
+		return time.Time{}, fmt.Errorf("org: the newest checkpoint this machine holds (signed %s) lapsed at %s: no admin machine renewed it, or the relay withholds it: fail closed",
+			v.cp.At, v.cp.Until().UTC().Format(time.RFC3339))
+	}
+	return v.cp.Until(), nil
+}
+
 // TakeRotation takes a new root: the recovery key's cross-signed
 // certificate. The old root, its issuers and their CRLs are dropped, so
 // nothing under it checks again (Enrol.tla keep-old-root).
@@ -430,6 +501,10 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	if err != nil {
 		return Checked{}, why, err
 	}
+	cpUntil, err := v.fresh(now)
+	if err != nil {
+		return Checked{}, "checkpoint", err
+	}
 	person, app := PersonOf(leaf), AppOf(leaf)
 	if logged != nil { // the log's word: name and groups agree, the person is the entry's
 		person = logged.Person
@@ -454,6 +529,9 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 		return Checked{}, "revoked", fmt.Errorf("%s is revoked", leaf.Subject.CommonName)
 	}
 	until := crl.next
+	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick)
+		until = cpUntil
+	}
 	for _, c := range chains[0] { // the leaf, its issuer, the root: a stolen issuer key signs a leaf past its own NotAfter (OrgHosted.tla DelegationBound)
 		if c.NotAfter.Before(until) {
 			until = c.NotAfter

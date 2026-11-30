@@ -15,15 +15,16 @@ type fake struct {
 	lines [][]byte
 	took  [][]byte
 	iss   []byte
+	cp    []byte
 	takes int
 }
 
 func (f *fake) Gossip() Gossip                      { return f.g }
 func (f *fake) GossipLines(string, uint64) [][]byte { return f.lines }
-func (f *fake) TakeGossip(l [][]byte, iss []byte) (bool, error) {
+func (f *fake) TakeGossip(l [][]byte, iss, cp []byte) (bool, error) {
 	f.takes++
-	f.took, f.iss = append(f.took, l...), iss
-	return len(l) > 0 || iss != nil, nil
+	f.took, f.iss, f.cp = append(f.took, l...), iss, cp
+	return len(l) > 0 || iss != nil || cp != nil, nil
 }
 
 func run(t *testing.T, client, server *fake, admit func() error) (cerr, serr error) {
@@ -51,6 +52,11 @@ func TestExchangeHeads(t *testing.T) {
 	if cerr, serr := run(t, c, s, nil); cerr != nil || serr != nil || string(s.iss) != "newer" {
 		t.Fatalf("a CRL of issuers only the client holds: %v %v, server took %q", cerr, serr, s.iss)
 	}
+	c, s = &fake{g: Gossip{Head: "h", N: 3, Checkpoint: []byte("cp")}}, &fake{g: Gossip{Head: "h", N: 3}}
+	if cerr, serr := run(t, c, s, nil); cerr != nil || serr != nil || string(s.cp) != "cp" {
+		t.Fatalf("a checkpoint only the client holds (lane CHECKPOINT): %v %v, server took %q", cerr, serr, s.cp)
+	}
+	s = &fake{g: Gossip{Head: "h", N: 3}}
 	c = &fake{g: Gossip{Head: "h4", N: 4}, lines: [][]byte{[]byte("e4")}}
 	s = &fake{g: Gossip{Head: "h", N: 3}}
 	refuse := errors.New("removed")

@@ -36,6 +36,9 @@ func MemberLogMailbox(orgID string) string { return "org." + orgID + ".log" }
 // TakeLog): the relay and the issuer can withhold, never admit.
 type LogMessage struct {
 	Lines [][]byte `json:"lines"`
+	// Checkpoint is the newest checkpoint the issuer carries (lane
+	// CHECKPOINT; orgid.Verifier.TakeCheckpoint): nil, none.
+	Checkpoint []byte `json:"checkpoint,omitempty"`
 }
 
 // Request is one message of EnrolMailbox: an enrolment (ID: its token id)
@@ -70,6 +73,10 @@ type Request struct {
 	// Log is an entry of the member log to append (memberlog.go): any
 	// signer's, signed on the head it holds (ID: random).
 	Log *LogAppend `json:"log,omitempty"`
+	// Checkpoint is a checkpoint of the member log for the issuer to
+	// carry (memberlog.go; lane CHECKPOINT): the root's or an admin's
+	// machine's (ID: random).
+	Checkpoint *CheckpointPost `json:"checkpoint,omitempty"`
 }
 
 // Answer is the issuer's answer to request ID: the certificate and the
@@ -110,6 +117,10 @@ type Answer struct {
 	// log.jsonl).
 	Log       *LogAnswer `json:"log,omitempty"`
 	MemberLog [][]byte   `json:"member_log,omitempty"`
+	// Checkpoint is the newest checkpoint of the member log the issuer
+	// carries (an enrolment's: the machine's checkpoint file; lane
+	// CHECKPOINT).
+	Checkpoint []byte `json:"checkpoint,omitempty"`
 }
 
 // RootMessage is the organisation's current root and its recovery, and

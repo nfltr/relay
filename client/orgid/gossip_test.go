@@ -139,7 +139,7 @@ func TestOrgHeadExchangeCarriesTheCRLOfIssuers(t *testing.T) {
 func TestOrgHeadExchangeTakesOnlySignedEntries(t *testing.T) {
 	f := newGossipFleet(t)
 	forged := f.l.on(newKey(t), orglog.OpMachineRemove, orglog.MachineRemove{Key: must(orglog.KeyID(f.anaCert.PublicKey))})
-	if _, err := f.web.TakeGossip([][]byte{forged}, nil); err != nil {
+	if _, err := f.web.TakeGossip([][]byte{forged}, nil, nil); err != nil {
 		t.Logf("the forged entry: %v", err)
 	}
 	if _, err := f.web.CheckClient([]*x509.Certificate{f.anaCert, f.o.iss}, []string{"pg"}, time.Now()); err != nil {

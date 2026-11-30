@@ -145,6 +145,33 @@ func (l *memberLog) rotated() {
 func (l *memberLog) write(dir string) {
 	l.t.Helper()
 	check(l.t, os.WriteFile(filepath.Join(dir, LogFile), append(bytes.Join(l.lines(), []byte("\n")), '\n'), 0o600))
+	check(l.t, os.WriteFile(filepath.Join(dir, CheckpointFile), l.checkpoint(), 0o600))
+}
+
+// checkpoint is the root's checkpoint of the head, signed an hour before
+// the test runs (lane CHECKPOINT: a machine with none admits no one): it
+// holds for the tests at t0 and at the wall clock.
+func (l *memberLog) checkpoint() []byte {
+	l.t.Helper()
+	return l.checkpointAt(time.Now().Add(-time.Hour))
+}
+
+// checkpointAt is the root's checkpoint of the head signed at at.
+func (l *memberLog) checkpointAt(at time.Time) []byte {
+	l.t.Helper()
+	line, err := orglog.SignCheckpoint(l.o.rootKey, orglog.NewCheckpoint(l.log, nil, at.Truncate(time.Second)))
+	check(l.t, err)
+	return line
+}
+
+// take is v's TakeLog of the log and its TakeCheckpoint of checkpoint().
+func (l *memberLog) take(v *Verifier) (bool, error) {
+	l.t.Helper()
+	changed, err := v.TakeLog(l.lines())
+	if err == nil {
+		_, err = v.TakeCheckpoint(l.checkpoint(), time.Now())
+	}
+	return changed, err
 }
 
 // person is name's certificate for person in groups from the issuer.
@@ -203,7 +230,7 @@ func newGrantOrg(t *testing.T) *grantOrg {
 	g.l.add(g.bob)
 	g.l.add(g.ana)
 	g.l.approvers("pg", "machine:db-1", "ana@acme.com")
-	_, err := o.ver.TakeLog(g.l.lines())
+	_, err := g.l.take(o.ver)
 	check(t, err)
 	g.self = Checked{Name: "db-1", Groups: []string{"db"}}
 	g.bobChecked, err = o.ver.Check(g.bob, o.iss, Peer{}, g.at)
@@ -237,7 +264,7 @@ func TestOrgLogAdmitsOnlyLoggedKeys(t *testing.T) {
 	}
 	l := o.memberLog(t)
 	l.add(ana)
-	changed, err := o.ver.TakeLog(l.lines())
+	changed, err := l.take(o.ver)
 	if err != nil || !changed {
 		t.Fatalf("TakeLog: %v %v", changed, err)
 	}
@@ -248,7 +275,7 @@ func TestOrgLogAdmitsOnlyLoggedKeys(t *testing.T) {
 		t.Fatalf("a logged key: %v", err)
 	}
 	l.remove(ana)
-	if changed, err := o.ver.TakeLog(l.lines()); err != nil || !changed {
+	if changed, err := l.take(o.ver); err != nil || !changed {
 		t.Fatalf("TakeLog of the removal: %v %v", changed, err)
 	}
 	if _, err := o.ver.Check(ana, o.iss, Peer{}, at); err == nil {
@@ -265,7 +292,7 @@ func TestOrgLeafDisagreesWithTheLog(t *testing.T) {
 	ana, k := o.person(t, "ana-1", "ana@acme.com", "ci")
 	l := o.memberLog(t)
 	l.addAs(ana, "ana-1", "ana@acme.com", []string{"web"})
-	_, err := o.ver.TakeLog(l.lines())
+	_, err := l.take(o.ver)
 	check(t, err)
 	_, err = o.ver.Check(ana, o.iss, Peer{}, at)
 	if !errors.Is(err, ErrLogDisagrees) || !strings.Contains(err.Error(), "org: issuer certificate disagrees with the log") {
@@ -301,7 +328,7 @@ func TestOrgLogNeedsAFreshCRL(t *testing.T) {
 	ana, _ := o.person(t, "ana-1", "ana@acme.com", "ci")
 	l := o.memberLog(t)
 	l.add(ana)
-	_, err := o.ver.TakeLog(l.lines())
+	_, err := l.take(o.ver)
 	check(t, err)
 	if _, err := o.ver.Check(ana, o.iss, Peer{}, at); err == nil {
 		t.Fatal("admitted with no CRL of the issuer held")
@@ -349,7 +376,7 @@ func TestOrgGrantNeedsALoggedApproval(t *testing.T) {
 	bob2 = mint(t, leafWith(t, g.o, "bob-2", "bob@acme.com"), g.o.iss, bobKey.Public(), g.o.issKey)
 	g.l.add(bob2)
 	g.l.approvers("pg", "machine:db-1", "ana@acme.com", "bob@acme.com")
-	_, err := g.o.ver.TakeLog(g.l.lines())
+	_, err := g.l.take(g.o.ver)
 	check(t, err)
 	self := approval(t, g.o.orgID, "r-12345678", "person:bob@acme.com", "machine:db-1", "pg", g.until, bob2, bobKey)
 	if err := g.admit(t, self); err == nil || !strings.Contains(err.Error(), "own request") {

@@ -8,6 +8,7 @@ import (
 	"crypto/x509"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/orglog"
@@ -62,6 +63,20 @@ func (o *org) admit(t *testing.T, c *x509.Certificate) {
 		o.vlog.sign(t, o.root, orglog.OpMachineAdd, orglog.MachineAdd{Key: encKey(t, c.PublicKey), Machine: c.Subject.CommonName, Person: person, Groups: append([]string{}, c.Subject.OrganizationalUnit...)})
 	}
 	if _, err := o.ver.TakeLog(o.vlog.log.Lines()); err != nil {
+		t.Fatal(err)
+	}
+	o.vlog.checkpoint(t, o.ver, o.root)
+}
+
+// checkpoint gives v the root's checkpoint of l's head, signed an hour
+// before the test runs (lane CHECKPOINT: a machine with none admits no one).
+func (l *verLog) checkpoint(t *testing.T, v *orgid.Verifier, root crypto.Signer) {
+	t.Helper()
+	line, err := orglog.SignCheckpoint(root, orglog.NewCheckpoint(l.log, nil, time.Now().Add(-time.Hour).Truncate(time.Second)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := v.TakeCheckpoint(line, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 }

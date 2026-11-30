@@ -64,7 +64,7 @@ func TestGrantSessionAdmittedAndCut(t *testing.T) {
 		t.Fatal("a client with neither rule nor grant admitted")
 	}
 	g := o.grantFor(t, filepath.Join(d, "cli"), cliCert, time.Now().Add(time.Hour))
-	if _, err := web.TakeGossip(o.ml.lines(), nil); err != nil { // the approver's entries
+	if _, err := web.TakeGossip(o.ml.lines(), nil, nil); err != nil { // the approver's entries
 		t.Fatal(err)
 	}
 	if err := sessionTLS(t, web, cfg("svc")); err != nil {

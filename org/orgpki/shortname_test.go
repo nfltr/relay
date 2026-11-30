@@ -111,6 +111,7 @@ func TestResignedRootKeepsChains(t *testing.T) {
 	if _, err := v.TakeLog(o.vlog.log.Lines()); err != nil { // the log the machine holds
 		t.Fatal(err)
 	}
+	o.vlog.checkpoint(t, v, o.root)
 	if _, err := v.Check(web, o.iss.Cert(), orgid.Peer{Name: "web-1"}, t0); err != nil {
 		t.Fatalf("the machine under the re-signed root: %v", err)
 	}

@@ -1,14 +1,19 @@
 Compatible changes:
 - ./grpcclient.CloseRelayConnsNotOn: added
 - ./orgaudit.(*Log).Reserve: added
+- ./agent.BindServiceTLSGossip: added
 - ./orgid.(*Identity).Gossip: added
 - ./orgid.(*Identity).GossipLines: added
 - ./orgid.(*Identity).ReserveAudit: added
 - ./orgid.(*Identity).TakeGossip: added
+- ./orgid.(*Verifier).Checkpoint: added
+- ./orgid.(*Verifier).CheckpointTime: added
 - ./orgid.(*Verifier).Gossip: added
 - ./orgid.(*Verifier).GossipLines: added
 - ./orgid.(*Verifier).LogLines: added
+- ./orgid.(*Verifier).TakeCheckpoint: added
 - ./orgid.(*Verifier).TakeLog: added
+- ./orgid.CheckpointFile: added
 - ./orgid.ErrLogDisagrees: added
 - ./orgid.Grant.Approval: added
 - ./orgid.GrantAct: added
