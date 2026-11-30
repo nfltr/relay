@@ -624,8 +624,11 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 		}
 	}
 	var a orgpki.Answer
-	for range signAttempts {
+	for {
+		var prev string
+		var n uint64
 		if l != nil {
+			prev, n = l.Head()
 			if sr.Entry, err = joinEntry(l, invite, key, pins.Name, now()); err != nil {
 				return nil, err
 			}
@@ -635,7 +638,9 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 			if err := l.Merge(a.Log.Newer...); err != nil {
 				return nil, fmt.Errorf("the issuer's newer entries: %w", err)
 			}
-			continue
+			if moved(l, prev, n) {
+				continue
+			}
 		}
 		break
 	}

@@ -30,9 +30,16 @@ import (
 	"github.com/nfltr/relay/org/orgpki"
 )
 
-// signAttempts bounds the catch-ups of one append: each is a newer head
-// another signer took first.
-const signAttempts = 5
+// moved reports whether merging a stale answer's newer entries moved l's
+// head on from (prev, n). The catch-ups of one append are bounded by that
+// progress, not a count: each stale answer carries the entries other
+// signers appended first, so among N signers at once each signs at most N
+// times, and an answer that moves nothing ends the append (lane ADMINANY:
+// 20 machines redeeming at once outran a bound of 5).
+func moved(l *orglog.Log, prev string, n uint64) bool {
+	p, m := l.Head()
+	return p != prev || m != n
+}
 
 // ReadLog is the member log's chain the issuer last published, pinned to
 // root (its genesis names root, or the chain rotated to it): the relay can
@@ -100,7 +107,7 @@ func SendCheckpoint(ctx context.Context, mb Mailbox, orgID string, line []byte, 
 // ("the log moved, approve again": sign may prompt). l is the caller's
 // pinned copy (ReadLog), brought up to the issuer's head.
 func Append(ctx context.Context, mb Mailbox, orgID string, l *orglog.Log, sign func(prev string, n uint64) ([]byte, error), wait time.Duration) error {
-	for range signAttempts {
+	for {
 		prev, n := l.Head()
 		line, err := sign(prev, n)
 		if err != nil {
@@ -111,14 +118,15 @@ func Append(ctx context.Context, mb Mailbox, orgID string, l *orglog.Log, sign f
 			if err := l.Merge(a.Newer...); err != nil {
 				return fmt.Errorf("the issuer's newer entries: %w", err)
 			}
-			continue
+			if moved(l, prev, n) {
+				continue
+			}
 		}
 		if err != nil {
 			return err
 		}
 		return l.Merge(line)
 	}
-	return fmt.Errorf("%w: the log moved %d times while signing; try again", orglog.ErrStale, signAttempts)
 }
 
 // JoinByCode enrols this machine into dir as name by an add code: the
@@ -161,7 +169,7 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 	}
 	org := orgpki.LogID(l)
 	var a orgpki.Answer
-	for range signAttempts {
+	for {
 		prev, n := l.Head()
 		entry, err := orgpki.SignLogEntry(code, org, prev, n, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now())
 		if err != nil {
@@ -171,6 +179,9 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 		if a.Refused != "" && a.Log != nil && !a.Log.Appended && len(a.Log.Newer) > 0 {
 			if err := l.Merge(a.Log.Newer...); err != nil {
 				return nil, fmt.Errorf("the issuer's newer entries: %w", err)
+			}
+			if !moved(l, prev, n) { // stale with nothing newer: the key stays for a retry
+				return nil, fmt.Errorf("%w: %s; try again", orglog.ErrStale, a.Refused)
 			}
 			continue
 		}
@@ -182,9 +193,6 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 			return nil, err
 		}
 		break
-	}
-	if a.Cert == nil {
-		return nil, fmt.Errorf("%w: the log moved %d times while redeeming; try again", orglog.ErrStale, signAttempts)
 	}
 	if _, err := ver.TakeLog(a.MemberLog); err != nil { // what the machine will hold: it must admit the key
 		return nil, fmt.Errorf("the answer's member log: %w", err)
