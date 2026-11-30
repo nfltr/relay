@@ -37,7 +37,9 @@ type Pins struct {
 	Root, Recovery string
 	MachineID      string
 	// Name is the machine's name in the member log for a join by an
-	// invite under one (JoinSignIn; lane RH3).
+	// invite under one (JoinSignIn; lane RH3); one ending in "-" takes the
+	// first <Name><n> no live machine of the log holds (as the issuer's
+	// names for an app's devices: <app>-<n>).
 	Name string
 }
 
