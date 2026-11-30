@@ -22,6 +22,7 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"github.com/nfltr/relay/client/orggossip"
 	"math/big"
 	"os"
 	"path/filepath"
@@ -782,7 +783,7 @@ func (m *Machine) Hold(until time.Time, changed <-chan struct{}, check func(now 
 
 // Gossip is m's member-log head and CRL of issuers (orgid.ExchangeHeads,
 // a session's head exchange: lane RH2).
-func (m *Machine) Gossip() orgid.Gossip {
+func (m *Machine) Gossip() orggossip.Gossip {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return m.ver.Gossip(m.issuers)

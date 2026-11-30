@@ -8,10 +8,10 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
+	"github.com/nfltr/relay/client/orggossip"
 	"slices"
 	"strings"
 
-	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
 
@@ -95,14 +95,14 @@ func BindServiceTLS(cfg *tls.Config, proto string) {
 // membership): the server negotiates either, the same service.
 func BindServiceTLSGossip(cfg *tls.Config, proto string) {
 	BindServiceTLS(cfg, proto)
-	cfg.NextProtos = []string{proto + orgid.GossipALPNSuffix, proto}
+	cfg.NextProtos = []string{proto + orggossip.GossipALPNSuffix, proto}
 }
 
 // checkNegotiated is the client's check: the negotiated protocol is the
 // offer (with or without the head exchange's suffix).
 
 func checkNegotiated(cs tls.ConnectionState, proto string) error {
-	if cs.NegotiatedProtocol != proto && cs.NegotiatedProtocol != proto+orgid.GossipALPNSuffix {
+	if cs.NegotiatedProtocol != proto && cs.NegotiatedProtocol != proto+orggossip.GossipALPNSuffix {
 		return fmt.Errorf("%w: offered %q, negotiated %q", ErrServiceNotNegotiated, proto, cs.NegotiatedProtocol)
 	}
 	return nil

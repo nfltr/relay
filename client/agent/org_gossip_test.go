@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orggossip"
 	"github.com/nfltr/relay/proto/pb"
 	"github.com/nfltr/relay/proto/wire/dataplane"
 )
@@ -26,7 +26,7 @@ type gossipOrg struct {
 	took [][]byte
 }
 
-func (g *gossipOrg) Gossip() orgid.Gossip                { return orgid.Gossip{Head: g.head, N: 1} }
+func (g *gossipOrg) Gossip() orggossip.Gossip            { return orggossip.Gossip{Head: g.head, N: 1} }
 func (g *gossipOrg) GossipLines(string, uint64) [][]byte { return nil }
 func (g *gossipOrg) TakeGossip(_ [][]byte, iss []byte) (bool, error) {
 	g.took = append(g.took, iss)
@@ -38,9 +38,9 @@ func (g *gossipOrg) TakeGossip(_ [][]byte, iss []byte) (bool, error) {
 }
 
 // clientGossip is a client's side: its head and CRL of issuers.
-type clientGossip struct{ g orgid.Gossip }
+type clientGossip struct{ g orggossip.Gossip }
 
-func (c clientGossip) Gossip() orgid.Gossip                      { return c.g }
+func (c clientGossip) Gossip() orggossip.Gossip                  { return c.g }
 func (c clientGossip) GossipLines(string, uint64) [][]byte       { return nil }
 func (c clientGossip) TakeGossip([][]byte, []byte) (bool, error) { return false, nil }
 
@@ -65,10 +65,10 @@ func gossipSession(t *testing.T, l *linkSessions, pool *x509.CertPool, cert tls.
 	if err := tc.Handshake(); err != nil {
 		return err
 	}
-	if p := tc.ConnectionState().NegotiatedProtocol; p != MachineALPN("web", "db")+orgid.GossipALPNSuffix {
+	if p := tc.ConnectionState().NegotiatedProtocol; p != MachineALPN("web", "db")+orggossip.GossipALPNSuffix {
 		return fmt.Errorf("negotiated %q, not the head exchange", p)
 	}
-	if _, err := orgid.ExchangeHeads(tc, cg, false, nil); err != nil {
+	if _, err := orggossip.ExchangeHeads(tc, cg, false, nil); err != nil {
 		return err
 	}
 	if _, err := io.WriteString(tc, "ping\n"); err != nil {
@@ -79,7 +79,7 @@ func gossipSession(t *testing.T, l *linkSessions, pool *x509.CertPool, cert tls.
 	return err
 }
 
-// A serving machine whose Org exchanges heads (orgid.Gossiper) runs the
+// A serving machine whose Org exchanges heads (orggossip.Gossiper) runs the
 // exchange with a client that offers it, takes what the client carries,
 // and refuses the session before its first byte when that ends the
 // client's admission (moat row 19: a CRL of issuers the relay withheld,
@@ -93,14 +93,14 @@ func TestOrgSessionHeadExchange(t *testing.T) {
 	if _, err := orgSessionTo(t, l, "db", o.pool, &cli); err != nil {
 		t.Fatalf("a client of an older release (no head exchange): %v", err)
 	}
-	if err := gossipSession(t, l, o.pool, cli, clientGossip{orgid.Gossip{Head: "h1", N: 1}}); err != nil {
+	if err := gossipSession(t, l, o.pool, cli, clientGossip{orggossip.Gossip{Head: "h1", N: 1}}); err != nil {
 		t.Fatalf("equal heads: %v", err)
 	}
-	if err := gossipSession(t, l, o.pool, cli, clientGossip{orgid.Gossip{Head: "h1", N: 1, Issuers: []byte("newer")}}); err != nil {
+	if err := gossipSession(t, l, o.pool, cli, clientGossip{orggossip.Gossip{Head: "h1", N: 1, Issuers: []byte("newer")}}); err != nil {
 		t.Fatalf("a CRL of issuers that refuses nothing: %v", err)
 	}
-	err := gossipSession(t, l, o.pool, cli, clientGossip{orgid.Gossip{Head: "h1", N: 1, Issuers: []byte("revoke-all")}})
-	if !errors.Is(err, orgid.ErrGossipRefused) {
+	err := gossipSession(t, l, o.pool, cli, clientGossip{orggossip.Gossip{Head: "h1", N: 1, Issuers: []byte("revoke-all")}})
+	if !errors.Is(err, orggossip.ErrGossipRefused) {
 		t.Fatalf("the session whose exchange revoked its client: %v", err)
 	}
 	if len(g.took) != 2 {
