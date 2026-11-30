@@ -80,7 +80,7 @@ func (d *Dialer) newConn(t Target, trace string) *Conn {
 func (c *Conn) answerEarly(ctx context.Context, ls *dataplane.Session) {
 	c.answer = make(chan error, 1)
 	ctx = context.WithoutCancel(ctx)
-	go func() { c.answer <- answered(ctx, ls) }()
+	go func() { c.answer <- nameUnresolved(c.target, answered(ctx, ls)) }()
 }
 
 // Answered is an Early dial's outcome: nil once the agent accepted, else
@@ -378,12 +378,13 @@ func (c *Conn) refusedPeer() string {
 }
 
 // recordRefused makes cfg record the machine whose certificate its check
-// refused (a group dial excludes it from the next pick).
-func (c *Conn) recordRefused(cfg *tls.Config) {
+// refused (a group dial excludes it from the next pick), only for a
+// session keep takes (nil: all).
+func (c *Conn) recordRefused(cfg *tls.Config, keep func(tls.ConnectionState) bool) {
 	verify := cfg.VerifyConnection
 	cfg.VerifyConnection = func(cs tls.ConnectionState) error {
 		err := verify(cs)
-		if err != nil && len(cs.PeerCertificates) > 0 {
+		if err != nil && len(cs.PeerCertificates) > 0 && (keep == nil || keep(cs)) {
 			c.refused.Store(&cs.PeerCertificates[0].Subject.CommonName)
 		}
 		return err

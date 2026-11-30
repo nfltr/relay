@@ -172,6 +172,10 @@ func (r *dataRelay) serveSession(open *pb.TCPData, s *dataplane.Session) {
 	refuse := func(a *link.Abort) { _ = s.AbortWith(a) }
 	var c net.Conn = s
 	srv := r.org.web
+	if open.GetName() == "old/pg" { // a relay before pb.TCPData.name: an empty agent_id
+		refuse(dataplane.Refusal(relayv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT, "invalid agent ID"))
+		return
+	}
 	if len(open.GetExclude()) > 0 { // the only instance, web, excluded
 		refuse(dataplane.Refusal(relayv1.ErrorReason_ERROR_REASON_AGENT_OFFLINE, "no instance left"))
 		return
@@ -243,6 +247,9 @@ func (r *dataRelay) serveSession(open *pb.TCPData, s *dataplane.Session) {
 		proto := agent.MachineALPN(open.GetAgentId(), open.GetTargetAddr())
 		if svc, group, ok := strings.Cut(open.GetAgentId(), "@"); ok { // a group dial
 			proto = agent.GroupALPN(svc, group)
+		}
+		if where, svc, ok := strings.Cut(open.GetName(), "/"); ok { // an open by name: the machine took it
+			proto = agent.MachineALPN(where, svc)
 		}
 		tc := tls.Server(s, serverTLS(srv, proto))
 		if tc.Handshake() != nil {

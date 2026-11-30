@@ -64,6 +64,12 @@ func newGroupRig(t *testing.T) *groupRig {
 			return g.open(t, m, DirectServiceName)
 		},
 		RelayedGroup: func(_ context.Context, name string, exclude []string) (net.Conn, error) {
+			if m, ok := strings.CutSuffix(name, "/blob"); ok { // an open by name: the relay resolved the machine
+				g.mu.Lock()
+				g.picks = append(g.picks, slices.Clone(exclude))
+				g.mu.Unlock()
+				return g.open(t, m, "blob")
+			}
 			if name != "blob@db" {
 				return nil, fmt.Errorf("group open of %q", name)
 			}
@@ -191,5 +197,53 @@ func TestDirectGroupDialGoesDirectToItsInstance(t *testing.T) {
 	}
 	if st := g.d.Stats(); st.Punches["ok"] != 1 || st.Punches[ReasonRefusedCert] != 0 {
 		t.Errorf("punches %v", st.Punches)
+	}
+}
+
+// TestDirectNameDialLearnsItsRoute (cat-parity "Lane CATOPEN4"): a
+// session opened by name, web-2/blob, that machine web-2 took under its
+// machine form knows no agent; its first control exchange opens by name,
+// checks web-2's certificate, and learns the route web-2.web from the
+// offer; the re-attach after the direct path dies opens web-2.web.
+func TestDirectNameDialLearnsItsRoute(t *testing.T) {
+	g := newGroupRig(t)
+	first, err := g.open(t, "web-2", "blob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ds := g.d.Start(first)
+	var tc *tls.Conn
+	defer func() { g.end(ds, tc) }()
+	cfg := g.d.punchTLS(&directPair{machine: "web-2"})
+	BindServiceTLS(cfg, MachineALPN("web-2", "blob"))
+	c := tls.Client(ds.Conn(), cfg)
+	if err := c.HandshakeContext(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	tc = c
+	events := make(chan PathEvent, 16)
+	if err := ds.Run(tc.ConnectionState(), "web-2/blob", "web-2", "blob", DirectOn, pathSink(events)); err != nil {
+		t.Fatal(err)
+	}
+	echo(t, tc, 2<<20, func() {
+		waitPath(t, events, PathDirect)
+		p := g.d.pair("web-2/blob", "web-2")
+		if r := p.routeOf(); r != "web-2.web" {
+			t.Errorf("route %q, want web-2.web", r)
+		}
+		p.mu.Lock()
+		_ = p.q.CloseWithError(0, "the direct path dies")
+		p.mu.Unlock()
+		if e := waitPath(t, events, PathRelayed); e.Reason != ReasonDirectLost {
+			t.Fatalf("fallback reason %q", e.Reason)
+		}
+	})
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if len(g.picks) != 1 || len(g.picks[0]) != 0 {
+		t.Errorf("opens by name %q, want one, excluding none", g.picks)
+	}
+	if len(g.routes) == 0 || slices.ContainsFunc(g.routes, func(r string) bool { return r != "web-2.web" }) {
+		t.Errorf("reserved-service opens %q, want web-2.web only", g.routes)
 	}
 }

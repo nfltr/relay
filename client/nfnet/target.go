@@ -34,11 +34,18 @@ const (
 	GroupTarget
 	// AddressTarget is a capability address nf1...
 	AddressTarget
+	// NameTarget is <where>/<service> as the user typed it (nfltr's dial
+	// name), which the relay resolves at the open (pb.TCPData.name): a
+	// machine of the account, else an organisation group. Its session
+	// checks the server by the form the server negotiates (BIND:org.open).
+	// ParseTarget never returns one: its <agent>/<service> is an agent's.
+	NameTarget
 )
 
 // Target is a parsed target (nfltr docs/decisions/cli-cat-2026-11-12.md
 // section 2). Machine is set for MachineTarget (Agent then the part after
-// its first '.'), Group for GroupTarget, Address for AddressTarget.
+// its first '.'), Group for GroupTarget, Address for AddressTarget, Where
+// for NameTarget.
 type Target struct {
 	Kind    TargetKind
 	Machine string
@@ -46,6 +53,7 @@ type Target struct {
 	Service string
 	Group   string
 	Address capaddr.Address
+	Where   string
 
 	datagram bool // a DialDatagram's: the service's udp kind
 }
@@ -118,6 +126,8 @@ func (t Target) String() string {
 		return t.Machine + "." + t.Agent + "/" + t.Service
 	case AgentTarget:
 		return t.Agent + "/" + t.Service
+	case NameTarget:
+		return t.Where + "/" + t.Service
 	}
 	return ""
 }

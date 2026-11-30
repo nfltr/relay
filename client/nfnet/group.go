@@ -33,22 +33,30 @@ const groupRetryWait = 250 * time.Millisecond
 // refusal with the instances tried. Any other failure is the relay's or the
 // agent's answer, the same on every instance, and returned as it is.
 // Another target runs open once.
+//
+// An open by name (NameTarget) retries only a refusal under the group form
+// (its peer recorded, nameTLS): the relay resolved where to a group.
 func retryGroup(ctx context.Context, t Target, open func(exclude []string) error) error {
-	if t.Kind != GroupTarget {
+	group := t.Group
+	switch t.Kind {
+	case GroupTarget:
+	case NameTarget:
+		group = t.Where
+	default:
 		return open(nil)
 	}
 	var exclude, tried []string
 	var last *Error
 	final := func() error {
 		last.Message = fmt.Sprintf("the server is not a machine of group %s serving %s: %d instance(s) tried: %s",
-			t.Group, t.Service, len(tried), strings.Join(tried, ", "))
+			group, t.Service, len(tried), strings.Join(tried, ", "))
 		return last
 	}
 	for {
 		err := open(exclude)
 		e, isE := errors.AsType[*Error](err)
 		switch {
-		case isE && e.Code == CodeE2EEPinMismatch:
+		case isE && e.Code == CodeE2EEPinMismatch && (t.Kind == GroupTarget || e.peer != ""):
 		case last != nil && isE && e.Code == CodeNotFound:
 			return final() // none left but the refused ones
 		case last != nil && isE:

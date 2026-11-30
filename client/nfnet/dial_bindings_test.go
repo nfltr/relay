@@ -10,11 +10,13 @@ package nfnet
 // `make spec-bindings`.
 
 import (
+	"net"
 	"os"
 	"strings"
 	"testing"
 
 	"github.com/nfltr/relay/client/agent"
+	"github.com/nfltr/relay/client/orggossip"
 	"github.com/nfltr/relay/client/orgid"
 )
 
@@ -63,6 +65,53 @@ var dialBindings = map[string]func(t *testing.T){
 			t.Error("pg@db reached a server negotiating vault@db")
 		}
 	},
+	// An open by name, <where>/<service> (OClient, queries 44-46): the
+	// client offers the machine form and the group form and checks the
+	// server by the one negotiated, the machine named where or a machine
+	// whose OU holds where; the grant follows the form. Only a server
+	// refused under the group form is named for the next pick's exclude
+	// (mutants open-client-no-name-check, open-client-no-group-check:
+	// either check gone, eve passes).
+	"org.open": func(t *testing.T) {
+		o := newTestOrg(t)
+		web, db1, eve := o.machine(t, "web", "web"), o.machine(t, "db-1", "db"), o.machine(t, "eve", "web")
+		cli := o.machine(t, "cli", "db")
+		for _, tc := range []struct {
+			name, where string
+			srv         *orgid.Identity
+			proto       string
+			ok          bool
+			peer        string
+		}{
+			{"web/pg, the machine", "web", web, agent.MachineALPN("web", "pg"), true, ""},
+			{"web/pg, the machine, head exchange", "web", web, agent.MachineALPN("web", "pg") + orggossip.GossipALPNSuffix, true, ""},
+			{"db/pg, a machine of the group", "db", db1, agent.GroupALPN("pg", "db"), true, ""},
+			{"web/pg, eve as the machine", "web", eve, agent.MachineALPN("web", "pg"), false, ""},
+			{"db/pg, eve as a machine of the group", "db", eve, agent.GroupALPN("pg", "db"), false, "eve"},
+			{"db/pg, db-1 as a machine named db", "db", db1, agent.MachineALPN("db", "pg"), false, ""},
+			{"web/pg, web's vault", "web", web, agent.MachineALPN("web", "vault"), false, ""},
+			{"web/pg, no service", "web", web, "", false, ""},
+		} {
+			var protos []string
+			if tc.proto != "" {
+				protos = []string{tc.proto}
+			}
+			raw, done := orgServer(t, tc.srv, protos...)
+			c := nameClient(raw, tc.where, "pg", cli, done)
+			if err := echo(c); (err == nil) != tc.ok || c.refusedPeer() != tc.peer {
+				t.Errorf("%s: %v, refused %q; want ok %v, refused %q", tc.name, err, c.refusedPeer(), tc.ok, tc.peer)
+			}
+		}
+	},
+}
+
+// nameClient is a Conn of org's TLS client to the name where/service on
+// raw.
+func nameClient(raw net.Conn, where, service string, org *orgid.Identity, done <-chan struct{}) *Conn {
+	t := Target{Kind: NameTarget, Where: where, Service: service}
+	c := &Conn{target: t}
+	c.useOrgTLS(raw, t, org, done)
+	return c
 }
 
 // TestE2EETCPModelBindingsDialClient runs every row; each is a BIND id of
