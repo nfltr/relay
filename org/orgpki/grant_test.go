@@ -4,9 +4,11 @@
 package orgpki
 
 import (
+	"bytes"
 	"crypto"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -377,5 +379,36 @@ func TestGrantStaleListRefused(t *testing.T) {
 	id.Until = next.Add(time.Hour) // the client's certificate aside
 	if _, _, err := o.ver.CheckGrant(g, o.iss.Cert(), o.bob.cert, id, self, []string{"web"}, next); err == nil {
 		t.Error("a grant admitted under a lapsed CRL")
+	}
+}
+
+// An approval that names its request and end (lane RH2) is carried in
+// the grant certificate as its approver signed it, for a serving machine
+// that holds the member log to check (orgid checkApproval); its end caps
+// the grant's; one naming another request than the issuer holds is
+// refused.
+func TestGrantCarriesTheApproval(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	r := o.ask(t, "req-00000009", 4*time.Hour, at)
+	if _, err := o.act(t, &o.alice, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest, Who: r.Who, Where: "machine:other", Service: r.Service, Until: at.Add(time.Hour)}, at); err == nil {
+		t.Fatal("an approval naming another place than the request's taken")
+	}
+	until := at.Add(time.Hour)
+	ans, err := o.act(t, &o.alice, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest, Who: r.Who, Where: r.Where, Service: r.Service, Until: until}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !ans.Until.Equal(until) {
+		t.Errorf("until %s, want the approval's %s", ans.Until, until)
+	}
+	gr, ok := orgid.GrantOf(o.grantCert(t, ans.Serial, at))
+	var sa orgid.SignedAct
+	var a orgid.GrantAct
+	if !ok || json.Unmarshal(gr.Approval, &sa) != nil || json.Unmarshal(sa.Body, &a) != nil {
+		t.Fatalf("the grant carries no approval: %+v", gr)
+	}
+	if a.Who != r.Who || a.Where != r.Where || a.Service != r.Service || !a.Until.Equal(until) || !bytes.Equal(sa.Cert, o.alice.cert.Raw) {
+		t.Fatalf("the carried approval: %+v", a)
 	}
 }

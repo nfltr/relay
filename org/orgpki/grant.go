@@ -50,33 +50,16 @@ const (
 // a task, not a standing rule (nfltr access allow is that).
 const MaxGrantFor = 7 * 24 * time.Hour
 
-// GrantAct is an act on a grant: a request (ID a new random id, Where,
-// Service, For, Reason), an approval or a denial of request ID (Digest:
-// the SHA-256 of the request's signed body, so the act covers the whole
-// request, BIND:svc.apprall), or a revoke of grant ID (its serial, hex).
-type GrantAct struct {
-	OrgID    string    `json:"org_id"`
-	Act      string    `json:"act"`
-	ID       string    `json:"id"`
-	Where    string    `json:"where,omitempty"`
-	Service  string    `json:"service,omitempty"`
-	ForS     int64     `json:"for_s,omitempty"`
-	Reason   string    `json:"reason,omitempty"`
-	Digest   string    `json:"digest,omitempty"`
-	NotAfter time.Time `json:"not_after"`
-}
+// GrantAct is an act on a grant (orgid.GrantAct: a serving machine that
+// holds the member log checks an approval itself).
+type GrantAct = orgid.GrantAct
 
-// GrantRequest is a GrantAct's JSON bytes signed over the prefix
-// "nfltr-org-grant-v1" NUL and them: by the key of Cert, a member
-// machine's certificate (the requester's, an approver's), or by the root
-// (no Cert: the owner's revoke or deny).
-type GrantRequest struct {
-	Body []byte `json:"body"`
-	Sig  []byte `json:"sig"`
-	Cert []byte `json:"cert,omitempty"`
-}
+// GrantRequest is a GrantAct's JSON bytes signed (orgid.SignedAct): by the
+// key of Cert, a member machine's certificate (the requester's, an
+// approver's), or by the root (no Cert: the owner's revoke or deny).
+type GrantRequest = orgid.SignedAct
 
-const grantPrefix = "nfltr-org-grant-v1\x00"
+const grantPrefix = orgid.GrantActPrefix
 
 // SignGrant signs a, void OrderLife after now: with key, the machine
 // key of cert, or the root's when cert is nil (the caller showed the owner
@@ -268,7 +251,7 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	case GrantAsk:
 		return i.grantAsk(a, r, name, person, cert, now)
 	case GrantApprove, GrantDeny:
-		return i.grantAnswer(a, person, cert == nil, now)
+		return i.grantAnswer(a, r, person, cert == nil, now)
 	case GrantRevoke:
 		return i.grantRevoke(a, person, cert == nil, now)
 	}
@@ -314,7 +297,7 @@ func validPlace(s string) bool {
 // requester's key and principal, the request's service, until now plus the
 // request's duration (capped by the issuer certificate's NotAfter).
 // Callers hold mu.
-func (i *Issuer) grantAnswer(a GrantAct, person string, owner bool, now time.Time) (GrantAnswer, error) {
+func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, person string, owner bool, now time.Time) (GrantAnswer, error) {
 	req := i.grants.reqs[a.ID]
 	act := map[string]string{GrantApprove: ActGrant, GrantDeny: ActGrantDeny}[a.Act]
 	e := Entry{Time: now, Act: act, Actor: person, Grant: &GrantEntry{ID: a.ID}}
@@ -340,6 +323,8 @@ func (i *Issuer) grantAnswer(a GrantAct, person string, owner bool, now time.Tim
 		return GrantAnswer{}, i.refuse(e, "an approver never answers their own request")
 	case i.names[req.name] == nil || i.names[req.name].revoked:
 		return GrantAnswer{}, i.refuse(e, "the requester "+req.name+" is revoked")
+	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service):
+		return GrantAnswer{}, i.refuse(e, "the approval names another request than the issuer holds")
 	}
 	if a.Act == GrantDeny {
 		if err := i.commit(e); err != nil {
@@ -355,12 +340,22 @@ func (i *Issuer) grantAnswer(a GrantAct, person string, owner bool, now time.Tim
 	if i.cert.NotAfter.Before(until) {
 		until = i.cert.NotAfter
 	}
+	var approval []byte // the approver's own act, for a serving machine that holds the member log (orgid checkApproval)
+	if !a.Until.IsZero() {
+		if a.Until.Before(until) {
+			until = a.Until
+		}
+		var err error
+		if approval, err = json.Marshal(r); err != nil {
+			return GrantAnswer{}, err
+		}
+	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	if err != nil {
 		return GrantAnswer{}, err
 	}
 	serial.SetBit(serial, 126, 1) // positive, 16 bytes: its hex is its log key
-	g := orgid.Grant{Request: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, By: person}
+	g := orgid.Grant{Request: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, By: person, Approval: approval}
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: serial, NotBefore: now, NotAfter: until, BasicConstraintsValid: true,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, URIs: []*url.URL{orgid.GrantURI(i.orgID, g)},

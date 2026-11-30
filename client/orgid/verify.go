@@ -7,13 +7,21 @@ import (
 	"bytes"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/nfltr/relay/client/orglog"
 )
+
+// ErrLogDisagrees: the leaf the issuer signed names another machine,
+// person or groups than the member log's entry for its key (nfltr
+// docs/decisions/root-held-membership-2026-11-28.md section 2, step 4).
+var ErrLogDisagrees = errors.New("org: issuer certificate disagrees with the log")
 
 // checkRotation: a new root is the recovery key's certificate of the
 // organisation's root name (enrol.pv query 8, mutant rotate-by-primary),
@@ -58,6 +66,12 @@ type Verifier struct {
 	issuers  *crlState            // the root's CRL of issuers (nil: none taken; serials of issuer certificates)
 	floorCRL int64                // the newest CRL number this machine took under the root (MarksFile)
 	seen     time.Time            // the newest ThisUpdate taken: a clock before it fails closed (MarksFile)
+	// log: the organisation's member log this machine holds (TakeLog,
+	// LogFile). Once held, a key is admitted only when the log admits it,
+	// with the log's machine, person and groups (root-held membership
+	// section 2, lane RH2); nil: none taken, the leaf's word as before
+	// (the issuer writes no log before lane RH3).
+	log *orglog.Log
 }
 
 // NewVerifier pins an organisation from its root's and recovery's
@@ -218,6 +232,101 @@ func (v *Verifier) TakeIssuerCRL(der []byte) error {
 	return nil
 }
 
+// TakeLog merges member-log lines (LogFile, a join's answer, a peer's)
+// into the log v holds; changed when it holds an entry it did not. The
+// first take pins the log: one with a genesis whose root, or whose
+// current root after a rotate, is the root v trusts; from then a line of
+// another log is refused (orglog Merge). A malformed line is refused, the
+// rest taken. Lines it cannot pin leave v holding an empty log, which
+// admits no one: a machine whose log.jsonl is not its organisation's fails
+// closed, never back to the leaf's word.
+func (v *Verifier) TakeLog(lines [][]byte) (changed bool, err error) {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	l, n := v.log, -1 // a log pinned now is a change
+	if l == nil {
+		if l, err = v.pinLog(lines); err != nil {
+			v.log = orglog.New("")
+			return true, err
+		}
+	} else {
+		n = len(l.Lines())
+	}
+	err = l.Merge(lines...)
+	if v.log == nil {
+		v.log = l
+	}
+	return len(l.Lines()) > n, err
+}
+
+// pinLog is a new log of lines' genesis, when it names v's root. Callers
+// hold mu.
+func (v *Verifier) pinLog(lines [][]byte) (*orglog.Log, error) {
+	root, err := orglog.EncodeKey(v.root.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	rootID, err := orglog.KeyID(v.root.PublicKey)
+	if err != nil {
+		return nil, err
+	}
+	for _, line := range lines {
+		e, err := orglog.Parse(line)
+		if err != nil || e.Op != orglog.OpGenesis {
+			continue
+		}
+		var g orglog.Genesis
+		if json.Unmarshal(e.Body, &g) != nil {
+			continue
+		}
+		l := orglog.New(e.ID())
+		_ = l.Merge(lines...) // the errors are TakeLog's
+		if g.Root != root && l.State().Root != rootID {
+			return nil, errors.New("org: the member log is not of the root this machine trusts")
+		}
+		return l, nil
+	}
+	return nil, errors.New("org: the member log has no genesis")
+}
+
+// LogLines are every entry of the member log v holds, on every branch
+// (LogFile; a peer's head exchange): nil when it holds none.
+func (v *Verifier) LogLines() [][]byte {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.log == nil {
+		return nil
+	}
+	return v.log.Lines()
+}
+
+// logAdmits is step 1 of root-held membership's check: the log v holds
+// admits leaf's key, and leaf names the machine, person and groups of the
+// log's entry for it (step 4: else ErrLogDisagrees); the machine is the
+// entry's. A leaf that names no person agrees with the entry's person (a
+// machine the issuer enrolled by a token, before lane RH3: the log gives
+// every machine a person). ok and nil without a log. Callers hold mu.
+func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, error) {
+	if v.log == nil {
+		return nil, "", nil
+	}
+	key, err := orglog.KeyID(leaf.PublicKey)
+	if err != nil {
+		return nil, "log", err
+	}
+	m, ok := v.log.State().Admits(key)
+	switch {
+	case !ok:
+		return nil, "log", fmt.Errorf("%s: the organisation's member log does not admit its key", leaf.Subject.CommonName)
+	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit):
+		return nil, "disagree", fmt.Errorf("%w: the certificate names %q, person %q, groups %v; the log %q, person %q, groups %v",
+			ErrLogDisagrees, leaf.Subject.CommonName, PersonOf(leaf), leaf.Subject.OrganizationalUnit, m.Machine, m.Person, m.Groups)
+	}
+	return &m, "", nil
+}
+
+func sameSet(a, b []string) bool { return subset(a, b) && subset(b, a) }
+
 // TakeRotation takes a new root: the recovery key's cross-signed
 // certificate. The old root, its issuers and their CRLs are dropped, so
 // nothing under it checks again (Enrol.tla keep-old-root).
@@ -317,7 +426,14 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 			return Checked{}, "chain", fmt.Errorf("URI SAN %s is outside the organisation %s", u, v.orgID)
 		}
 	}
+	logged, why, err := v.logAdmits(leaf)
+	if err != nil {
+		return Checked{}, why, err
+	}
 	person, app := PersonOf(leaf), AppOf(leaf)
+	if logged != nil { // the log's word: name and groups agree, the person is the entry's
+		person = logged.Person
+	}
 	if want.Users != nil && !slices.Contains(want.Users, person) {
 		return Checked{}, "user", fmt.Errorf("%s: person %q is not admitted", leaf.Subject.CommonName, person)
 	}
