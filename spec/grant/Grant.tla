@@ -10,7 +10,8 @@
 \* approval names the request, who, the service and until). The serving
 \* agent admits a session only on such an approval by one of the
 \* service's approvers in its own copy of the member log (the root's
-\* `approvers` entry), not the requester, for the approval's principal and
+\* `approvers` entry) or by one who approves any service (an admin the
+\* root delegated, or a machine of the owner: lane ADMINANY2), not the requester, for the approval's principal and
 \* service, before its until, while the request is not on the issuer's
 \* revocation list and that list is fresh (younger than CrlLife: RFC 5280
 \* nextUpdate). The issuer signs nothing that admits: it carries the
@@ -31,6 +32,7 @@ CONSTANTS
     P,          \* principals (persons' devices, machines)
     S,          \* services
     Approvers,  \* Approvers[s]: who may approve access to s (the log's approvers entry)
+    AnyApprovers, \* who may approve access to any service: the root's delegated admins, the owner's machines
     Durs,       \* durations a request may ask for
     MaxReq,     \* requests (state bound)
     MaxGrants,  \* approvals signed, the issuer's included (state bound)
@@ -55,6 +57,9 @@ vars == <<now, reqs, approvals, rev, pubs, acrl, sess, opened>>
 
 None == [p |-> "none", s |-> "none", d |-> 0]
 Approval == [id : 1..MaxReq, by : P \cup {Issuer}, p : P, s : S, until : 0..MaxTime]
+
+\* Who the agent takes an approval of s from.
+MayApprove(s) == Approvers[s] \cup AnyApprovers
 
 TypeOK ==
     /\ now \in 0..MaxTime
@@ -132,7 +137,7 @@ Fresh(t) == t < pubs[acrl].at + CrlLife \/ Mutant = "stale-list-admits"
 \* A client presents approval a (any the relay carried) for p and s; the
 \* agent checks it against its log (client/orgid grant.go).
 Open(p, s, a) ==
-    /\ a.by \in Approvers[s] \/ Mutant = "agent-any-approver"
+    /\ a.by \in MayApprove(s) \/ Mutant = "agent-any-approver"
                              \/ (Mutant = "issuer-grants" /\ a.by = Issuer)
     /\ a.by # p \/ Mutant = "self-approve"
     /\ a.p = p \/ Mutant = "agent-any-principal"
@@ -181,7 +186,7 @@ GrantedOnly == \A x \in sess : x.a.p = x.p /\ x.a.s = x.s
 
 \* Every session stands on an approval one of the service's approvers in
 \* the log signed, not the requester: the issuer admits no one.
-ApprovedOnly == \A x \in sess : x.a.by \in Approvers[x.s] /\ x.a.by # x.p
+ApprovedOnly == \A x \in sess : x.a.by \in MayApprove(x.s) /\ x.a.by # x.p
 
 \* No session outlives its approval's until.
 ExpiryBound == \A x \in sess : now < x.a.until
@@ -199,8 +204,10 @@ WitnessExpiredClosed == ~\E a \in opened : now >= a.until /\ rev[a.id] = -1
 WitnessRevokedClosed == ~\E a \in opened : rev[a.id] # -1 /\ a.id \in pubs[acrl].rev
 WitnessStaleClosed == ~\E a \in opened : rev[a.id] = -1 /\ now < a.until /\ ~Fresh(now)
 WitnessIssuerSigned == ~\E a \in approvals : a.by = Issuer
+WitnessAnyApproverOpened == ~\E a \in opened : a.by \notin Approvers[a.s]
 
-\* The model's approvers: alice approves s1; s2 names both, so a
-\* requester there is an approver too (self-approve has a target).
-MCApprovers == [s \in S |-> IF s = "s1" THEN {"alice"} ELSE P]
+\* The model's approvers: alice approves s1; s2 names alice and bob, so a
+\* requester there is an approver too (self-approve has a target); carol
+\* (an admin) approves any.
+MCApprovers == [s \in S |-> IF s = "s1" THEN {"alice"} ELSE {"alice", "bob"}]
 =============================================================================

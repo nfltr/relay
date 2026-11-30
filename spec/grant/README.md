@@ -51,16 +51,17 @@ RH3's report names what is left).
 | property | means | mutants that break it |
 |---|---|---|
 | GrantedOnly | every open session is its approval's principal and service | `agent-any-principal`, `agent-any-service` |
-| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log, not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
+| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log or by one who approves any (`AnyApprovers`: an admin the root delegated, the owner's machines; lane ADMINANY2), not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
 | ExpiryBound | no session is open at or past its approval's `until` | `agent-no-expiry-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
 | RevokeBound | a revoked or denied request's sessions end within `CrlLife` of the revoke, whatever the relay withholds | `agent-no-rev-check`, `revoke-refuses-only`, `stale-list-admits`, `stale-list-keeps` |
 | SessionsEnd (liveness, `GrantLive.cfg`, fair clock) | every grant session ends by the agent's timer, not the client | `expiry-refuses-only` |
 
 Witnesses (each must be violated): `WitnessOpened`,
 `WitnessExpiredClosed`, `WitnessRevokedClosed`, `WitnessStaleClosed`,
-`WitnessIssuerSigned` (the issuer's own grant exists, and is refused).
-`Grant.cfg` (two principals, two services, one request): 21,586 distinct
-states, under a second; all 12 mutants caught; every witness reached;
+`WitnessIssuerSigned` (the issuer's own grant exists, and is refused),
+`WitnessAnyApproverOpened` (a session on an approval by one who approves any).
+`Grant.cfg` (three principals, one an admin; two services; one request): 68,346 distinct
+states, two seconds; all 12 mutants caught; every witness reached;
 `-coverage 1` every action. (Two requests, 3,845,674 states, added 250 s
 to `make ci` and no mutant: the extension-is-a-new-request witness it
 reached is the request id's, which `RevokeBound` and the approval's own
