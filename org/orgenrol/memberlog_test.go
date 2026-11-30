@@ -15,6 +15,7 @@ import (
 	"crypto/rand"
 	"crypto/x509"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -141,6 +142,28 @@ func TestAppendCatchesUpAStaleCopy(t *testing.T) {
 	}
 	if st := other.State(); len(st.Persons) != 3 {
 		t.Fatalf("the caught-up copy holds %v", st.Persons)
+	}
+}
+
+// TestAppendCatchesUpWhileOthersWin: a signer whose post loses to another
+// signer's on every one of its first 8 tries still appends: each stale
+// answer carries the winner's entry, so the log moves on every round and
+// the catch-ups are bounded by that progress, not a count (the org-enrol
+// smoke's 20 machines redeeming at once, lane ADMINANY; before, 5 tries).
+func TestAppendCatchesUpWhileOthersWin(t *testing.T) {
+	f := newLogFleet(t)
+	other, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+	check(t, err)
+	signs := 0
+	check(t, Append(f.ctx, f.relay, f.org.id, other, func(prev string, n uint64) ([]byte, error) {
+		signs++
+		if signs <= 8 { // another signer wins the head first
+			f.append(t, f.log, orglog.OpPersonAdd, orglog.PersonAdd{Email: fmt.Sprintf("p%d@example.com", signs)})
+		}
+		return orgpki.SignLogEntry(f.org.rootKey, orgpki.LogID(other), prev, n, orglog.OpPersonAdd, orglog.PersonAdd{Email: "late@example.com"}, f.clk.Now())
+	}, hang))
+	if signs != 9 {
+		t.Fatalf("signed %d times, want 9", signs)
 	}
 }
 
