@@ -1,0 +1,3 @@
+Compatible changes:
+- ./pb.(*TCPData).GetName: added
+- ./pb.TCPData.Name: added
