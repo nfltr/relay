@@ -123,8 +123,9 @@ Admit(p, s) ==
     /\ ses' = [ses EXCEPT ![s] = "admitted"]
     /\ UNCHANGED <<log, base, acked, logs, st, of, tgt, lock, rots>>
 
-\* ... and, under one hold of the log's lock, its open line (written and
-\* fsynced) ...
+\* ... and, under one hold of the log's lock, its open line (written
+\* durably: the write then an fsync, or on Linux one write to the log
+\* opened O_DSYNC; lane CATOPEN3) ...
 OpenLine(p, s) ==
     /\ st[p] = "up" /\ lock = None /\ ses[s] = "admitted" /\ who[s] = p
     /\ Write([k |-> "open", s |-> s, lost |-> FALSE])
