@@ -27,4 +27,4 @@ func grantTrace(map[string]any) {}
 // xgTrace records one cross-organisation admission check for
 // spec/crossgrant/TraceCrossGrant.tla (XGTRACE); built only with -tags
 // enroltrace.
-func xgTrace(*Verifier, Grant, []string, time.Time, time.Time, string, error) {}
+func xgTrace(xgFacts) {}
