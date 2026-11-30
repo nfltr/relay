@@ -38,7 +38,9 @@ var hostedBindings = map[string]func(t *testing.T){
 		}
 		// The issuer's own certificate presented as a client's is no
 		// machine's: it would be its own issuer and find its own CRL
-		// (review S4, mutant ca-as-leaf).
+		// (review S4, mutant ca-as-leaf), even when a log admits its key
+		// (lane RH3: else the log alone refuses it).
+		o.logged(t, o.iss)
 		_, err := o.ver.Check(o.iss, nil, Peer{}, at)
 		refused(t, "the issuer's certificate as a leaf", err)
 		other, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
