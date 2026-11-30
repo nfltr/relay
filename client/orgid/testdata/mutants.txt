@@ -83,3 +83,12 @@ crl-below-floor | verify.go | 	if crl.Number.Cmp(big.NewInt(v.floorCRL)) < 0 { |
 clock-unchecked | verify.go | 	if now.Add(clockSkew).Before(v.seen) { | 	if false { | TestMarksHoldAcrossARestart
 rules-below-floor | policy.go | 	if r.floorRoot == Fingerprint(h.root) && (h.policy.Number < r.floorNum || h.at.Before(r.floorAt)) { | 	if false { | TestMarksHoldAcrossARestart
 seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.seen | TestMarksHoldAcrossARestart
+# Lane RH2, root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
+log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
+leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
+grant-issuer | grant.go | 		return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 		_ = v.checkApproval | TestOrgGrantNeedsALoggedApproval
+approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
+self-approve | grant.go | 	case a.Who == KindPerson+":"+m.Person: | 	case false: | TestOrgGrantNeedsALoggedApproval
+approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
+log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
+unpinned-falls-open | verify.go | 			v.log = orglog.New("") | 			_ = 0 | TestOrgLogOfAnotherRootAdmitsNoOne

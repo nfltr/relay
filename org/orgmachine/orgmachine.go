@@ -46,6 +46,7 @@ const (
 	KeyFile      = orgid.KeyFile       // its key (PKCS#8 PEM), 0600
 	CRLFile      = orgid.CRLFile       // the issuer's newest CRL
 	IssuersFile  = orgid.IssuersFile   // the root's CRL of issuers, once one is published
+	LogFile      = orgid.LogFile       // the organisation's member log (lane RH2: written by lane RH3's join)
 	StatusFile   = orgid.StatusFile    // the issuer's newest signed status: the access rules (TakeStatus)
 	KRLFile      = "revoked-hosts.krl" // its OpenSSH KRL (orgpki.HostKRL), 0644: ssh's RevokedHostKeys
 )
@@ -74,6 +75,7 @@ type Machine struct {
 	host    *ssh.Certificate // the host certificate of cert
 	crl     []byte
 	issuers []byte      // issuers.crl, as the verifier took it
+	logFile []byte      // log.jsonl, as the verifier took it (orgid.TakeLogFile)
 	krl     []byte      // orgpki.HostKRL of crl
 	rules   orgid.Rules // the access rules of the newest status taken (TakeStatus, status.json)
 	changed chan struct{}
@@ -170,7 +172,17 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	logFile, err := os.ReadFile(filepath.Join(m.dir, LogFile))
+	if errors.Is(err, os.ErrNotExist) {
+		logFile, err = nil, nil
+	}
+	if err != nil {
+		return false, err
+	}
 	m.mu.Lock()
+	// The member log: refused, the verifier admits no one (orgid.TakeLog).
+	newLog, logErr := orgid.TakeLogFile(m.ver, logFile, m.logFile)
+	m.logFile = logFile
 	// The root's CRL of issuers: one the verifier refuses is only not taken.
 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil
 	if newIssuers {
@@ -200,7 +212,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if st, err := os.ReadFile(filepath.Join(m.dir, StatusFile)); err == nil { // #nosec G304 -- a file of the machine's own directory
 		newStatus, _ = m.rules.Take(st, m.ver, now)
 	}
-	if newCRL || newCert || newIssuers || newStatus {
+	if newCRL || newCert || newIssuers || newStatus || newLog {
 		m.signal()
 	}
 	m.mu.Unlock()
@@ -210,7 +222,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	// A KRL that cannot be written now is written at the next Reload;
 	// KRL (nfltr cat ssh, nfltr org trust) reports the error.
 	_ = m.keepKRL()
-	return rotated || newCRL || newCert || newIssuers || newStatus, nil
+	return rotated || newCRL || newCert || newIssuers || newStatus || newLog, logErr
 }
 
 // TakeStatus takes the organisation's signed status from the relay for

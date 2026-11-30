@@ -18,11 +18,23 @@ package orgid
 // service, under the organisation's root, before its NotAfter, while it is
 // not on the issuer's CRL and that CRL is fresh. Verifier.check refuses a
 // grant as a machine's certificate.
+//
+// Once the serving machine holds the organisation's member log (root-held
+// membership, nfltr docs/decisions/root-held-membership-2026-11-28.md
+// section 2 step 3, lane RH2), the issuer's signature admits nothing: the
+// grant URI carries the approval as the approver's machine signed it
+// (GrantAct, SignedAct), and the serving machine checks it against the
+// log: a key the log binds to a person the root's approvers entry names
+// for that service and place, not the requester, over the requester's
+// principal, the service, the place and the end (spec/proverif/rootheld.pv
+// AgentGrant). The certificate is only its carrier; its issuer can still
+// deny it (the CRL lists its serial).
 
 import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -33,9 +45,47 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/nfltr/relay/client/orglog"
 )
 
 const grantURIPath = "/grant/"
+
+// GrantActPrefix is the domain of a grant act's signature (relay org
+// orgpki GrantRequest).
+const GrantActPrefix = "nfltr-org-grant-v1\x00"
+
+// GrantAct is an act on a grant (relay org orgpki ApplyGrant): a request
+// (ID a new random id, Where, Service, For, Reason), an approval or a
+// denial of request ID (Digest: the SHA-256 of the request's signed body;
+// an approval also names the request's Who, Where and Service and the
+// grant's end, Until, so a serving machine checks it without the
+// request), or a revoke of grant ID (its serial, hex).
+type GrantAct struct {
+	OrgID    string    `json:"org_id"`
+	Act      string    `json:"act"`
+	ID       string    `json:"id"`
+	Who      string    `json:"who,omitempty"`
+	Where    string    `json:"where,omitempty"`
+	Service  string    `json:"service,omitempty"`
+	ForS     int64     `json:"for_s,omitempty"`
+	Reason   string    `json:"reason,omitempty"`
+	Digest   string    `json:"digest,omitempty"`
+	Until    time.Time `json:"until,omitzero"`
+	NotAfter time.Time `json:"not_after"`
+}
+
+// SignedAct is a GrantAct's JSON bytes signed over GrantActPrefix and them:
+// by the key of Cert, a member machine's certificate (the requester's, an
+// approver's), or by the root (no Cert: the owner's revoke or deny).
+type SignedAct struct {
+	Body []byte `json:"body"`
+	Sig  []byte `json:"sig"`
+	Cert []byte `json:"cert,omitempty"`
+}
+
+// GrantApproveAct is GrantAct.Act of an approval.
+const GrantApproveAct = "approve"
 
 // Grant is what a grant certificate grants: Who (the requester's
 // principal, "person:<email>" or "machine:<name>") may use Service at
@@ -49,12 +99,19 @@ type Grant struct {
 	By      string
 	Serial  string // hex
 	Until   time.Time
+	// Approval: the approver's SignedAct (JSON) the grant was signed for,
+	// carried in the URI's approval parameter: what a serving machine
+	// holding the member log admits by.
+	Approval []byte
 }
 
 // GrantURI is the URI SAN of a grant certificate of organisation orgID.
 func GrantURI(orgID string, g Grant) *url.URL {
-	return &url.URL{Scheme: "nfltr", Host: Domain(orgID), Path: grantURIPath + g.Request,
-		RawQuery: url.Values{"who": {g.Who}, "where": {g.Where}, "service": {g.Service}, "by": {g.By}}.Encode()}
+	q := url.Values{"who": {g.Who}, "where": {g.Where}, "service": {g.Service}, "by": {g.By}}
+	if g.Approval != nil {
+		q.Set("approval", base64.RawURLEncoding.EncodeToString(g.Approval))
+	}
+	return &url.URL{Scheme: "nfltr", Host: Domain(orgID), Path: grantURIPath + g.Request, RawQuery: q.Encode()}
 }
 
 // GrantOf is the grant c carries, when it is a grant certificate: one
@@ -69,8 +126,16 @@ func GrantOf(c *x509.Certificate) (Grant, bool) {
 		return Grant{}, false
 	}
 	q := u.Query()
-	return Grant{Request: req, Who: q.Get("who"), Where: q.Get("where"), Service: q.Get("service"), By: q.Get("by"),
-		Serial: hex.EncodeToString(c.SerialNumber.Bytes()), Until: c.NotAfter}, true
+	g := Grant{Request: req, Who: q.Get("who"), Where: q.Get("where"), Service: q.Get("service"), By: q.Get("by"),
+		Serial: hex.EncodeToString(c.SerialNumber.Bytes()), Until: c.NotAfter}
+	if a := q.Get("approval"); a != "" {
+		b, err := base64.RawURLEncoding.DecodeString(a)
+		if err != nil {
+			return Grant{}, false
+		}
+		g.Approval = b
+	}
+	return g, true
 }
 
 // isGrant: c has a grant URI SAN (any, however malformed): never a
@@ -114,6 +179,9 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 	if !ok {
 		return gr, time.Time{}, "format", errors.New("not a grant certificate")
 	}
+	if v.log != nil {
+		return v.checkApproval(g, gr, issuer, leaf, client, self, services, now)
+	}
 	chains, err := v.verify(g, issuer, "", now) // BIND:svc.grantsig
 	switch {
 	case !now.Before(g.NotAfter): // Grant.tla Open: now < until (crypto/x509 admits at NotAfter itself)
@@ -147,6 +215,61 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 		}
 	}
 	return gr, until, "", nil
+}
+
+// checkApproval is checkGrant on a serving machine that holds the member
+// log: the approval gr carries, checked against the log (rootheld.pv
+// AgentGrant); of the certificate g only its serial on the CRL of the
+// client's issuer (deny). Callers hold mu.
+func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x509.Certificate, client, self Checked, services []string, now time.Time) (Grant, time.Time, string, error) {
+	var sa SignedAct
+	var a GrantAct
+	if gr.Approval == nil || json.Unmarshal(gr.Approval, &sa) != nil { // BIND:rh.nogrant
+		return gr, time.Time{}, "approval", errors.New("the grant carries no approval an approver signed: an issuer's signature admits nothing")
+	}
+	ac, err := x509.ParseCertificate(sa.Cert)
+	if err != nil {
+		return gr, time.Time{}, "approval", fmt.Errorf("the approval's signer: %w", err)
+	}
+	st := v.log.State()
+	key, _ := orglog.KeyID(ac.PublicKey)
+	m, ok := st.Admits(key)
+	switch {
+	case !ok || m.Person == "" || !RootSigned(ac, append([]byte(GrantActPrefix), sa.Body...), sa.Sig): // BIND:rh.apprmember
+		return gr, time.Time{}, "approval", errors.New("the approval is not signed by a machine key the member log binds to a person")
+	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request: // BIND:rh.apprall
+		return gr, time.Time{}, "approval", errors.New("the approval is not this organisation's approval of the grant's request")
+	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person): // BIND:rh.apprpol
+		return gr, time.Time{}, "approval", fmt.Errorf("%s is not an approver the root named for %s/%s", m.Person, a.Where, a.Service)
+	case a.Who == KindPerson+":"+m.Person:
+		return gr, time.Time{}, "approval", errors.New("an approver never approves their own request")
+	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), a.Who != PrincipalOf(client): // BIND:rh.grantwho
+		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's", a.Who, PrincipalOf(client))
+	case !slices.Contains(services, a.Service) || !matches(a.Where, self): // BIND:rh.grantsvc
+		return gr, time.Time{}, "service", fmt.Errorf("the grant is for %s/%s, not %s/%s", a.Where, a.Service, self.Name, strings.Join(services, ","))
+	case !now.Before(a.Until) || !now.Before(g.NotAfter):
+		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", minTime(a.Until, g.NotAfter).UTC().Format(time.RFC3339))
+	}
+	gr.Who, gr.Where, gr.Service, gr.By = a.Who, a.Where, a.Service, m.Person
+	crl := v.crls[KeyFingerprint(issuer.PublicKey)] // the client's issuer, as Check verified it
+	switch {
+	case crl == nil:
+		return gr, time.Time{}, "nocrl", errors.New("no CRL of the grant's issuer: fail closed")
+	case !now.Before(crl.next):
+		return gr, time.Time{}, "lapsed", errors.New("the issuer's CRL lapsed: fail closed for grants")
+	case crl.revoked[g.SerialNumber.String()]:
+		return gr, time.Time{}, "revoked", fmt.Errorf("grant %s was revoked", gr.Serial)
+	}
+	until := minTime(minTime(a.Until, g.NotAfter), minTime(crl.next, client.Until))
+	gr.Until = minTime(a.Until, g.NotAfter)
+	return gr, until, "", nil
+}
+
+func minTime(a, b time.Time) time.Time {
+	if b.Before(a) {
+		return b
+	}
+	return a
 }
 
 // AdmitClient is a serving machine's admission of a client (agent.Org

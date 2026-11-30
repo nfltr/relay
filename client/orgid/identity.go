@@ -30,6 +30,7 @@ const (
 	CRLFile      = "crl.der"      // the issuer's newest CRL
 	IssuersFile  = "issuers.crl"  // the root's CRL of issuers, once one is published (Verifier.TakeIssuerCRL)
 	StatusFile   = "status.json"  // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
+	LogFile      = "log.jsonl"    // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
 )
 
 // Dir is the machine directory under nfltr's config directory.
@@ -68,6 +69,7 @@ type Identity struct {
 	cert    *tls.Certificate
 	crl     []byte
 	issuers []byte // issuers.crl, as the verifier took it
+	logFile []byte // log.jsonl, as the verifier took it
 	rules   Rules  // the access rules of the newest status taken (TakeStatus)
 	changed chan struct{}
 	log     *orgaudit.Log // this process's writer of the machine's audit log (Audit)
@@ -155,8 +157,14 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	logFile, err := readOptional(filepath.Join(m.dir, LogFile))
+	if err != nil {
+		return false, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken
+	m.logFile = logFile
 	// The root's CRL of issuers, before the CRL: a refused one (a replay,
 	// another root's) is only not taken.
 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil
@@ -182,10 +190,23 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if newCert {
 		m.cert = &cert
 	}
-	if newCRL || newCert || newIssuers {
+	if newCRL || newCert || newIssuers || newLog {
 		m.signal()
 	}
-	return rotated || newCRL || newCert || newIssuers, nil
+	return rotated || newCRL || newCert || newIssuers || newLog, logErr
+}
+
+// TakeLogFile takes LogFile's lines b into ver when they differ from held,
+// the bytes it took last: changed when ver holds an entry more.
+func TakeLogFile(ver *Verifier, b, held []byte) (changed bool, err error) {
+	if b == nil || bytes.Equal(b, held) {
+		return false, nil
+	}
+	changed, err = ver.TakeLog(bytes.Split(bytes.TrimSuffix(b, []byte("\n")), []byte("\n")))
+	if err != nil {
+		return changed, fmt.Errorf("%s: %w", LogFile, err)
+	}
+	return changed, nil
 }
 
 // readOptional is path's bytes, nil when it does not exist.

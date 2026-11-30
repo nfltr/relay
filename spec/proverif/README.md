@@ -1240,8 +1240,14 @@ Bindings `BIND:rh.*` are listed in the model: `rh.dlgroot` and
 `rh.notissuer` have their rows in `client/orglog/rootheld_bindings_test.go`
 `TestRootHeldModelBindings` (lane RH1: an admin's machine add re-signed by
 an undelegated machine key, by a key the log does not hold, by the issuer
-key, and a delegation signed by an admin, each refused); lane RH2 adds the
-verifier's rows.
+key, and a delegation signed by an admin, each refused); the verifier's
+(`rh.memberkey`, `rh.apprmember`, `rh.apprpol`, `rh.nogrant`, `rh.grantwho`,
+`rh.grantsvc`, `rh.apprall`, `rh.fresh`) in `client/orgid/rootheld_bindings_test.go`
+`TestRootHeldVerifierModelBindings` (lane RH2: the session's leaf under an
+unlogged key; an approval under an unlogged key, another key's signature,
+a member the root named for nothing or at another place; a grant with no
+approval; an approval for another person or service, altered after
+signing, of another request, organisation or a denial; no CRL held).
 
 Not modelled (lane RH1): the invite and add-code keys (one-shot signers).
 An `invite` or `code` entry is a delegated signer's statement that names
@@ -1292,6 +1298,9 @@ admits what an admin may: no query changes.
 | e2ee_tcp.pv | client/agent/service_alpn.go |
 | e2ee_tcp.pv | client/agent/service_bindings_test.go |
 | e2ee_tcp.pv | client/orgid/verify.go |
+| rootheld.pv | client/orgid/verify.go |
+| rootheld.pv | client/orgid/grant.go |
+| rootheld.pv | client/orglog/state.go |
 | e2ee_tcp.pv | client/orgid/identity.go |
 | e2ee_tcp.pv | client/orgid/follow.go |
 | e2ee_tcp.pv | client/orgid/group_dial_bindings_test.go |
