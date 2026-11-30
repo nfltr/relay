@@ -6,6 +6,7 @@ Incompatible changes:
 - ./orgpki.SignGrant: changed from func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error) to func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error)
 - ./orgmachine.(*Machine).Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
 - ./orgenrol.SendGrant: changed from func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error) to func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error)
+- ./orgpki.(*Issuer).EnrolSignIn: changed from func(context.Context, SignInRequest, time.Time) ([]byte, error) to func(context.Context, SignInRequest, time.Time) ([]byte, LogAnswer, error)
 Compatible changes:
 - ./orgpki.(*Issuer).AppendLog: added
 - ./orgpki.(*Issuer).Checkpoint: added
