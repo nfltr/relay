@@ -34,7 +34,8 @@
    - After admission the agent sends the session secret to the admitted
      key (the TLS session key, abstracted).
 
-   Bindings (make spec-bindings, rows the code lane RH2 adds):
+   Bindings (make spec-bindings; rh.dlgroot and rh.notissuer: org/orglog,
+   lane RH1; the others the verifier's, lane RH2):
      BIND:rh.dlgroot     a member entry's signer only under the root's delegation
      BIND:rh.memberkey   ... for exactly the session's key (=pkp)
      BIND:rh.notissuer   the issuer key signs no member entry the agent takes

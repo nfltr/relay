@@ -83,6 +83,43 @@ head, apart only for its fairness). Each scope is its own config because
 together they do not finish (the delegation config with two forged
 entries passed a million states in a minute).
 
+## Traces (`TraceMemberLog.tla`, lane RH1)
+
+`org/orglog`'s tests built `-tags relaytrace` (`ROOTHELDTRACE=<dir>`)
+write one line per step of each log (a merge that added an entry, an
+append): every entry it holds as `<<prefix, item>>`, the same entries in
+entry-id order, the chosen chain and the keys it admits, in the spec's
+names (`r0`, `r1`, `rec`, `a<n>`, `k<n>`, `j<n>`, `iss` for any key the
+log does not bind). `TraceMemberLog.tla` accepts a line when it is a step
+of the spec (a merge a `Deliver`: the held set grows; an append an
+`Append1` on the chain's head; genesis the empty chain) and the chain is
+`ChainFrom` of the held set (the root's and the recovery key's items
+first, then the lower entry id, the run's own tie-break for `Rank`) and
+the admitted keys its additions less every valid removal held. Ops the
+spec abstracts map to items of the same signer authority on a subject of
+their own (`person-add`, `person-remove`: `rm` of `p<n>`, the root or an
+admin; `machine-move`, `approvers`: `undlg` of `p<n>`, the root); any other
+op is rejected. Traced tests (`TRACE_TESTS` in `scripts/spec-rootheld.sh`):
+those whose logs the spec can express (no machine-signed entries, no
+person removal, no entry off its `n`). The trace check found one bug
+before landing: an `undelegate` also ended the admin's machine
+(`TestUndelegateKeepsTheMachine`).
+
+Fixtures (`testdata/reject-memberlog-*.ndjson`, each a real trace with its
+last line changed; each rejected): `issuer-admit` (an issuer-signed add in
+the chain and admitted: `AdmitOnlyLogged`), `revoked-fork` (the undelegated
+admin's fork kept: `RevokedDelegateRefused`), `old-root-fork` (the old
+root's fork behind the rotate kept: `RevokedRootRefused`), `higher-id` (the
+higher-id sibling chosen: `Converge`'s fork choice), `join-twice` (a
+one-shot key's second use: `OneShotOnce`), `removed-off-chain` (a key
+removed on a losing branch still admitted: `RemovalTakesEffect`),
+`unmodelled` (an op the spec does not model). `scripts/spec-rootheld.sh
+traces`, in `ci` (about 12 s).
+
+Not in the traces: `Expire` (a trace line holds no clock; the expiry is
+`TestRedeemAfterExpiry` and the Go mutant `redeem-after-expiry`), and the
+attacker's `Steal`/`Forge`, which appear only as the entries they sign.
+
 ## Environment assumptions
 
 | assumption | relied on by | source |
@@ -98,4 +135,8 @@ entries passed a million states in a minute).
 
 | spec | code |
 |---|---|
-| MemberLog.tla | none yet (design: build lanes RH1-RH3 of the decision doc add the member log, its verifier in the client and the issuer as sequencer; each adds its package here) |
+| MemberLog.tla (the verifier's rule: `Authorised`, `NotRevoked`, `Valid`, `ChainFrom`, `Removed`, `Admit`; the sequencer's `Append1`) | `org/orglog/state.go`, `org/orglog/log.go`, `org/orglog/entry.go` |
+| TraceMemberLog.tla | `org/orglog/trace_on.go`, `org/orglog/trace.go` |
+
+Lanes RH2 (the verifier in `client/orgid`) and RH3 (the issuer as
+sequencer, `org/orgpki`) add their packages here.

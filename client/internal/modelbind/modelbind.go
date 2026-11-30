@@ -28,10 +28,9 @@ var Pending = map[string]string{
 	// since lane SA3, the grant ids since lane SA4.
 	// spec/proverif/rootheld.pv (a design, lane ROOTHELD): the rows come
 	// with its code lanes (nfltr docs/decisions/root-held-membership-2026-11-28.md):
-	// the member log's in RH1, the verifier's in RH2, the issuer's in RH3.
-	"rh.dlgroot":    "RH1/RH2: a member entry signed only under the root's delegation",
+	// the member log's since lane RH1 (rh.dlgroot, rh.notissuer: org/orglog
+	// TestRootHeldModelBindings), the verifier's in RH2.
 	"rh.memberkey":  "RH2: the member entry binds exactly the session's key",
-	"rh.notissuer":  "RH2: the verifier takes no member entry the issuer key signed",
 	"rh.apprmember": "RH2: an approval only under a key a member entry binds",
 	"rh.apprpol":    "RH2: the approver the root named for the service",
 	"rh.nogrant":    "RH2: the verifier takes no issuer-signed grant",
