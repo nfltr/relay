@@ -149,7 +149,7 @@ func (o *testOrg) grantCert(t testing.TB, client *x509.Certificate, who, where, 
 	t.Helper()
 	return mint(t, &x509.Certificate{SerialNumber: serialNumber(t), NotBefore: t0.Add(-time.Minute), NotAfter: until,
 		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-12345678", Who: who, Where: where, Service: service, By: "ana@acme.com", Approval: approval})},
+		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-12345678", Who: who, Where: where, Service: service, By: "ana@acme.com", Approval: string(approval)})},
 	}, o.iss, client.PublicKey, o.issKey)
 }
 

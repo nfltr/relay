@@ -355,7 +355,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, person string, owner bo
 		return GrantAnswer{}, err
 	}
 	serial.SetBit(serial, 126, 1) // positive, 16 bytes: its hex is its log key
-	g := orgid.Grant{Request: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, By: person, Approval: approval}
+	g := orgid.Grant{Request: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, By: person, Approval: string(approval)}
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: serial, NotBefore: now, NotAfter: until, BasicConstraintsValid: true,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, URIs: []*url.URL{orgid.GrantURI(i.orgID, g)},

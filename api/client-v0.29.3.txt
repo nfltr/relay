@@ -1,2 +1,25 @@
 Compatible changes:
+- ./agent.BindServiceTLSGossip: added
+- ./orgid.(*Identity).Gossip: added
+- ./orgid.(*Identity).GossipLines: added
+- ./orgid.(*Identity).TakeGossip: added
+- ./orgid.(*Verifier).Gossip: added
+- ./orgid.(*Verifier).GossipLines: added
+- ./orgid.(*Verifier).LogLines: added
+- ./orgid.(*Verifier).TakeLog: added
+- ./orgid.ErrGossipRefused: added
+- ./orgid.ErrLogDisagrees: added
+- ./orgid.ExchangeHeads: added
+- ./orgid.Gossip: added
+- ./orgid.GossipALPNSuffix: added
+- ./orgid.Gossiper: added
+- ./orgid.Grant.Approval: added
+- ./orgid.GrantAct: added
+- ./orgid.GrantActPrefix: added
+- ./orgid.GrantApproveAct: added
+- ./orgid.KeepGossip: added
+- ./orgid.LogFile: added
+- ./orgid.MaxGossipEntries: added
+- ./orgid.SignedAct: added
+- ./orgid.TakeLogFile: added
 - package github.com/nfltr/relay/client/orglog: added
