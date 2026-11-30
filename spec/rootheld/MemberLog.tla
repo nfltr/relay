@@ -20,12 +20,12 @@
 (* a removal or undelegation takes effect from any valid entry seen, on    *)
 (* any branch (denial is monotone: only a valid signer can deny).          *)
 (*                                                                         *)
-(* Lane RH1 (org/orglog) added: rotate (the recovery key names a new root; *)
+(* Lane RH1 (client/orglog) added: rotate (the recovery key names a new root; *)
 (* the old root becomes a revoked signer by the same position rule as an   *)
 (* undelegated admin), invites and add codes as one kind of one-shot       *)
 (* signer (inv authorises it, use is its one machine add: once per chain;  *)
 (* the code's extra authority, a machine of the person, and the person and *)
-(* groups the use inherits are org/orglog's table tests), and expiry: the  *)
+(* groups the use inherits are client/orglog's table tests), and expiry: the  *)
 (* honest sequencer (orglog.Log.Append, the issuer) refuses a use past its *)
 (* one-shot key's expiry; a verifier checks no clock, so a hostile issuer  *)
 (* holding a stolen, expired, unused one-shot key can still admit one key  *)
@@ -67,9 +67,10 @@ VARIABLES
     stale,      \* an honest signer signed on a stale copy (once)
     expiry,     \* the canonical length at which each one-shot key expired
     seen,       \* the entries each verifier has received
-    copy        \* each verifier's chosen chain
+    copy,       \* each verifier's chosen chain
+    sess        \* the keys each verifier holds a session open for (lane RH2)
 
-vars == <<log, signed, stolen, forged, stale, expiry, seen, copy>>
+vars == <<log, signed, stolen, forged, stale, expiry, seen, copy, sess>>
 
 Never == MaxLen + 1
 Item(o, s, b) == [op |-> o, subj |-> s, by |-> b]
@@ -184,6 +185,7 @@ TypeOK ==
     /\ expiry \in [OneShot -> 0..Never]
     /\ seen \in [V -> SUBSET signed]
     /\ copy \in [V -> Seq(Items)]
+    /\ sess \in [V -> SUBSET Keys]
 
 Init ==
     /\ log = <<>>
@@ -194,6 +196,7 @@ Init ==
     /\ expiry = [j \in OneShot |-> Never]
     /\ seen = [v \in V |-> {}]
     /\ copy = [v \in V |-> <<>>]
+    /\ sess = [v \in V |-> {}]
 
 \* An honest signer appends i to the canonical log (it held the head; the
 \* honest issuer's compare-and-set took it, and refuses a use past its
@@ -204,7 +207,7 @@ Append1(i) ==
     /\ (i.op = "use" /\ Mutant # "redeem-after-expiry" => Len(log) < expiry[i.by])
     /\ signed' = signed \cup {Entry(log, i)}
     /\ log' = Append(log, i)
-    /\ UNCHANGED <<stolen, forged, stale, expiry, seen, copy>>
+    /\ UNCHANGED <<stolen, forged, stale, expiry, seen, copy, sess>>
 
 Once(i) == i \notin Range(log)
 Added(k) == Has(log, "add", k) \/ Has(log, "use", k)
@@ -229,7 +232,7 @@ Expire(j) ==
     /\ expiry[j] = Never
     /\ Has(log, "inv", j)
     /\ expiry' = [expiry EXCEPT ![j] = Len(log)]
-    /\ UNCHANGED <<log, signed, stolen, forged, stale, seen, copy>>
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, seen, copy, sess>>
 
 \* An honest signer whose copy is stale signs i on an older prefix; the
 \* honest issuer refuses it (the head moved) and the signer re-signs on the
@@ -240,13 +243,13 @@ StaleSign(s, k, n) ==
     /\ Authorised(Take(log, n), Item("add", k, s))
     /\ signed' = signed \cup {Entry(Take(log, n), Item("add", k, s))}
     /\ stale' = TRUE
-    /\ UNCHANGED <<log, stolen, forged, expiry, seen, copy>>
+    /\ UNCHANGED <<log, stolen, forged, expiry, seen, copy, sess>>
 
 \* The attacker takes an admin key, the old root, or a one-shot key.
 Steal(a) ==
     /\ a \notin stolen
     /\ stolen' = stolen \cup {a}
-    /\ UNCHANGED <<log, signed, forged, stale, expiry, seen, copy>>
+    /\ UNCHANGED <<log, signed, forged, stale, expiry, seen, copy, sess>>
 
 \* The attacker signs any item of ForgeOps with the issuer key, its own key
 \* or a stolen key, on any prefix of a chain that exists (a fork, or a
@@ -258,7 +261,14 @@ Forge(p, o, k, b) ==
     /\ b \in {Iss, X} \cup stolen
     /\ signed' = signed \cup {Entry(p, Item(o, k, b))}
     /\ forged' = forged + 1
-    /\ UNCHANGED <<log, stolen, stale, expiry, seen, copy>>
+    /\ UNCHANGED <<log, stolen, stale, expiry, seen, copy, sess>>
+
+\* Lane RH2, the verifier after its check (client/orgid Verifier.TakeLog,
+\* Identity's log.jsonl): entries a verifier takes mid-session re-check
+\* every open session at once (Identity.Changed): one the new copy no
+\* longer admits is cut (mutant keep-session).
+Recheck(v) ==
+    sess' = [sess EXCEPT ![v] = IF Mutant = "keep-session" THEN @ ELSE @ \cap Admit(v)']
 
 \* The relay (the attacker) hands v any signed chain (an entry with its
 \* prefix: a verifier asks for what it lacks), any branch, in any order, or
@@ -267,6 +277,7 @@ Deliver(v, e) ==
     /\ e \notin seen[v]
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(Append(e.log, e.it))]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
+    /\ Recheck(v)
     /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
 \* An honest carrier (a session with a member that holds the canonical
@@ -275,6 +286,24 @@ Sync(v) ==
     /\ ~(EntriesOf(log) \subseteq seen[v])
     /\ seen' = [seen EXCEPT ![v] = @ \cup EntriesOf(log)]
     /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
+    /\ Recheck(v)
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
+
+\* v admits k's session: k's holder proved its key (rootheld.pv); the log
+\* admits k.
+Open(v, k) ==
+    /\ k \in Admit(v)
+    /\ k \notin sess[v]
+    /\ sess' = [sess EXCEPT ![v] = @ \cup {k}]
+    /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry, seen, copy>>
+
+\* v restarts: its sessions end; it reads back every entry it held, on
+\* every branch (log.jsonl), never fewer (mutant restart-forgets: a copy
+\* that kept only its chain, or nothing, forgets a removal off it).
+Restart(v) ==
+    /\ seen' = [seen EXCEPT ![v] = IF Mutant = "restart-forgets" THEN EntriesOf(copy[v]) ELSE @]
+    /\ copy' = [copy EXCEPT ![v] = NewCopy(v, seen'[v])]
+    /\ sess' = [sess EXCEPT ![v] = {}]
     /\ UNCHANGED <<log, signed, stolen, forged, stale, expiry>>
 
 Subjects(o) == CASE o \in {"dlg", "undlg"} -> Admins \cup {X}
@@ -297,6 +326,8 @@ Next ==
     \/ \E p \in Prefixes, o \in ForgeOps, b \in Signers : \E k \in Subjects(o) : Forge(p, o, k, b)
     \/ \E v \in V : \E e \in signed : Deliver(v, e)
     \/ \E v \in V : Sync(v)
+    \/ \E v \in V, k \in Keys : Open(v, k)
+    \/ \E v \in V : Restart(v)
 
 Spec == Init /\ [][Next]_vars
 LiveSpec == Spec /\ \A v \in V : WF_vars(Sync(v))
@@ -374,6 +405,14 @@ RemovalTakesEffect ==
     \A k \in Keys : (\E i \in DOMAIN log : log[i].op = "rm" /\ log[i].subj = k)
         ~> (\A v \in V : k \notin Admit(v))
 
+\* 4. (lane RH2) No session stays open for a key its verifier's copy no
+\* longer admits: a removal (or an undelegation that voids an add) taken
+\* mid-session cuts it.
+SessionsAdmitted == \A v \in V : sess[v] \subseteq Admit(v)
+\* 5. (lane RH2) A verifier never forgets an entry it took: a restart
+\* reads back every one (log.jsonl), so a removal it saw keeps denying.
+SeenKept == [][\A v \in V : seen[v] \subseteq seen'[v]]_vars
+
 -----------------------------------------------------------------------------
 \* Witnesses: each must be violated (reachable).
 W_AdminAdmits == ~\E v \in V : \E i \in DOMAIN copy[v] :
@@ -395,6 +434,8 @@ W_Joined == ~\E v \in V : \E i \in DOMAIN copy[v] :
     copy[v][i].op = "use" /\ copy[v][i].subj \in Admit(v)
 \* A rotation taken: the new root's entry in a verifier's chain.
 W_Rotated == ~\E v \in V : \E i \in DOMAIN copy[v] : copy[v][i].by = R1
+\* A session open at a verifier (lane RH2).
+W_SessionOpen == ~\E v \in V : sess[v] # {}
 \* The stolen old root's entry, after a rotate the verifier saw, refused.
 W_OldRootRefused == ~\E v \in V : \E e \in seen[v] :
     e.it.by = R0 /\ R0 \in stolen /\ (\E u \in seen[v] : u.it.op = "rot") /\ EntriesOf(e.log) \subseteq seen[v] /\ ~Valid(seen[v], e)
