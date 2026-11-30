@@ -55,6 +55,7 @@ func TestReissueTheCanaryState(t *testing.T) {
 		t.Fatalf("redeeming the reissue: %v", err)
 	}
 	got := parse(t, der)
+	o.admit(t, got)
 	if got.Subject.CommonName != "web" || orgid.MachineID(got) != "m-web" {
 		t.Fatalf("reissued %q at %q, want web at m-web", got.Subject.CommonName, orgid.MachineID(got))
 	}

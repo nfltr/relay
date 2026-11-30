@@ -27,6 +27,17 @@ func EnrolMailbox(orgID string) string   { return "org." + orgID + ".enrol" }
 func AnswersMailbox(orgID string) string { return "org." + orgID + ".answers" }
 func RootMailbox(orgID string) string    { return "org." + orgID + ".root" }
 
+// MemberLogMailbox is where the issuer publishes the member log's chain
+// (LogMessage; lane RH3, root-held membership section 3).
+func MemberLogMailbox(orgID string) string { return "org." + orgID + ".log" }
+
+// LogMessage is MemberLogMailbox's message: the issuer's chain, genesis
+// first. A holder takes only what its own copy pins (orgid.Verifier
+// TakeLog): the relay and the issuer can withhold, never admit.
+type LogMessage struct {
+	Lines [][]byte `json:"lines"`
+}
+
 // Request is one message of EnrolMailbox: an enrolment (ID: its token id)
 // or a renewal (ID: random, the machine's own).
 type Request struct {
@@ -56,6 +67,9 @@ type Request struct {
 	// (sessionaudit.go; ID: the batch's log and last seq, so a retry is
 	// answered as the first post was).
 	Audit *AuditRequest `json:"audit,omitempty"`
+	// Log is an entry of the member log to append (memberlog.go): any
+	// signer's, signed on the head it holds (ID: random).
+	Log *LogAppend `json:"log,omitempty"`
 }
 
 // Answer is the issuer's answer to request ID: the certificate and the
@@ -90,6 +104,12 @@ type Answer struct {
 	Grant *GrantAnswer `json:"grant,omitempty"`
 	// Audit is where the issuer stands in the machine's audit log.
 	Audit *AuditAnswer `json:"audit,omitempty"`
+	// Log is where the member log stands after a log request or an
+	// enrolment by an entry (a stale entry's answer carries the newer
+	// entries); MemberLog an enrolment's whole chain (the machine's
+	// log.jsonl).
+	Log       *LogAnswer `json:"log,omitempty"`
+	MemberLog [][]byte   `json:"member_log,omitempty"`
 }
 
 // RootMessage is the organisation's current root and its recovery, and

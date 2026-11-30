@@ -106,6 +106,17 @@ func (s *State) Admits(key string) (Machine, bool) {
 	return m, true
 }
 
+// OneShot is the op (OpInvite or OpCode) and person of the one-shot key
+// whose KeyID is key, while it is unused; ok false otherwise (a
+// sequencer's check before it appends the key's join or redeem).
+func (s *State) OneShot(key string) (op, person string, ok bool) {
+	o := s.oneShots[key]
+	if o == nil || o.used {
+		return "", "", false
+	}
+	return o.op, o.person, true
+}
+
 // ApproversOf is the persons the root named to approve grants to service
 // at place.
 func (s *State) ApproversOf(service, place string) []string {

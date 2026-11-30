@@ -142,7 +142,10 @@ func TestAccessRulesEndAtRootRotation(t *testing.T) {
 	if _, err := web.TakeCRL(o.crl(t, now), o.iss.Raw, now); err != nil {
 		t.Fatal(err)
 	}
-	cli := mint(t, leafTemplate(t, o.orgID, "cli", []string{"db"}, now), o.iss, newKey(t).Public(), o.issKey)
+	cli := o.logged(t, mint(t, leafTemplate(t, o.orgID, "cli", []string{"db"}, now), o.iss, newKey(t).Public(), o.issKey))
+	if _, err := web.TakeGossip(o.ml.lines(), nil); err != nil {
+		t.Fatal(err)
+	}
 	chain := []*x509.Certificate{cli, o.iss}
 	if _, err := web.CheckClient(chain, []string{"pg"}, now); err == nil || !strings.Contains(err.Error(), "no access rules") {
 		t.Fatalf("a rule of the rotated-out root: %v, want no rules", err)

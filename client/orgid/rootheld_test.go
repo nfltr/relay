@@ -33,23 +33,29 @@ type memberLog struct {
 	t   testing.TB
 	o   *testOrg
 	log *orglog.Log
+	rec ed25519.PrivateKey // a recovery key of the genesis: rotates to the org's new root (testOrg.rotate)
 }
 
 func (o *testOrg) memberLog(t testing.TB) *memberLog {
 	t.Helper()
+	if o.ml != nil {
+		return o.ml
+	}
 	enc := func(pub crypto.PublicKey) string {
 		s, err := orglog.EncodeKey(pub)
 		check(t, err)
 		return s
 	}
-	body, err := orglog.Body(orglog.Genesis{Name: "acme", Root: enc(o.rootKey.Public()), Recovery: []string{enc(newKey(t).Public()), enc(newKey(t).Public())}, Domains: []string{Domain(o.orgID)}})
+	rec := newKey(t)
+	body, err := orglog.Body(orglog.Genesis{Name: "acme", Root: enc(o.rootKey.Public()), Recovery: []string{enc(rec.Public()), enc(newKey(t).Public())}, Domains: []string{Domain(o.orgID)}})
 	check(t, err)
 	line, err := orglog.Sign(o.rootKey, orglog.Entry{V: 1, N: 1, Prev: orglog.ZeroID, Op: orglog.OpGenesis, At: t0.Format(time.RFC3339), Body: body})
 	check(t, err)
 	e, err := orglog.Parse(line)
 	check(t, err)
-	l := &memberLog{t: t, o: o, log: orglog.New(e.ID())}
+	l := &memberLog{t: t, o: o, log: orglog.New(e.ID()), rec: rec}
 	check(t, l.log.Merge(line))
+	o.ml = l
 	return l
 }
 
@@ -81,6 +87,17 @@ func (l *memberLog) on(s crypto.Signer, op string, body any) []byte {
 // groups (its person added first when new).
 func (l *memberLog) add(leaf *x509.Certificate) {
 	l.t.Helper()
+	k, err := orglog.KeyID(leaf.PublicKey)
+	check(l.t, err)
+	st := l.log.State()
+	if _, held := st.Machines[k]; held { // enrol and enrolDir added it
+		return
+	}
+	for old, m := range st.Machines { // a name enrolled again under a new key: the old key leaves first
+		if m.Machine == leaf.Subject.CommonName {
+			l.sign(l.o.rootKey, orglog.OpMachineRemove, orglog.MachineRemove{Key: old})
+		}
+	}
 	p := PersonOf(leaf)
 	if p == "" {
 		p = "owner@acme.com" // a token-enrolled machine: the log names a person for every machine
@@ -114,6 +131,15 @@ func (l *memberLog) approvers(service, place string, persons ...string) {
 }
 
 func (l *memberLog) lines() [][]byte { return l.log.Lines() }
+
+// rotated is the recovery key's rotate entry to the organisation's
+// current root (testOrg.rotate).
+func (l *memberLog) rotated() {
+	l.t.Helper()
+	r, err := orglog.EncodeKey(l.o.rootKey.Public())
+	check(l.t, err)
+	l.sign(l.rec, orglog.OpRotate, orglog.Rotate{Root: r})
+}
 
 // write puts the log in dir's LogFile, as a member keeps it.
 func (l *memberLog) write(dir string) {
@@ -206,8 +232,8 @@ func TestOrgLogAdmitsOnlyLoggedKeys(t *testing.T) {
 	at := t0.Add(time.Minute)
 	ana, _ := o.person(t, "ana-1", "ana@acme.com", "ci")
 	rogue, _ := o.person(t, "rogue-1", "", "ci")
-	if _, err := o.ver.Check(rogue, o.iss, Peer{}, at); err != nil {
-		t.Fatalf("without a log the leaf's word admits (lane RH3 writes the log): %v", err)
+	if _, err := o.ver.Check(rogue, o.iss, Peer{}, at); err == nil { // lane RH3: no log held, no one admitted
+		t.Fatal("a machine holding no member log admitted a leaf")
 	}
 	l := o.memberLog(t)
 	l.add(ana)

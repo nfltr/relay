@@ -7,6 +7,8 @@
 package orgmachinetest
 
 import (
+	"bytes"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
 	"crypto/elliptic"
@@ -22,6 +24,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
+	"github.com/nfltr/relay/client/orglog"
 	"github.com/nfltr/relay/org/orgmachine"
 	"github.com/nfltr/relay/org/orgpki"
 )
@@ -60,7 +63,33 @@ func New(t testing.TB, now time.Time) *Org {
 	check(t, err)
 	iss, err := orgpki.Open(lines, ikey, func([]byte) error { return nil })
 	check(t, err)
-	return &Org{Issuer: iss, root: root, rootKey: rk, rec: rec, recKey: recKey}
+	o := &Org{Issuer: iss, root: root, rootKey: rk, rec: rec, recKey: recKey}
+	// The member log the issuer sequences (lane RH3): the root's genesis,
+	// recovery by recKey, and the owner a person.
+	_, other, err := ed25519.GenerateKey(rand.Reader)
+	check(t, err)
+	g, err := orgpki.MemberLogGenesis(rk, id, "test", [2]crypto.PublicKey{recKey.Public(), other.Public()}, now)
+	check(t, err)
+	check(t, iss.TakeMemberLog([][]byte{g}, func([]byte) error { return nil }))
+	o.logged(t, rk, orglog.OpPersonAdd, orglog.PersonAdd{Email: Owner}, now)
+	return o
+}
+
+// Owner is the person the log names for every machine Enrol enrols.
+const Owner = "owner@example.com"
+
+// logged is op signed by s on the issuer's head, appended.
+func (o *Org) logged(t testing.TB, s crypto.Signer, op string, body any, now time.Time) {
+	t.Helper()
+	ch := o.Issuer.MemberLog()
+	last, err := orglog.Parse(ch[len(ch)-1])
+	check(t, err)
+	first, err := orglog.Parse(ch[0])
+	check(t, err)
+	line, err := orgpki.SignLogEntry(s, first.ID(), last.ID(), last.N, op, body, now)
+	check(t, err)
+	_, err = o.Issuer.AppendLog(line, now)
+	check(t, err)
 }
 
 // Rotate is the owner's rotation at now: the recovery key certifies a new
@@ -78,6 +107,9 @@ func (o *Org) Rotate(t testing.TB, now time.Time) *x509.Certificate {
 	check(t, err)
 	check(t, o.Issuer.Rotate(cross, "test-2", nk, ik, Groups, now))
 	o.root, o.rootKey = cross, nk
+	r, err := orglog.EncodeKey(nk.Public())
+	check(t, err)
+	o.logged(t, o.recKey, orglog.OpRotate, orglog.Rotate{Root: r}, now) // the log follows the root
 	return cross
 }
 
@@ -93,15 +125,32 @@ func check(t testing.TB, err error) {
 // root, recovery, its certificate and key, and the issuer's CRL at now.
 func (o *Org) Enrol(t testing.TB, dir, name string, now time.Time, groups ...string) *x509.Certificate {
 	t.Helper()
-	tok, err := o.Issuer.MakeToken(name, groups, "m-"+name, time.Hour, now)
+	// The root's code for the owner's machine in groups, redeemed by the
+	// machine's own entry (lane RH3); a name enrolled again leaves first.
+	for k, m := range o.Issuer.MemberLogState().Machines {
+		if m.Machine == name {
+			o.logged(t, o.rootKey, orglog.OpMachineRemove, orglog.MachineRemove{Key: k}, now)
+		}
+	}
+	cpub, code, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
+	ck, err := orglog.EncodeKey(cpub)
+	check(t, err)
+	o.logged(t, o.rootKey, orglog.OpCode, orglog.Code{Key: ck, Person: Owner, Groups: append([]string{}, groups...), Expires: now.Add(time.Hour).UTC().Format(time.RFC3339)}, now)
 	_, key, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
 	csr, err := x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{Subject: pkix.Name{CommonName: name}}, key)
 	check(t, err)
-	req, err := orgpki.NewEnrolRequest(tok, csr)
+	mk, err := orglog.EncodeKey(key.Public())
 	check(t, err)
-	der, err := o.Issuer.Enrol(req, now)
+	ch := o.Issuer.MemberLog()
+	last, err := orglog.Parse(ch[len(ch)-1])
+	check(t, err)
+	first, err := orglog.Parse(ch[0])
+	check(t, err)
+	entry, err := orgpki.SignLogEntry(code, first.ID(), last.ID(), last.N, orglog.OpRedeem, orglog.Redeem{Key: mk, Machine: name}, now)
+	check(t, err)
+	der, _, err := o.Issuer.EnrolByLog(orgpki.EnrolRequest{CSR: csr, Entry: entry}, now)
 	check(t, err)
 	host, err := o.Issuer.HostCert(der, now)
 	check(t, err)
@@ -134,9 +183,11 @@ func (o *Org) PublishCRL(t testing.TB, now time.Time) {
 	check(t, err)
 	msg, err := json.Marshal(st)
 	check(t, err)
+	members := append(bytes.Join(o.Issuer.MemberLog(), []byte("\n")), '\n')
 	for _, d := range o.dirs {
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.CRLFile), der, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.StatusFile), msg, 0o600))
+		check(t, os.WriteFile(filepath.Join(d, orgmachine.LogFile), members, 0o600)) // the issuer's mailbox's (lane RH3)
 	}
 }
 

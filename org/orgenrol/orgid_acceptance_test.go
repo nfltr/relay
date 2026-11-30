@@ -26,6 +26,7 @@ import (
 // (client/orgid) of this repository.
 func TestIssuedMachineAcceptedByOrgID(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) { f.copy = true })
+	f.holdLog(t)
 	id, err := orgid.Load(f.dir)
 	check(t, err)
 	if id.OrgID() != f.org.id {

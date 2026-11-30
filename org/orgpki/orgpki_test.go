@@ -33,6 +33,7 @@ type org struct {
 	ver     *orgid.Verifier
 	groups  []string
 	rootCrt *x509.Certificate
+	vlog    *verLog // the member log the verifier holds (lane RH3: no log, no admission)
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {
@@ -122,7 +123,9 @@ func (o *org) enrol(t *testing.T, name string, groups ...string) (*x509.Certific
 	if err != nil {
 		t.Fatal(err)
 	}
-	return parse(t, der), k
+	c := parse(t, der)
+	o.admit(t, c)
+	return c, k
 }
 
 func (o *org) takeCRL(t *testing.T, at time.Time) {
@@ -674,7 +677,9 @@ func TestRotationOnlyByRecoveryKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := o.ver.Check(parse(t, der), o.iss.Cert(), orgid.Peer{Name: "web-1"}, at); err != nil {
+	renewed := parse(t, der)
+	o.admit(t, renewed)
+	if _, err := o.ver.Check(renewed, o.iss.Cert(), orgid.Peer{Name: "web-1"}, at); err != nil {
 		t.Fatalf("web-1 renewed under the new root: %v", err)
 	}
 	mt, _ := machineTemplate(o.iss.OrgID(), "web-1", []string{"web"}, "", Device{}, o.rootCrt, t0)
