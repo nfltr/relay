@@ -46,7 +46,18 @@
      BIND:rh.grantwho    ... the request's person is the session key's member entry's (=p)
      BIND:rh.grantsvc    ... the request's service is the one opened (=s)
      BIND:rh.apprall     ... the approval is over the whole request (lAppr, req)
-     BIND:rh.fresh       the issuer's freshness statement is required: none held refuses *)
+     BIND:rh.fresh       the issuer's freshness statement is required: none held refuses
+   The member log's checkpoint (lane CHECKPOINT; its lapse, newest-only
+   and holding what it names are state: MemberLog.tla Fresh, CpTakes): a
+   verifier takes one only under the root's or a delegated admin's
+   signature over all of it (query 9). Rows in client/orgid
+   checkpoint_bindings_test.go:
+     BIND:rh.cpsigner    the root or a delegated admin signs it; never the issuer key
+     BIND:rh.cporg       ... its organisation (=org)
+     BIND:rh.cphead      ... the head it names and its n (=h)
+     BIND:rh.cpiss       ... the CRL of issuers' number it names (=i)
+     BIND:rh.cpat        ... when it was signed (=t)
+     BIND:rh.cplife      ... its life (=l) *)
 
 free c: channel.
 
@@ -58,7 +69,7 @@ reduc forall m: bitstring, s: skey; getmsg(sign(m, s)) = m.
 fun aenc(bitstring, bitstring): bitstring.
 reduc forall m: bitstring, s: skey; adec(aenc(m, pk(s)), s) = m.
 
-const lDlg, lMember, lApprover, lRule, lFresh, lReq, lAppr, lGrant, lSess: bitstring.
+const lDlg, lMember, lApprover, lRule, lFresh, lReq, lAppr, lGrant, lSess, lCp: bitstring.
 const bob, carol, alice, h: bitstring.
 const mB, mC, mA: bitstring.          (* machine names *)
 const sv1, sv2: bitstring.            (* sv1 by grant, sv2 by rule *)
@@ -76,6 +87,8 @@ event ApproverNamed(bitstring, bitstring).                    (* service, person
 event AdmittedByRule(bitstring, bitstring, bitstring, bitstring, bitstring). (* p, m, key, g, s *)
 event AdmittedByGrant(bitstring, bitstring, bitstring, bitstring, bitstring). (* p, key, s, d, r *)
 event SessKey(bitstring, bitstring, bitstring).                (* p, key, the session secret *)
+event CpSigned(bitstring, bitstring, bitstring, bitstring, bitstring). (* org, head, issuers, at, life: the root or the admin signed it *)
+event CpTaken(bitstring, bitstring, bitstring, bitstring, bitstring).  (* ... a verifier took it *)
 
 (* A member's machine opens s: proves its key over the agent's challenge. *)
 let Client(k: skey) =
@@ -138,6 +151,25 @@ let AgentGrant =
       out(c, aenc(sk, pkp))
     )).
 
+(* The root and the admin sign checkpoints of what they hold (fresh
+   values: an honest signer's head, CRL of issuers number and clock). *)
+let Checkpointer(k: skey, o: bitstring) =
+  !(new hd: bitstring; new is: bitstring; new t: bitstring; new l: bitstring;
+    event CpSigned(o, hd, is, t, l);
+    out(c, sign((lCp, o, hd, is, t, l), k))).
+
+(* A verifier takes a checkpoint of its organisation o under a signer the
+   root delegated (the root included). *)
+let AgentCp(o: bitstring) =
+  !(in(c, (cp: bitstring, dp: bitstring, tin: bitstring));
+    let ck = pk(kroot) in                                                 (* NOT:cp-issuer *)
+    (* ONLY:cp-issuer *) let ck = pk(kiss) in
+    let (=lDlg, ak: bitstring) = checksign(dp, ck) in
+    let (=lCp, =o, hd: bitstring, is: bitstring, t: bitstring, l: bitstring) = checksign(cp, ak) in
+    let tt = t in                                                         (* NOT:cp-at-unbound *)
+    (* ONLY:cp-at-unbound *) let tt = tin in
+    event CpTaken(o, hd, is, tt, l)).
+
 (* 1. admission by a rule only for a key a delegated signer enrolled under
    that person, machine and group, by a rule the root signed *)
 query p: bitstring, m: bitstring, k: bitstring, g: bitstring, s: bitstring;
@@ -157,6 +189,12 @@ query p: bitstring, k: bitstring, x: bitstring; event(SessKey(p, k, x)) && attac
 query m: bitstring, k: bitstring; event(AdmittedByRule(bob, m, k, gDev, sv2)).
 query m: bitstring, k: bitstring; event(AdmittedByRule(carol, m, k, gDev, sv2)).
 query k: bitstring, d: bitstring, r: bitstring; event(AdmittedByGrant(bob, k, sv1, d, r)).
+(* 9. a checkpoint a verifier takes is one the root or a delegated admin
+   signed, every field (lane CHECKPOINT) *)
+query o: bitstring, hd: bitstring, is: bitstring, t: bitstring, l: bitstring;
+  event(CpTaken(o, hd, is, t, l)) ==> event(CpSigned(o, hd, is, t, l)).
+(* 10. witness: a checkpoint is taken (reads false) *)
+query o: bitstring, hd: bitstring, is: bitstring, t: bitstring, l: bitstring; event(CpTaken(o, hd, is, t, l)).
 
 process
   out(c, pk(kroot)); out(c, pk(kAd)); out(c, pk(kA)); out(c, pk(kB)); out(c, pk(kC));
@@ -167,4 +205,5 @@ process
   event Enrolled(carol, mC, pk(kC), gDev); out(c, sign((lMember, carol, mC, pk(kC), gDev), kAd));
   event ApproverNamed(sv1, alice); out(c, sign((lApprover, sv1, alice), kroot));
   event RuleSigned(gDev, sv2); out(c, sign((lRule, gDev, sv2), kroot));
-  (Client(kA) | Client(kB) | Client(kC) | Requester | Approver(alice, kA) | Approver(carol, kC) | AgentRule | AgentGrant)
+  (Client(kA) | Client(kB) | Client(kC) | Requester | Approver(alice, kA) | Approver(carol, kC) | AgentRule | AgentGrant
+   | Checkpointer(kroot, h) | Checkpointer(kAd, h) | AgentCp(h))
