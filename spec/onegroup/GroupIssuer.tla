@@ -1,150 +1,180 @@
 ---------------------------- MODULE GroupIssuer ----------------------------
 (***************************************************************************)
 (* One set of groups, the issuer's half (lane ONEGROUP-C1, 2026-11-27;     *)
-(* nfltr docs/decisions/one-group-2026-11-25.md). relay-server             *)
-(* spec/GroupMirror.tla models the relay's mirror and the peers by what    *)
-(* this layer guarantees: a member's groups in the signed map change only  *)
-(* by a root-signed move order (MovedOnlyAsked there), a move revokes the  *)
-(* member's old certificates in the CRL the status is signed with (its     *)
-(* Move and Sign: "status and CRL together"), and the issuer puts its      *)
-(* newest status again (Reput). This module checks those guarantees of the *)
-(* issuer itself (relay org/orgpki): its groups per name, the serials it   *)
-(* certified and their groups (OU), the CRLs it signs and the statuses it  *)
-(* signs, the root's orders it applies and the relay's wishes it must not. *)
+(* nfltr docs/decisions/one-group-2026-11-25.md), with the issuer as the   *)
+(* member log's sequencer, never its authority (lane RH3, 2026-11-30;      *)
+(* nfltr docs/decisions/root-held-membership-2026-11-28.md section 3).     *)
+(* A key's membership and groups are entries of the organisation's member  *)
+(* log (spec/rootheld/MemberLog.tla), signed by the root, an admin or a    *)
+(* one-shot key on the head they saw; the issuer appends an entry only on  *)
+(* its head (compare-and-set) and signs no entry. Its leaf certificates,   *)
+(* CRLs and statuses are freshness only: a leaf only for a key its log     *)
+(* admits, in the log's groups; a CRL listing every leaf of a key the log  *)
+(* removed or moved; a status that copies the log and is signed with that  *)
+(* CRL. relay-server spec/GroupMirror.tla models the relay's mirror by     *)
+(* these guarantees.                                                       *)
 (*                                                                         *)
-(* Abstracted: time and lifetimes (no certificate expires here: Enrol.tla  *)
-(* holds the lifetimes; an expired serial leaves the CRL and is no session *)
-(* either); one organisation; the signatures (spec/proverif/orggroup.pv:   *)
-(* an order is in Orders only when the root signed it); the put to the     *)
-(* relay (GroupMirror.tla Deliver, Lose, Reput).                            *)
+(* Abstracted: time and lifetimes (spec/enrol/Enrol.tla); one              *)
+(* organisation; which signer may sign which entry (MemberLog.tla: here a  *)
+(* signed entry is one some signer with the authority signed on the head  *)
+(* it names); the put to the relay (GroupMirror.tla Deliver, Lose, Reput). *)
 (***************************************************************************)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
-    M,          \* members
+    K,          \* machine keys
     G,          \* groups in the issuer's root-signed bound
-    Out,        \* a group outside the bound (an order may name it)
-    MaxSerial,  \* certificates per member
+    Out,        \* a group outside the bound (an entry may name it)
+    MaxLog,     \* entries appended
+    MaxCert,    \* leaves issued
     MaxCRL,     \* CRLs signed
     MaxStatus,  \* statuses signed
     Mutant      \* "none" or a bug put back (scripts/spec-onegroup.sh mutants)
 
 VARIABLES
-    groups,     \* the issuer's groups per member (nameRec.groups)
-    certs,      \* the groups of each certificate per member, in issue order
-    moved,      \* certs[m][1..moved[m]]: revoked by a move (nameRec.moved)
-    orders,     \* the root's signed orders <<m, k, gs>>: move m's k-th certificate into gs
-    applied,    \* the orders applied, in order (a sequence)
-    crls,       \* the CRLs signed: each the set <<m, k>> it lists
-    statuses,   \* the statuses signed: [num (its CRL), map, upto (certs per member then)]
-    moveDue     \* a move since the last CRL (Issuer.moveDue)
+    signed,     \* entries a signer signed: [e |-> entry, prev |-> the head (log length) it signed on]
+    log,        \* the issuer's log: the entries it appended, in order
+    certs,      \* the leaves it issued: [k, gs, at (the log length then)]
+    crls,       \* the CRLs signed: each the set of leaf indices it lists
+    statuses,   \* the statuses signed: [num (its CRL), at (log length), upto (leaves then)]
+    moveDue     \* an entry moved or removed a key since the last CRL
 
-vars == <<groups, certs, moved, orders, applied, crls, statuses, moveDue>>
+vars == <<signed, log, certs, crls, statuses, moveDue>>
 
 GS == {{g} : g \in G} \cup {{Out}}
 First == CHOOSE g \in G : TRUE
-\* The relay's unsigned wishes: any move of any certificate into any groups.
-Wishes == M \X (1..MaxSerial) \X GS
+Ops == {"add", "move", "remove"}
+Entries == [op : Ops, k : K, gs : GS]
+
+\* The log's state after its first n entries.
+Added(n, k) == \E i \in 1..n : log[i].op = "add" /\ log[i].k = k
+Removed(n, k) == \E i \in 1..n : log[i].op = "remove" /\ log[i].k = k
+Admits(n, k) == Added(n, k) /\ ~Removed(n, k)
+GroupsAt(n, k) ==
+    LET is == {i \in 1..n : log[i].k = k /\ log[i].op \in {"add", "move"}}
+    IN IF is = {} THEN {} ELSE log[CHOOSE i \in is : \A j \in is : j <= i].gs
+\* A valid entry on the head n (orglog: an add of a new key; a move or a
+\* removal of a key the log admits; a removed key never comes back).
+ValidAt(n, e) ==
+    CASE e.op = "add" -> ~Added(n, e.k)
+      [] e.op = "move" -> Admits(n, e.k) /\ e.gs # GroupsAt(n, e.k)
+      [] OTHER -> Admits(n, e.k) /\ e.gs = {First}
 
 TypeOK ==
-    /\ groups \in [M -> SUBSET (G \cup {Out})]
-    /\ \A m \in M : Len(certs[m]) \in 1..MaxSerial /\ moved[m] \in 0..Len(certs[m])
-    /\ orders \subseteq Wishes
+    /\ signed \subseteq [e : Entries, prev : 0..MaxLog]
+    /\ Len(log) <= MaxLog /\ \A i \in 1..Len(log) : log[i] \in Entries
+    /\ Len(certs) <= MaxCert
     /\ moveDue \in BOOLEAN
 
 Init ==
-    /\ groups = [m \in M |-> {First}]
-    /\ certs = [m \in M |-> <<{First}>>]   \* each member enrolled by a token
-    /\ moved = [m \in M |-> 0]
-    /\ orders = {}
-    /\ applied = <<>>
+    /\ signed = {}
+    /\ log = <<>>
+    /\ certs = <<>>
     /\ crls = <<{}>>
     /\ statuses = <<>>
     /\ moveDue = FALSE
 
-\* The owner asks on the root's machine (nfltr org approve, Touch ID): the
-\* root signs an order for m's newest certificate, the serial the status
-\* shows (orgpki.MoveOrder).
-Ask(m, k, gs) ==
-    /\ k = Len(certs[m]) /\ <<m, k, gs>> \notin orders   \* the status's serial (approve.go)
-    /\ orders' = orders \cup {<<m, k, gs>>}
-    /\ UNCHANGED <<groups, certs, moved, applied, crls, statuses, moveDue>>
+\* A signer with the authority (the root, an admin, a join's or redeem's
+\* one-shot key: orglog) signs an entry valid on the head it holds, the
+\* issuer's now; two may sign on one head (the second is stale once the
+\* first is appended: refused, it re-signs on the new head).
+SignEntry(e) ==
+    /\ Len(log) < MaxLog
+    /\ ValidAt(Len(log), e)
+    /\ [e |-> e, prev |-> Len(log)] \notin signed
+    /\ Cardinality({s \in signed : s.prev = Len(log)}) < 2
+    /\ signed' = signed \cup {[e |-> e, prev |-> Len(log)]}
+    /\ UNCHANGED <<log, certs, crls, statuses, moveDue>>
 
-\* Issuer.ApplyOrder of a move (order.go applyMove): only the root's
-\* order, of a certificate of the member's not moved already, into groups
-\* within the bound and not its own. Mutants: move-without-order (a
-\* wish), move-replayed (a moved certificate's order), move-outside-bound.
-Apply(m, k, gs) ==
-    /\ \/ <<m, k, gs>> \in orders
-       \/ Mutant = "move-without-order"
-    /\ k <= Len(certs[m])
-    /\ k > moved[m] \/ Mutant = "move-replayed"
-    /\ gs \subseteq G \/ Mutant = "move-outside-bound"
-    /\ gs # groups[m]
-    /\ groups' = [groups EXCEPT ![m] = gs]
-    /\ moved' = [moved EXCEPT ![m] = Len(certs[m])]
-    /\ applied' = Append(applied, <<m, k, gs>>)
-    /\ moveDue' = TRUE
-    /\ UNCHANGED <<certs, orders, crls, statuses>>
+\* Issuer.AppendLog (orglog.Log.Append): the compare-and-set. An entry is
+\* appended only on the head it was signed on; a stale one is refused with
+\* the newer entries (the signer re-signs). Mutants: append-stale (an
+\* entry appended on another head than it was signed on: the issuer
+\* reorders it, as after a removal), issuer-signs-entry (an entry no
+\* signer signed: the issuer as the authority).
+AppendEntry(e) ==
+    /\ Len(log) < MaxLog
+    /\ \/ [e |-> e, prev |-> Len(log)] \in signed
+       \/ Mutant = "append-stale" /\ \E s \in signed : s.e = e /\ s.prev < Len(log)
+       \/ Mutant = "issuer-signs-entry"
+    /\ ValidAt(Len(log), e) \/ Mutant = "issuer-signs-entry"
+    /\ log' = Append(log, e)
+    /\ moveDue' = (moveDue \/ e.op \in {"move", "remove"})
+    /\ UNCHANGED <<signed, certs, crls, statuses>>
 
-\* Issuer.Renew (the keeper's, at once when its certificate is listed:
-\* orgmachine RenewDue), or a rebind token's enrolment: any certificate of
-\* m, a moved one too, is followed by one in m's groups now. Mutant
-\* renew-old-groups (the groups the token or the old certificate carried:
-\* the rebind token's bug, rebind-token-groups in Go).
-Renew(m, k) ==
-    /\ k <= Len(certs[m]) /\ Len(certs[m]) < MaxSerial
-    /\ certs' = [certs EXCEPT ![m] = Append(@, IF Mutant = "renew-old-groups" THEN certs[m][k] ELSE groups[m])]
-    /\ UNCHANGED <<groups, moved, orders, applied, crls, statuses, moveDue>>
+\* Issuer.Enrol (a join's or redeem's key, after its entry), Issuer.Renew
+\* (the keeper's): a leaf for key k in the log's groups now. Mutants:
+\* leaf-unlogged-key (a key no entry added), leaf-removed-key (a key the
+\* log removed), renew-old-groups (its last leaf's groups),
+\* leaf-outside-bound (groups outside the issuer's bound).
+Issue(k) ==
+    LET n == Len(log)
+        last == {i \in 1..Len(certs) : certs[i].k = k}
+        gs == IF Mutant = "renew-old-groups" /\ last # {}
+              THEN certs[CHOOSE i \in last : \A j \in last : j <= i].gs
+              ELSE GroupsAt(n, k)
+    IN
+    /\ Len(certs) < MaxCert
+    /\ \/ Admits(n, k)
+       \/ Mutant = "leaf-unlogged-key"
+       \/ Mutant = "leaf-removed-key" /\ Added(n, k)
+    /\ gs \subseteq G \/ Mutant = "leaf-outside-bound"
+    /\ certs' = Append(certs, [k |-> k, gs |-> gs, at |-> n])
+    /\ UNCHANGED <<signed, log, crls, statuses, moveDue>>
 
-\* Issuer.CRL: every moved certificate. Mutant move-keeps-old-cert.
+\* A leaf the log no longer backs: its key removed or in other groups now.
+Stale(i) == ~Admits(Len(log), certs[i].k) \/ certs[i].gs # GroupsAt(Len(log), certs[i].k)
+
+\* Issuer.CRL: every leaf the log no longer backs. Mutants
+\* move-keeps-old-cert (a moved key's leaves left out), removal-not-listed
+\* (a removed key's leaves left out).
 CRL ==
     /\ Len(crls) < MaxCRL
-    /\ crls' = Append(crls, IF Mutant = "move-keeps-old-cert" THEN {}
-                            ELSE {<<m, k>> \in M \X (1..MaxSerial) : k <= moved[m]})
+    /\ crls' = Append(crls, {i \in 1..Len(certs) :
+                  /\ Stale(i)
+                  /\ ~(Mutant = "move-keeps-old-cert" /\ Admits(Len(log), certs[i].k))
+                  /\ ~(Mutant = "removal-not-listed" /\ ~Admits(Len(log), certs[i].k))})
     /\ moveDue' = FALSE
-    /\ UNCHANGED <<groups, certs, moved, orders, applied, statuses>>
+    /\ UNCHANGED <<signed, log, certs, statuses>>
 
-\* Issuer.SignedStatus: the map and the last CRL, refused while a move
-\* waits for one (ErrCRLDue). Mutant status-before-crl.
+\* Issuer.SignedStatus: a copy of the log signed with the last CRL, refused
+\* while a move or a removal waits for one (ErrCRLDue). Mutant
+\* status-before-crl.
 Sign ==
     /\ Len(statuses) < MaxStatus
     /\ ~moveDue \/ Mutant = "status-before-crl"
-    /\ statuses' = Append(statuses, [num |-> Len(crls), map |-> groups, upto |-> [m \in M |-> Len(certs[m])]])
-    /\ UNCHANGED <<groups, certs, moved, orders, applied, crls, moveDue>>
+    /\ statuses' = Append(statuses, [num |-> Len(crls), at |-> Len(log), upto |-> Len(certs)])
+    /\ UNCHANGED <<signed, log, certs, crls, moveDue>>
 
 Next ==
-    \/ \E m \in M, k \in 1..MaxSerial, gs \in GS : Ask(m, k, gs) \/ Apply(m, k, gs)
-    \/ \E m \in M, k \in 1..MaxSerial : Renew(m, k)
+    \/ \E e \in Entries : SignEntry(e) \/ AppendEntry(e)
+    \/ \E k \in K : Issue(k)
     \/ CRL \/ Sign
 
 Spec == Init /\ [][Next]_vars
 
 -----------------------------------------------------------------------------
-Range(s) == {s[i] : i \in DOMAIN s}
+\* Every entry of the log is one a signer signed on exactly the head it
+\* follows: the issuer orders, never authors or reorders.
+LogOnlySigned == \A i \in 1..Len(log) : [e |-> log[i], prev |-> i - 1] \in signed
 
-\* A member's groups in a signed status change only by an order the root
-\* signed (GroupMirror.tla MovedOnlyAsked, the issuer's half).
-MovedOnlyAsked == \A v \in 2..Len(statuses) : \A m \in M :
-    statuses[v].map[m] # statuses[v-1].map[m] =>
-        \E k \in 1..MaxSerial : <<m, k, statuses[v].map[m]>> \in orders
+\* A leaf only for a key the log admitted when it was issued, in the
+\* log's groups then (the issuer admits nothing the log does not).
+LeafLogged == \A i \in 1..Len(certs) :
+    Admits(certs[i].at, certs[i].k) /\ certs[i].gs = GroupsAt(certs[i].at, certs[i].k)
 
-\* Every status is signed with a CRL listing each certificate the member
-\* held then whose groups are not the status's (GroupMirror.tla Move and
-\* Sign: the old serial revoked in the CRL signed with the status).
-StatusWithItsCRL == \A v \in 1..Len(statuses) : \A m \in M : \A k \in 1..statuses[v].upto[m] :
-    certs[m][k] # statuses[v].map[m] => <<m, k>> \in crls[statuses[v].num]
+\* Every leaf's groups are within the issuer's bound.
+InBound == \A i \in 1..Len(certs) : certs[i].gs \subseteq G
 
-\* An order is applied at most once (a replay moves nothing back).
-AppliedOnce == \A i, j \in DOMAIN applied : i < j => applied[i] # applied[j]
-
-\* Every group a status places a member in is within the issuer's bound.
-InBound == \A v \in 1..Len(statuses) : \A m \in M : statuses[v].map[m] \subseteq G
+\* Every status is signed with a CRL listing every leaf issued by then
+\* that the log at the status no longer backs (a removed or moved key's).
+StatusWithItsCRL == \A v \in 1..Len(statuses) : \A i \in 1..statuses[v].upto :
+    LET n == statuses[v].at IN
+    (~Admits(n, certs[i].k) \/ certs[i].gs # GroupsAt(n, certs[i].k)) => i \in crls[statuses[v].num]
 
 -----------------------------------------------------------------------------
 \* Witnesses (each must be violated: the configuration reaches it).
-W_Moved == ~(\E v \in 1..Len(statuses) : \E m \in M : statuses[v].map[m] # {First})
-W_RenewedInto == ~(\E m \in M : \E k \in 1..Len(certs[m]) : k > moved[m] /\ moved[m] > 0 /\ certs[m][k] # {First})
-W_MovedBack == ~(\E m \in M : Len(applied) >= 2 /\ groups[m] = {First})
-W_WishRefused == ~(\E w \in Wishes : w \notin orders /\ Len(applied) > 0)
+W_Moved == ~(\E i \in 1..Len(certs) : certs[i].gs # {First})
+W_Removed == ~(\E v \in 1..Len(statuses) : \E i \in 1..statuses[v].upto : i \in crls[statuses[v].num] /\ ~Admits(statuses[v].at, certs[i].k))
+W_StaleRefused == ~(\E s \in signed : s.prev < Len(log) /\ ~\E i \in 1..Len(log) : log[i] = s.e /\ i = s.prev + 1)
 =============================================================================

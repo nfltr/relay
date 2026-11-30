@@ -1,9 +1,8 @@
 # <mutant> <property> [cfg]: TLC with that Mutant must report <property>
 # violated (scripts/spec-grant.sh mutants).
-issuer-no-replay-set ApprovalOnce
-issuer-any-approver GrantMatchesApproval
-self-approve GrantMatchesApproval
-dur-from-request GrantMatchesApproval
+issuer-grants ApprovedOnly
+agent-any-approver ApprovedOnly
+self-approve ApprovedOnly
 agent-any-principal GrantedOnly
 agent-any-service GrantedOnly
 agent-no-expiry-check ExpiryBound
@@ -13,4 +12,3 @@ agent-no-rev-check RevokeBound
 revoke-refuses-only RevokeBound
 stale-list-admits RevokeBound
 stale-list-keeps RevokeBound
-issuer-signs-denied DenyFinal

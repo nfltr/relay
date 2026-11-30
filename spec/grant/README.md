@@ -26,22 +26,42 @@ config, every mutant, every witness, `-coverage 1` and the rejected trace
 fixtures. `scripts/spec-grant.sh traces` (in `make spec-traces`): the
 tests' traces.
 
+## The issuer as the member log's sequencer (lane RH3, 2026-11-30)
+
+nfltr `docs/decisions/root-held-membership-2026-11-28.md` section 3: the
+issuer signs nothing that admits. `Grant.tla` now models the approval as
+the grant: the approver's machine signs the request (who, service,
+`until`), the serving agent checks it against the service's approvers in
+its own copy of the member log (the root's `approvers` entry), and the
+issuer only lists a revoked or denied request on its CRL (deny only).
+`IssuerSigns` is a hosted issuer taken over, signing grants of its own:
+the agent must take nothing of them (`ApprovedOnly`, mutant
+`issuer-grants`). The issuer's replay set (`ApprovalOnce`,
+`issuer-no-replay-set`), its authority check (`GrantMatchesApproval`,
+`issuer-any-approver`, `dur-from-request`) and `DenyFinal`
+(`issuer-signs-denied`: a denial is now a listing, `RevokeBound`) are
+gone with the issuer's grant signature: the approval names its own
+`until`, so a replay neither doubles nor extends access. The Go issuer
+path (`orgpki` `grantAnswer`) and its trace (`TraceGrant.tla`, which
+still checks the issuer-signed grant) are deleted in a later step (lane
+RH3's report names what is left).
+
 ## Invariants and properties
 
 | property | means | mutants that break it |
 |---|---|---|
-| GrantedOnly | every open session is its grant's principal and service | `agent-any-principal`, `agent-any-service` |
-| ExpiryBound | no session is open at or past its grant's `until` | `agent-no-expiry-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
-| RevokeBound | a revoked grant's sessions end within `CrlLife` of the revoke, whatever the relay withholds | `agent-no-rev-check`, `revoke-refuses-only`, `stale-list-admits`, `stale-list-keeps` |
-| ApprovalOnce | an approval yields at most one grant: a replay neither doubles nor extends access | `issuer-no-replay-set` |
-| DenyFinal | a request an approver denied (`nfltr access deny`, the request's final answer) is never granted, whatever approval the relay replays | `issuer-signs-denied` |
-| GrantMatchesApproval | every grant is exactly the request (principal, service, duration) an authorised approver other than the requester signed | `issuer-any-approver`, `self-approve`, `dur-from-request` |
+| GrantedOnly | every open session is its approval's principal and service | `agent-any-principal`, `agent-any-service` |
+| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log, not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
+| ExpiryBound | no session is open at or past its approval's `until` | `agent-no-expiry-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
+| RevokeBound | a revoked or denied request's sessions end within `CrlLife` of the revoke, whatever the relay withholds | `agent-no-rev-check`, `revoke-refuses-only`, `stale-list-admits`, `stale-list-keeps` |
 | SessionsEnd (liveness, `GrantLive.cfg`, fair clock) | every grant session ends by the agent's timer, not the client | `expiry-refuses-only` |
 
 Witnesses (each must be violated): `WitnessOpened`,
 `WitnessExpiredClosed`, `WitnessRevokedClosed`, `WitnessStaleClosed`,
-`WitnessTwoGrants` (two grants for one principal and service: an
-extension is a new request), `WitnessDenied`.
+`WitnessTwoApprovals` (two approvals for one principal and service),
+`WitnessIssuerSigned` (the issuer's own grant exists, and is refused).
+`Grant.cfg`: 3,845,674 distinct states, 14 s; all 12 mutants caught;
+every witness reached; `-coverage 1` every action.
 
 ## Environment assumptions
 

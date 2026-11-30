@@ -30,7 +30,7 @@ leaves every group, so groups add no state here.
 | AuthorizedActs | every act in the log was one its actor's role allowed: the owner anything, an admin invites, offboards and cancels the invites of members only | `admin-invites-admin`, `admin-changes-role`, `admin-offboards-admin`, `admin-cancels-admin` |
 | AdminsByOwner | every admin was made one by an owner's invite or role change | `role-from-request` (the join takes the role from the request), `role-unlogged` |
 | JoinNeedsInvite | no person without an open invite: a sign-in alone enrols no one | `idp-alone-enrols` |
-| NoOrphan | a machine of a removed person holds no live credential (certificate, relay credential, address) | `offboard-misses-machine`, `code-outlives-offboard` (a machine code made before the offboard redeemed after it) |
+| NoOrphan | a machine of a removed person holds no live credential (certificate, relay credential, address) | `offboard-misses-machine`, `code-outlives-offboard` (a machine code made before the offboard redeemed after it), `append-stale` (lane RH3: the issuer appends a redeem signed before the person's removal after it, reordering the removal before the join) |
 | ReachBound | Bound after an offboard or a machine's revoke: no session of the machine, its relay credential revoked, its addresses ended | `relay-not-filed`, `no-fail-closed` (a verifier keeps admitting on a lapsed CRL), `relay-persons-only` (the relay applies only removed persons' person rows: a code's machine, or one machine revoked, keeps its relay credential; the relay before lane ONEREVOKE), `relay-ids-only` (a joined device revoked alone is missed), `revoke-no-cut` (the credential deleted, the open link left: its sessions and addresses stay) |
 | RevokedNoLive | a revoked machine's certificate and relay credential are both ended in the one act | `revoke-relay-only` (`nfltr machines revoke` before lane ONEREVOKE: the account machine deleted, the organisation certificate live) |
 | NoGrantOfRemoved | no grant in force is held or was approved by a removed person | `removal-keeps-grants`, `removal-keeps-approvals` |
@@ -45,10 +45,10 @@ Witnesses (each must be violated, the state reachable): `WitnessJoined`,
 session still open before the CRL reaches its verifier),
 `WitnessOffboardReached`, `WitnessLostLaptop` (one machine of a person
 still in the organisation revoked at the relay, its address ended),
-`WitnessGranted`, `WitnessReinvited` (an invite cancelled, the person
+`WitnessGranted`, `WitnessStale` (a join or redeem signed on a head the log moved past), `WitnessReinvited` (an invite cancelled, the person
 invited again and joined; lane PEOPLE7). `-coverage 1` shows every action taken.
 
-Results (2026-11-29, lane PEOPLE7, the cancel added): 1,682,148 distinct
+Results (2026-11-30, lane RH3, the issuer as the member log's sequencer: joins and redeems signed on a head and appended by compare-and-set): 1,753,806 distinct states, every invariant holds; all 21 mutants caught (new: `append-stale`); all 10 witnesses reached; every action taken. (2026-11-29, lane PEOPLE7, the cancel added): 1,682,148 distinct
 states, every invariant holds; all 20 mutants caught; all 9 witnesses
 reached; every action taken. (2026-11-28, lane ONEREVOKE, `People.cfg`: owner and two people,
 two machines, MaxTime 2, Bound 1): 211,326 distinct states, every
@@ -62,8 +62,11 @@ apply, the one-machine revoke and the grants were modelled.)
 |---|---|
 | Invite | an owner (any role) or an admin (member) invites a new person |
 | Cancel | the owner, or an admin for a member's invite, cancels a person's open invite: void, its join refused, the person can be invited again (one cancel a run, the state small) |
-| Join | the person's device signs in and proves the invite: a person with the invite's role, its first machine |
-| Mint, Redeem | a person makes a machine code; a new machine redeems it (the issuer checks the person's status when it answers) |
+| SignJoin | the person's device signs in and signs a `join` entry with the invite's one-shot key on the log head it holds (lane RH3) |
+| AppendJoin | the issuer, the member log's sequencer, appends the join only on the head it was signed on (`Issuer.AppendLog`, `orglog.Log.Append`'s compare-and-set): a person with the invite's role, its first machine |
+| Mint, SignRedeem | a person makes a machine code; a new machine signs a `redeem` entry with the code's key on the head it holds, valid only while the code's person is active |
+| AppendRedeem | the issuer appends the redeem on its head and certifies the machine |
+| Stale | the issuer refuses an entry signed on another head (`orglog.ErrStale`, with the newer entries): the device catches up and signs again, or may no longer |
 | Serve, Open | a machine serves an nf1 address through the relay; a verifier admits a session of a machine |
 | Approve | an approver grants a holder access (Grant.tla, abstracted to the pair) |
 | ChangeRole | the owner (the root's approval) makes a member an admin or back |
@@ -78,6 +81,7 @@ apply, the one-machine revoke and the grants were modelled.)
 | assumption | source |
 |---|---|
 | the issuer's log is a single writer: an offboard and a redemption are ordered | org/orgissuer (one log, one lock); `spec/orgmove/OrgHolds.tla` |
+| the member log's entries are signed over their `prev` (the head); the issuer appends one only on that head, so a pending join or redeem is independent of acts that append nothing (Mint, Serve, Open, Approve, Reach, Tick wait while one is pending: the state stays small) | relay `client/orglog` `Log.Append`; `spec/rootheld/MemberLog.tla` `StaleSign`, `Append1` |
 | a verifier ends a session by the CRL's NextUpdate when no newer CRL arrives (fail closed) | `spec/enrol/Enrol.tla` RevocationBound, RFC 5280 §5.1.2.5 |
 | the issuer serves (`nfltr org serve`): it puts its signed status at once on a change (the directory's notice), and the relay carries each put to the accounts service as it keeps it, so the relay's apply happens within the bound; the apply itself is code (relay-server `PersonEnrol.tla`), modelled in `RelayCut` | `org/orgenrol` `watchDir`, `putStatus`; relay-server `org_status_people.go`; `spec/enrol/RevokePush.tla` |
 | the relay routes an nf1 open only to a live agent record; a revoked machine's cut ends its record, so the addresses it served end with it | relay-core `core/directory` (the nf1 index pruned with the record); nfltr `docs/decisions/nf1-rendezvous-2026-11-13.md` |
