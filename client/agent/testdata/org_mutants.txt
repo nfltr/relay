@@ -44,7 +44,7 @@ portmap-cache-refusal | direct_portmap.go | 		if errors.Is(err, errSilent) { | 	
 # client's check of the negotiated protocol, the agent's choice, its OU and
 # publish checks, the start check, the hard cut (no protocol, no session).
 client-no-alpn-check | service_alpn.go | 		return checkNegotiated(cs, proto) | 		return nil | TestServiceModelBindings
-agent-no-alpn-check | org.go | 		NextProtos:             bind.protos(cert), | 		NextProtos:             nil, | TestServiceModelBindings
+agent-no-alpn-check | org.go | 	protos := bind.protos(cert) | 	protos := []string(nil) | TestServiceModelBindings
 agent-no-alpn-check | org.go | 			if cs.NegotiatedProtocol == "" { | 			if false { | TestServiceModelBindings
 no-protocol-accepted | org.go | 			if cs.NegotiatedProtocol == "" { | 			if false { | TestServiceModelBindings
 agent-no-publish-check | service_alpn.go | 		if g != "" && g == b.group { | 		if g != "" { | TestServiceModelBindings
@@ -99,3 +99,4 @@ switched-buffered | org_identity.go | 			_, err := io.Copy(out, br) // each read
 audit-no-bytes | org.go | 		e.In, e.Out = tc.Bytes() | 		_ = tc | TestOrgSessionAudited
 audit-no-revoke-reason | org.go | 				cut(orgaudit.ReasonRevoked) | 				cut(orgaudit.ReasonExpiry) | TestOrgSessionAudited
 audit-not-ended | org.go | 		end(e) | 		_ = end | TestOrgSessionAudited
+no-gossip-recheck | org.go | 		u, err := p.org.CheckClient(adm.certs, p.services, time.Now()) | 		u, err := adm.until, error(nil) | TestOrgSessionHeadExchange

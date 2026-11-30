@@ -779,3 +779,33 @@ func (m *Machine) Hold(until time.Time, changed <-chan struct{}, check func(now 
 		}
 	}
 }
+
+// Gossip is m's member-log head and CRL of issuers (orgid.ExchangeHeads,
+// a session's head exchange: lane RH2).
+func (m *Machine) Gossip() orgid.Gossip {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.ver.Gossip(m.issuers)
+}
+
+// GossipLines are the entries of m's log a peer at head may lack.
+func (m *Machine) GossipLines(head string, n uint64) [][]byte { return m.ver.GossipLines(head, n) }
+
+// TakeGossip takes a session peer's entries and CRL of issuers (only what
+// the root or an admin signed counts), keeps them (log.jsonl,
+// issuers.crl) and signals Changed, so open sessions are checked again.
+func (m *Machine) TakeGossip(lines [][]byte, issuers []byte) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	logFile, newIssuers, changed, err := orgid.KeepGossip(m.dir, m.ver, lines, issuers, m.issuers)
+	if logFile != nil {
+		m.logFile = logFile
+	}
+	if newIssuers {
+		m.issuers = issuers
+	}
+	if changed {
+		m.signal()
+	}
+	return changed, err
+}
