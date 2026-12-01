@@ -310,9 +310,15 @@ func (v *Verifier) LogLines() [][]byte {
 // log's entry for it (step 4: else ErrLogDisagrees); the machine is the
 // entry's. A leaf that names no person agrees with the entry's person (a
 // machine the issuer enrolled by a token, before lane RH3: the log gives
-// every machine a person). ok and nil without a log. Callers hold mu.
-func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, error) {
-	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one
+// every machine a person). Without a log: nil, nil under an issuer
+// certificate of an organisation from before the log (NamesMemberLog
+// false: the issuer's certificate admits, as before it; lane LOGMIGRATE),
+// else ErrNoMemberLog. Callers hold mu.
+func (v *Verifier) logAdmits(leaf, iss *x509.Certificate) (*orglog.Machine, string, error) {
+	if v.log == nil {
+		if !NamesMemberLog(iss) { // MemberLog.tla PreLogMode: the root's certificate, never the relay's or the issuer's word
+			return nil, "", nil
+		}
 		return nil, "log", fmt.Errorf("%s: %w", leaf.Subject.CommonName, ErrNoMemberLog)
 	}
 	key, err := orglog.KeyID(leaf.PublicKey)
@@ -527,13 +533,15 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 			return Checked{}, "chain", fmt.Errorf("URI SAN %s is outside the organisation %s", u, v.orgID)
 		}
 	}
-	logged, why, err := v.logAdmits(leaf)
+	logged, why, err := v.logAdmits(leaf, iss)
 	if err != nil {
 		return Checked{}, why, err
 	}
-	cpUntil, err := v.fresh(now)
-	if err != nil {
-		return Checked{}, "checkpoint", err
+	cpUntil := time.Time{}
+	if v.log != nil { // a checkpoint is of a log: none before it
+		if cpUntil, err = v.fresh(now); err != nil {
+			return Checked{}, "checkpoint", err
+		}
 	}
 	person, app := PersonOf(leaf), AppOf(leaf)
 	if logged != nil { // the log's word: name and groups agree, the person is the entry's
@@ -559,7 +567,7 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 		return Checked{}, "revoked", fmt.Errorf("%s is revoked", leaf.Subject.CommonName)
 	}
 	until := crl.next
-	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick)
+	if v.log != nil && cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick)
 		until = cpUntil
 	}
 	for _, c := range chains[0] { // the leaf, its issuer, the root: a stolen issuer key signs a leaf past its own NotAfter (OrgHosted.tla DelegationBound)

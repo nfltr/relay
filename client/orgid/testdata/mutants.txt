@@ -84,7 +84,7 @@ clock-unchecked | verify.go | 	if now.Add(clockSkew).Before(v.seen) { | 	if fals
 rules-below-floor | policy.go | 	if r.floorRoot == Fingerprint(h.root) && (h.policy.Number < r.floorNum || h.at.Before(r.floorAt)) { | 	if false { | TestMarksHoldAcrossARestart
 seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.seen | TestMarksHoldAcrossARestart
 # Lane RH2, root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
-log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
+log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf, iss) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
 approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), m.Person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
@@ -105,5 +105,9 @@ ignore-lapse | verify.go | 	case !now.Before(v.cp.Until()): | 	case false: | Tes
 no-checkpoint-admits | verify.go | 	case v.cp == nil: | 	case false && v.cp == nil: | TestCheckpointLapseRefuses
 cp-without-issuers | verify.go | 	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) { | 	if n := c.IssuersNumber(); false && n.Sign() > 0 { | TestCheckpointWithheldIssuerRevocation
 cp-older-replaces | verify.go | 	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil { | 	if false { | TestCheckpointLapseRefuses
-cp-until-uncapped | verify.go | 	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
+cp-until-uncapped | verify.go | 	if v.log != nil && cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
 admin-unchecked | grant.go | 	_, admin := st.Admins[key] | 	admin := true | TestAdminOrOwnerApprovesAny
+# Lane LOGMIGRATE (spec/rootheld/MemberLog.tla PreLogMode): a machine holding no log admits by the
+# issuer's certificate only when the root's issuer certificate names no member log, and never once it holds one.
+relay-no-log | verify.go | 		if !NamesMemberLog(iss) { // MemberLog.tla PreLogMode: the root's certificate, never the relay's or the issuer's word | 		if true { | TestPreLogOnlyUnderTheRootsWord
+prelog-with-log | verify.go | 	logged, why, err := v.logAdmits(leaf, iss) | 	logged, why, err := v.logAdmits(leaf, iss); if v.log != nil && !NamesMemberLog(iss) { logged, why, err = nil, "", nil } | TestPreLogEndsWithTheLog

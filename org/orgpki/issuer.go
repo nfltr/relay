@@ -1065,7 +1065,7 @@ func (i *Issuer) checkpoint(root crypto.Signer, now time.Time) error {
 func (i *Issuer) RenewIssuer(root crypto.Signer, groups []string, now time.Time) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	c, err := CertifyIssuer(i.root, root, i.key.Public().(ed25519.PublicKey), groups, now)
+	c, err := CertifyIssuer(i.root, root, i.key.Public().(ed25519.PublicKey), groups, now, i.logOpts()...)
 	if err != nil {
 		return err
 	}
@@ -1097,7 +1097,7 @@ func (i *Issuer) Rotate(cross *x509.Certificate, label string, newRoot crypto.Si
 	if err != nil {
 		return err
 	}
-	c, err := CertifyIssuer(cross, newRoot, newKey.Public().(ed25519.PublicKey), groups, now)
+	c, err := CertifyIssuer(cross, newRoot, newKey.Public().(ed25519.PublicKey), groups, now, i.logOpts()...)
 	if err != nil {
 		return err
 	}
