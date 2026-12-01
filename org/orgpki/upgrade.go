@@ -8,7 +8,7 @@ package orgpki
 // docs/decisions/root-held-membership-2026-11-28.md section 15): the
 // root's genesis, the owner and every person of a live machine, and a
 // machine-add of every live name of the issuer's roster with the key of
-// its newest leaf. nfltr org init --upgrade signs it on the root's machine.
+// its newest leaf. nfltr org init signs it on the root's machine.
 
 import (
 	"cmp"

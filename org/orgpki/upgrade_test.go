@@ -37,8 +37,8 @@ func TestRosterLogCarriesTheLiveMembers(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.takeCRL(t, t0)
-	if _, err := o.ver.Check(web, o.iss.Cert(), orgid.Peer{}, t0); err == nil || !strings.Contains(err.Error(), orgid.UpgradeCommand) {
-		t.Fatalf("no log: %v, want the fix %q named", err, orgid.UpgradeCommand)
+	if _, err := o.ver.Check(web, o.iss.Cert(), orgid.Peer{}, t0); err == nil || !strings.Contains(err.Error(), orgid.StartLogCommand) {
+		t.Fatalf("no log: %v, want the fix %q named", err, orgid.StartLogCommand)
 	}
 
 	r := o.iss.Roster(t0)

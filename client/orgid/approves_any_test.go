@@ -53,7 +53,7 @@ func TestAdminOrOwnerApprovesAny(t *testing.T) {
 	for _, admin := range []bool{false, true} {
 		t.Run(map[bool]string{false: "a server of the owner", true: "the owner's own machine, an admin"}[admin], func(t *testing.T) {
 			g := newGrantOrg(t)
-			desk, k := g.o.person(t, "desk", "", "ci") // made before people: org init --upgrade files it under the owner
+			desk, k := g.o.person(t, "desk", "", "ci") // made before people: org init files it under the owner
 			g.l.addAs(desk, "desk", "owner@"+Domain(g.o.orgID), []string{"ci"})
 			if admin {
 				key, err := orglog.EncodeKey(desk.PublicKey)

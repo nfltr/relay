@@ -278,20 +278,10 @@ func CrossSign(recovery *x509.Certificate, recoveryKey ed25519.PrivateKey, newRo
 	return create(t, recovery, newRoot, recoveryKey)
 }
 
-// IssuerOption is an option of CertifyIssuer.
-type IssuerOption func(*x509.Certificate)
-
-// WithoutMemberLog leaves out the member-log marker (orgid.NamesMemberLog):
-// the renewal of an issuer of an organisation from before the log that
-// holds none yet, whose machines then still admit by the issuer's
-// certificates (lane LOGMIGRATE), and tests of one.
-func WithoutMemberLog() IssuerOption { return func(t *x509.Certificate) { t.URIs = nil } }
-
 // CertifyIssuer is the owner's policy for the issuer, signed by the root
 // primary: names under the organisation's domain only, the groups it may
-// issue, IssuerLife, and the root's word that the organisation keeps a
-// member log (orgid.MemberLogURI) unless WithoutMemberLog.
-func CertifyIssuer(root *x509.Certificate, rootSigner crypto.Signer, issuer ed25519.PublicKey, groups []string, now time.Time, opts ...IssuerOption) (*x509.Certificate, error) {
+// issue, IssuerLife.
+func CertifyIssuer(root *x509.Certificate, rootSigner crypto.Signer, issuer ed25519.PublicKey, groups []string, now time.Time) (*x509.Certificate, error) {
 	orgID, err := orgid.OrgIDOfRoot(root)
 	if err != nil {
 		return nil, err
@@ -313,10 +303,6 @@ func CertifyIssuer(root *x509.Certificate, rootSigner crypto.Signer, issuer ed25
 		// URI SANs (machine and app ids) too: the DNS constraint does not
 		// cover them (finding F1, docs/decisions/app-device-identity-2026-11-16.md).
 		PermittedURIDomains: []string{orgid.Domain(orgID)},
-		URIs:                []*url.URL{orgid.MemberLogURI(orgID)},
-	}
-	for _, o := range opts {
-		o(t)
 	}
 	return create(t, root, issuer, rootSigner)
 }
