@@ -94,7 +94,7 @@ func TestPersonlessApproverIsToldWhatToRun(t *testing.T) {
 	at := t0.Add(time.Minute)
 	r := o.ask(t, "req-00000001", time.Hour, at)
 	_, err := o.act(t, &o.crm, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest}, at)
-	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), `""`) || !strings.Contains(err.Error(), "nfltr org init --upgrade") {
-		t.Fatalf("crm (no person) approves: %v, want refused naming nfltr org init --upgrade", err)
+	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), `""`) || !strings.Contains(err.Error(), "nfltr org init") {
+		t.Fatalf("crm (no person) approves: %v, want refused naming nfltr org init", err)
 	}
 }

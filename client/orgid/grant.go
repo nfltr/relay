@@ -186,7 +186,7 @@ func (v *Verifier) CheckGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 // ApprovesAny reports whether the member-log key (orglog.KeyID) approves
 // a grant to any service without being named its approver (owner
 // decision 2026-11-29; lane ADMINANY2): an admin key the root delegated,
-// the owner's own machine among them (nfltr org init, org init --upgrade).
+// the owner's own machine among them (nfltr org init, org init).
 // A machine the log merely files under the owner (a server) is no admin
 // (rootheld.pv AgentGrant, Grant.tla AnyApprovers).
 func ApprovesAny(st *orglog.State, key string) bool {

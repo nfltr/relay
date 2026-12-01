@@ -26,7 +26,6 @@ import (
 	"crypto/x509"
 	"errors"
 	"fmt"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -42,15 +41,15 @@ const (
 	nameURIPath    = "/name/"
 )
 
-// UpgradeCommand moves an organisation made before the member log (lane
+// StartLogCommand moves an organisation made before the member log (lane
 // RH3) to one, on the root's machine (lane RH6): ErrNoMemberLog names it.
-const UpgradeCommand = "nfltr org init --upgrade"
+const StartLogCommand = "nfltr org init"
 
 // ErrNoMemberLog: this machine holds no member log of its organisation,
 // so it admits no one (fail closed). It takes one at its join and from
 // the issuer's mailbox; an organisation made before the log has none
-// until its owner runs UpgradeCommand.
-var ErrNoMemberLog = errors.New("this machine holds no member log of its organisation, so it admits no one; an organisation made before nfltr's member log has none until its owner runs " + UpgradeCommand + " on the root's machine")
+// until its owner runs StartLogCommand.
+var ErrNoMemberLog = errors.New("this machine holds no member log of its organisation, so it admits no one; an organisation made before nfltr's member log has none until its owner runs " + StartLogCommand + " on the root's machine")
 
 // Fingerprint is "sha256:" and the hex SHA-256 of a certificate's SPKI:
 // the value provisioned beside a token (the root's, the recovery's).
@@ -104,32 +103,6 @@ func ShortName(root *x509.Certificate) string {
 	}
 	id, _ := OrgIDOfRoot(root)
 	return id
-}
-
-// memberLogURIPath is an issuer certificate's URI SAN
-// nfltr://<org id>.internal/member-log: the root's word that the
-// organisation keeps a member log (lane LOGMIGRATE). Every issuer
-// certificate since the log carries it; an organisation's from before the
-// log (v2.1.96 and older) does not.
-const memberLogURIPath = "/member-log"
-
-// NamesMemberLog reports whether the root-signed issuer certificate iss
-// says its organisation keeps a member log. A machine that holds no log
-// admits by the issuer's certificates, as before the log, only under an
-// issuer certificate that does not (relay spec/rootheld/MemberLog.tla
-// PreLogMode): neither the relay nor the issuer can strip the root's word.
-func NamesMemberLog(iss *x509.Certificate) bool {
-	for _, u := range iss.URIs {
-		if u.Scheme == "nfltr" && u.Path == memberLogURIPath {
-			return true
-		}
-	}
-	return false
-}
-
-// MemberLogURI is the URI SAN NamesMemberLog reads, for orgID's issuer.
-func MemberLogURI(orgID string) *url.URL {
-	return &url.URL{Scheme: "nfltr", Host: Domain(orgID), Path: memberLogURIPath}
 }
 
 // MachineID is the A2A machine id a machine certificate carries (its URI

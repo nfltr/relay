@@ -46,7 +46,6 @@ type testOrg struct {
 	issKey  ed25519.PrivateKey
 	iss     *x509.Certificate
 	groups  []string
-	preLog  bool // its issuer certificates name no member log: an organisation from before the log (lane LOGMIGRATE)
 	crlNum  int64
 	revoked []*big.Int
 	ver     *Verifier
@@ -132,9 +131,6 @@ func (o *testOrg) certifyIssuer(t testing.TB, at time.Time) {
 	tmpl.Subject.OrganizationalUnit = slices.Clone(o.groups)
 	tmpl.MaxPathLen, tmpl.MaxPathLenZero = 0, true
 	tmpl.PermittedDNSDomainsCritical, tmpl.PermittedDNSDomains = true, []string{Domain(o.orgID)}
-	if !o.preLog {
-		tmpl.URIs = []*url.URL{MemberLogURI(o.orgID)}
-	}
 	o.iss = mint(t, tmpl, o.root, o.issKey.Public(), o.rootKey)
 	o.crlNum, o.revoked = 0, nil
 }

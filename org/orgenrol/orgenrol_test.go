@@ -184,7 +184,7 @@ func check(t testing.TB, err error) {
 	}
 }
 
-func newOrg(t *testing.T, now time.Time, opts ...orgpki.IssuerOption) *org {
+func newOrg(t *testing.T, now time.Time) *org {
 	t.Helper()
 	rk, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	check(t, err)
@@ -198,7 +198,7 @@ func newOrg(t *testing.T, now time.Time, opts ...orgpki.IssuerOption) *org {
 	check(t, err)
 	ipub, ikey, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
-	ic, err := orgpki.CertifyIssuer(root, rk, ipub, []string{"web", "db"}, now, opts...)
+	ic, err := orgpki.CertifyIssuer(root, rk, ipub, []string{"web", "db"}, now)
 	check(t, err)
 	lines, err := orgpki.Genesis(root, rec, "test", orgpki.RootFile, ic, now)
 	check(t, err)

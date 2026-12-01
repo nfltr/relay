@@ -69,7 +69,6 @@ func newTestOrg(t *testing.T) *testOrg {
 	it.Subject.OrganizationalUnit = []string{"web", "db", "ci"}
 	it.MaxPathLen, it.MaxPathLenZero = 0, true
 	it.PermittedDNSDomainsCritical, it.PermittedDNSDomains = true, []string{orgid.Domain(o.orgID)}
-	it.URIs = []*url.URL{orgid.MemberLogURI(o.orgID)} // an organisation with a member log (lane LOGMIGRATE)
 	o.iss = o.mint(it, o.root, o.issKey.Public(), o.rootKey)
 	_, r1, _ := ed25519.GenerateKey(rand.Reader)
 	_, r2, _ := ed25519.GenerateKey(rand.Reader)

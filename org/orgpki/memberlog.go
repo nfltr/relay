@@ -101,16 +101,6 @@ func (i *Issuer) Checkpoint() []byte {
 // held: the issuer sequences a member log. Callers hold mu.
 func (i *Issuer) held() bool { return i.mlog != nil && i.mlog.log != nil }
 
-// logOpts are CertifyIssuer's options for i's next certificate: the
-// member-log marker once i holds a log or its certificate carries it (it
-// is never taken back), else none (lane LOGMIGRATE). Callers hold mu.
-func (i *Issuer) logOpts() []IssuerOption {
-	if i.held() || i.cert != nil && orgid.NamesMemberLog(i.cert) {
-		return nil
-	}
-	return []IssuerOption{WithoutMemberLog()}
-}
-
 // TakeMemberLog makes the issuer the sequencer of the member log lines
 // (none: the first appended line, the root's genesis, begins it): its
 // genesis must name the issuer's root, or its chain have rotated to it.

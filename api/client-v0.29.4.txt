@@ -39,12 +39,10 @@ Compatible changes:
 - ./orgid.KeepGossip: added
 - ./orgid.LogFile: added
 - ./orgid.MaxCrossGrantLife: added
-- ./orgid.MemberLogURI: added
-- ./orgid.NamesMemberLog: added
 - ./orgid.RecSessions: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
-- ./orgid.UpgradeCommand: added
+- ./orgid.StartLogCommand: added
 - ./nfnet.Config.LoadOrg: added
 - ./nfnet.NameTarget: added
 - ./nfnet.Target.Where: added
