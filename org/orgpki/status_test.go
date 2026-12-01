@@ -22,8 +22,9 @@ import (
 // The issuer's signed status (status.go; spec/orgmove/OrgDash.tla,
 // spec/proverif/orgdash.pv).
 
-// It lists the members with their newest serial and the unused tokens,
-// never a token's secret, and a pinned reader takes it.
+// It lists the members with their newest serial and its key (what nfltr
+// org init on the root's machine carries into the member log) and the
+// unused tokens, never a token's secret, and a pinned reader takes it.
 func TestSignedStatusListsMembersAndTokens(t *testing.T) {
 	o := newOrg(t)
 	web, _ := o.enrol(t, "web-1", "web")
@@ -47,6 +48,9 @@ func TestSignedStatusListsMembersAndTokens(t *testing.T) {
 	}
 	if len(st.Members) != 1 || st.Members[0].Name != "web-1" || st.Members[0].Serial != hex.EncodeToString(web.SerialNumber.Bytes()) || !st.Members[0].Revoked || st.Members[0].MachineID != "m-web-1" {
 		t.Fatalf("members %+v, want web-1 revoked at serial %s", st.Members, hex.EncodeToString(web.SerialNumber.Bytes()))
+	}
+	if st.Members[0].Key != encKey(t, web.PublicKey) {
+		t.Fatalf("web-1's key %q, want its leaf's %q", st.Members[0].Key, encKey(t, web.PublicKey))
 	}
 	if len(st.Tokens) != 1 || st.Tokens[0].Name != "db-1" || strings.Contains(string(s.Body), tok) {
 		t.Fatalf("tokens %+v: want db-1's id, never the token", st.Tokens)
