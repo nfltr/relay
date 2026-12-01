@@ -52,8 +52,11 @@ func New(email string) *IdP {
 	mux.HandleFunc("GET /jwks", p.jwks)
 	mux.HandleFunc("GET /authorize", p.authorize)
 	mux.HandleFunc("POST /token", p.token)
-	p.srv = httptest.NewServer(mux)
-	p.URL = p.srv.URL
+	// Unstarted, so URL is set before the first request can read it (a
+	// started server raced discovery's read of p.URL under -race).
+	p.srv = httptest.NewUnstartedServer(mux)
+	p.URL = "http://" + p.srv.Listener.Addr().String()
+	p.srv.Start()
 	return p
 }
 
