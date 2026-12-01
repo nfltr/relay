@@ -66,6 +66,7 @@ type StatusMember struct {
 	Person    string    `json:"person,omitempty"` // the name's person (PersonOf), "" for none
 	NotAfter  time.Time `json:"not_after"`
 	Revoked   bool      `json:"revoked,omitempty"`
+	Key       string    `json:"key,omitempty"` // the newest leaf's key (orglog.EncodeKey), "" when an issuer before lane RH6 signed it: what nfltr org init on the root's machine carries into the member log (RosterLog)
 }
 
 // StatusToken is an unused, unexpired token; never its secret.
@@ -123,7 +124,7 @@ func (i *Issuer) SignedStatus(now time.Time) (SignedStatus, error) {
 		if len(n.serials) > 0 {
 			m.Serial = n.serials[len(n.serials)-1]
 			if c := i.certs[m.Serial]; c != nil {
-				m.NotAfter = c.notAfter
+				m.NotAfter, m.Key = c.notAfter, c.pub
 			}
 		}
 		st.Members = append(st.Members, m)
