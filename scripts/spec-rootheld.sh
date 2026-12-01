@@ -44,9 +44,9 @@ mfile=mutants.txt
 # new one; mutant restart-forgets (caught by SeenKept) shows it taken.
 covskip="Sync|Restart"
 # <witness>[:<cfg>]: a witness and the config it is reached on (MemberLog.cfg by default).
-witnesses="W_AdminAdmits W_SessionOpen W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg W_CpLapsed:MemberLogCheckpoint.cfg W_CpRenewedAdmits:MemberLogCheckpoint.cfg W_CpCarriesIssuers:MemberLogCheckpoint.cfg W_CpForgedRefused:MemberLogCheckpoint.cfg"
+witnesses="W_AdminAdmits W_SessionOpen W_RevokedForkRefused W_ForkSeen W_IssuerRefused W_RemovedOffChain W_Joined:MemberLogJoin.cfg W_Rotated:MemberLogRotate.cfg W_OldRootRefused:MemberLogRotate.cfg W_CpLapsed:MemberLogCheckpoint.cfg W_CpRenewedAdmits:MemberLogCheckpoint.cfg W_CpCarriesIssuers:MemberLogCheckpoint.cfg W_CpForgedRefused:MemberLogCheckpoint.cfg W_PreLogOpen:MemberLogPreLog.cfg W_PreLogUpgraded:MemberLogPreLog.cfg"
 # The configs check runs, and coverage sums: an action is taken when one of them takes it.
-checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg MemberLogCheckpoint.cfg"
+checks="MemberLog.cfg MemberLogRotate.cfg MemberLogJoin.cfg MemberLogDlg.cfg MemberLogCheckpoint.cfg MemberLogPreLog.cfg"
 tlc() {
 	cfg_=$1
 	shift
@@ -172,6 +172,7 @@ CONSTANTS
     ForgeOps = {}
     Rotation = TRUE
     Checkpoints = FALSE
+    PreLog = FALSE
     Life = 0
     MaxTime = 0
     Mutant = "none"

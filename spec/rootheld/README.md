@@ -40,6 +40,7 @@ attacker key `X` an admin might delegate.
 | `RevokeIssuer` (lane CHECKPOINT) | the root revokes the issuer (its CRL of issuers) | `nfltr org issuer revoke` |
 | `DeliverIcrl(v)` (lane CHECKPOINT) | the relay hands a verifier the CRL of issuers, or withholds it | `Verifier.TakeIssuerCRL` |
 | `Tick` (lane CHECKPOINT) | the clock moves on; a session whose checkpoint lapses is cut | `Verifier.check`'s `fresh` (`Checked.Until` ends at the lapse) |
+| `Open(v, k)` under `PreLogMode(v)` (lane LOGMIGRATE, `MemberLogPreLog.cfg`) | in an organisation from before the log (`PreLog`: the root-signed issuer certificate carries no member-log URI SAN) a verifier holding no valid entry admits any key the issuer certifies (the attacker holds the issuer key), as v2.1.96 did, unless it holds the CRL of issuers; its first valid entry ends that for good (`seen` only grows) | `client/orgid` `NamesMemberLog`, `Verifier.logAdmits`; `org/orgpki` `CertifyIssuer` (`WithoutMemberLog`), `Issuer.logOpts`, `IssuerRenewalRequest.MemberLog` |
 
 The verifier's copy is the chain its fork choice picks from the valid
 entries it holds (on one prefix the root's entry beats an admin's, then the
@@ -64,6 +65,7 @@ undelegation takes effect from any valid entry seen, on any branch.
 | `CheckpointBound` (lane CHECKPOINT, `MemberLogCheckpoint.cfg`) | a `Life` after a removal of `k` entered the log (or the root revoked the issuer), no verifier admits `k` (anyone), unless its fresh checkpoint is a stolen key's | `ignore-lapse`, `omit-removal`, `renew-old-head` |
 | `CheckpointSigner` (lane CHECKPOINT) | a checkpoint a verifier holds valid is the root's or a delegated admin's of the head it names | `cp-any-signer` |
 | `RenewedStaysFresh` (lane CHECKPOINT, liveness, `CpLiveSpec`: the root renews, `Sync` fair; `MemberLogCheckpointLive.cfg`) | every verifier ends up holding a fresh checkpoint for good: no admission needs a checkpoint newer than the life allows | - |
+| `AdmitOnlyLogged`, `NoForkAccepted` (lane LOGMIGRATE, `MemberLogPreLog.cfg`) | save at a verifier holding no log in an organisation whose root's certificate names none | `relay-no-log` (the verifier takes "no log yet" from the relay or the issuer, not the root's certificate: caught on `MemberLog.cfg`, `PreLog = FALSE`), `prelog-with-log` |
 
 `AdmitOnlyLogged`'s ground truth counts a use as logged only when it is
 its key's first on its prefix and an `inv` of the true root or a true
@@ -72,7 +74,7 @@ delegate of that prefix authorised the key.
 Witnesses (each violated): `W_AdminAdmits`, `W_RevokedForkRefused`,
 `W_ForkSeen`, `W_IssuerRefused`, `W_RemovedOffChain` (`MemberLog.cfg`),
 `W_Joined` (a key a one-shot key added, admitted: `MemberLogJoin.cfg`),
-`W_SessionOpen` (lane RH2: a session open at a verifier), `W_Rotated` (the new root's entry in a chain) and `W_OldRootRefused` (the
+`W_SessionOpen` (lane RH2: a session open at a verifier), `W_PreLogOpen` and `W_PreLogUpgraded` (lane LOGMIGRATE, `MemberLogPreLog.cfg`: a session before the log, and one by the log after the upgrade), `W_Rotated` (the new root's entry in a chain) and `W_OldRootRefused` (the
 stolen old root's entry, after a rotate the verifier saw, refused:
 `MemberLogRotate.cfg`).
 
@@ -157,6 +159,7 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 | a recovery key is honest (whoever holds one is the organisation) | `Rotate` by `Rec` only; no `Steal` of it | the design, section 1 "Root custody" |
 | a verifier's own clock decides a checkpoint's lapse (lane CHECKPOINT, the only clock in the verifier's rule); a signer's clock dates it | `Tick`, `Lapsed`, `CheckpointBound` (one clock for all: a verifier clock set forward stops it early, one set back, or a signer's clock ahead, extends the bound by as much) | owner decision 2026-11-30 (nfltr design doc section 10, question 1, answer (a)) |
 | an honest signer's copy holds every removal and the CRL of issuers when it signs a checkpoint (it is the root's or an admin's machine, which signed or fetched them) | `Renew` names `log` and `irev` | the design, section 14 |
+| `PreLog` is fixed for a run (lane LOGMIGRATE): the issuer certificate a verifier checks a leaf under is root-signed, so neither the relay nor the issuer sets or strips its member-log URI SAN; an organisation made with the log has it on every issuer certificate, and a renewal never takes it back. Residual not modelled: after an organisation from before the log is upgraded, its still-valid unmarked issuer certificate (at most `IssuerLife`, 30 days) keeps the pre-log rule at a verifier the relay keeps from the log | `PreLogMode`, `AdmitOnlyLogged`'s exception | RFC 5280 4.2.1.6 (a CA certificate's subjectAltName); `org/orgpki` `CertifyIssuer`, `Issuer.logOpts`, `SignIssuerRenewal` |
 
 ## Code map
 
@@ -164,6 +167,7 @@ attacker's `Steal`/`Forge`, which appear only as the entries they sign.
 |---|---|
 | MemberLog.tla (the verifier's rule: `Authorised`, `NotRevoked`, `Valid`, `ChainFrom`, `Removed`, `Admit`; the sequencer's `Append1`) | `client/orglog/state.go`, `client/orglog/log.go`, `client/orglog/entry.go` |
 | TraceMemberLog.tla | `client/orglog/trace_on.go`, `client/orglog/trace.go` |
+| MemberLog.tla (`PreLogMode`, lane LOGMIGRATE) | `client/orgid/orgid.go` (`NamesMemberLog`), `client/orgid/verify.go` (`logAdmits`), `org/orgpki/profile.go` (`CertifyIssuer`), `org/orgpki/memberlog.go` (`logOpts`), `org/orgpki/renew.go` |
 | MemberLog.tla (the verifier after its check: `Open`, `Recheck`, `Restart`; lane RH2) | `client/orgid/verify.go`, `client/orgid/identity.go`, `org/orgmachine/orgmachine.go` |
 | MemberLog.tla (`Sync`: the head exchange of a member session; lane RH2) | `client/orggossip/orggossip.go`, `client/orgid/gossip.go`, `client/agent/org.go`, `client/nfnet/org.go` |
 | MemberLog.tla (lane CHECKPOINT: `Cp`, `CpAuthorised`, `CpValid`, `CpTakes`, `Fresh`, `Renew`, `DeliverCp`, `Tick`) | `client/orglog/checkpoint.go`, `client/orgid/verify.go` (`TakeCheckpoint`, `fresh`), `client/orgid/gossip.go`, `client/orggossip/orggossip.go`, `org/orgpki/memberlog.go` (`TakeCheckpoint`: the issuer carries, never signs), `org/orgenrol/memberlog.go` (`SendCheckpoint`, `followLog`) |
