@@ -22,6 +22,10 @@
 \* is one "refused" line under the lock: it opens no session, so nothing
 \* closes it, recovery and rotation pass it (mutant refused-as-open: the
 \* refusal written as a session's open).
+\* Lane REFUSALREC: a client refused again within a minute of its line is
+\* folded (Fold) and, when the minute is up, told by one more line (Flush),
+\* also if it never comes back: every refusal is told (RefusalsTold,
+\* EveryRefusalTold; mutants drop-refusal, count-waits-next).
 \* Lane CATSPEED: an organisation session's open no longer waits for its
 \* owner file's listing nor serializes its open line with the target's
 \* dial. The owner file lists a session id ahead of any session (Intent,
@@ -65,9 +69,13 @@ VARIABLES
     tgt,    \* tgt[s]: "none", "dialled" (its target), "served" (a byte of it crossed)
     who,    \* who[s]: the process that opened s
     lock,   \* the log's lock: a process or None
-    rots
+    rots,
+    refs,   \* refusals that happened (each a line, or folded into one)
+    held,   \* held[p]: p's refusals folded, not yet told by a line
+    told,   \* refusals the refused lines tell (each line 1 + its Repeats)
+    gone    \* folded refusals a killed process took with it
 
-vars == <<log, base, acked, logs, st, of, owner, ses, tgt, who, lock, rots>>
+vars == <<log, base, acked, logs, st, of, owner, ses, tgt, who, lock, rots, refs, held, told, gone>>
 
 Idx(k, s) == {i \in 1..Len(log) : log[i].k = k /\ log[i].s = s}
 InFile(i) == i >= base
@@ -88,6 +96,7 @@ TypeOK ==
     /\ tgt \in [Sess -> {"none", "dialled", "served"}]
     /\ who \in [Sess -> Procs \cup {None}]
     /\ lock \in Procs \cup {None}
+    /\ held \in [Procs -> Nat] /\ refs \in Nat /\ told \in Nat /\ gone \in Nat
 
 Init ==
     /\ log = <<>> /\ base = 1 /\ acked = 0 /\ logs = 0
@@ -95,6 +104,7 @@ Init ==
     /\ owner = [p \in Procs |-> {}]
     /\ ses = [s \in Sess |-> "new"] /\ tgt = [s \in Sess |-> "none"] /\ who = [s \in Sess |-> None]
     /\ lock = None /\ rots = 0
+    /\ refs = 0 /\ held = [p \in Procs |-> 0] /\ told = 0 /\ gone = 0
 
 \* AppendAudit: a line after the file's last; to an empty file, a new log.
 Write(l) ==
@@ -104,7 +114,7 @@ Write(l) ==
 Start(p) ==
     /\ st[p] = "idle"
     /\ st' = [st EXCEPT ![p] = "up"] /\ of' = [of EXCEPT ![p] = TRUE]
-    /\ UNCHANGED <<log, base, acked, logs, owner, ses, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, owner, ses, tgt, who, lock, rots>>
 
 \* The owner file lists a session id first (no lock: p's own file), ahead of
 \* any session: a spare an admitted session takes (open-before-intent: the
@@ -113,15 +123,15 @@ Intent(p, s) ==
     /\ st[p] = "up" /\ ses[s] = "new"
     /\ ses' = [ses EXCEPT ![s] = "intent"] /\ who' = [who EXCEPT ![s] = p]
     /\ owner' = [owner EXCEPT ![p] = @ \cup {s}]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, tgt, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, tgt, lock, rots>>
 
 \* ... a session's handshake admitted it: it takes the listed id ...
 Admit(p, s) ==
     /\ st[p] = "up"
-    /\ \/ ses[s] = "intent" /\ who[s] = p /\ UNCHANGED <<owner, who>>
+    /\ \/ ses[s] = "intent" /\ who[s] = p /\ UNCHANGED <<refs, held, told, gone, owner, who>>
        \/ Mutant = "open-before-intent" /\ ses[s] = "new" /\ who' = [who EXCEPT ![s] = p] /\ UNCHANGED owner
     /\ ses' = [ses EXCEPT ![s] = "admitted"]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, tgt, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, tgt, lock, rots>>
 
 \* ... and, under one hold of the log's lock, its open line (written
 \* durably: the write then an fsync, or on Linux one write to the log
@@ -130,20 +140,20 @@ OpenLine(p, s) ==
     /\ st[p] = "up" /\ lock = None /\ ses[s] = "admitted" /\ who[s] = p
     /\ Write([k |-> "open", s |-> s, lost |-> FALSE])
     /\ ses' = [ses EXCEPT ![s] = "open"]
-    /\ UNCHANGED <<base, acked, st, of, owner, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, base, acked, st, of, owner, tgt, who, lock, rots>>
 
 \* ... or its open line is not written: the session is refused, its owner
 \* file still listing it (nothing to close) ...
 FailOpen(p, s) ==
     /\ st[p] = "up" /\ lock = None /\ ses[s] = "admitted" /\ who[s] = p
     /\ ses' = [ses EXCEPT ![s] = IF Mutant = "serve-after-failed-write" THEN "open" ELSE "failed"]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, owner, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, owner, tgt, who, lock, rots>>
 
 \* ... beside its target's dial, in either order ...
 Dial(p, s) ==
     /\ Targets /\ st[p] = "up" /\ ses[s] \in {"admitted", "open"} /\ who[s] = p /\ tgt[s] = "none"
     /\ tgt' = [tgt EXCEPT ![s] = "dialled"]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, owner, ses, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, owner, ses, who, lock, rots>>
 
 \* ... and only with both done does a byte of it cross (serve-before-durable:
 \* once dialled, its open line maybe still being written).
@@ -151,7 +161,7 @@ Serve(p, s) ==
     /\ st[p] = "up" /\ who[s] = p /\ tgt[s] = "dialled"
     /\ ses[s] = "open" \/ (Mutant = "serve-before-durable" /\ ses[s] = "admitted")
     /\ tgt' = [tgt EXCEPT ![s] = "served"]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, owner, ses, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, owner, ses, who, lock, rots>>
 
 \* The session ended: under the lock its close line, then the owner file
 \* forgets it.
@@ -159,20 +169,21 @@ CloseLine(p, s) ==
     /\ st[p] = "up" /\ lock = None /\ ses[s] = "open" /\ who[s] = p
     /\ Write([k |-> "close", s |-> s, lost |-> FALSE])
     /\ lock' = p /\ ses' = [ses EXCEPT ![s] = "closing"]
-    /\ UNCHANGED <<base, acked, st, of, owner, tgt, who, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, base, acked, st, of, owner, tgt, who, rots>>
 
 Forget(p, s) ==
     /\ st[p] = "up" /\ lock = p /\ ses[s] = "closing" /\ who[s] = p
     /\ owner' = [owner EXCEPT ![p] = @ \ {s}]
     /\ lock' = None /\ ses' = [ses EXCEPT ![s] = "done"]
-    /\ UNCHANGED <<log, base, acked, logs, st, of, tgt, who, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, of, tgt, who, rots>>
 
 \* The process is killed: its flocks go with it, its files stay.
 Crash(p) ==
     /\ st[p] = "up" /\ p \in MayCrash
     /\ st' = [st EXCEPT ![p] = "dead"]
     /\ lock' = IF lock = p THEN None ELSE lock
-    /\ UNCHANGED <<log, base, acked, logs, of, owner, ses, tgt, who, rots>>
+    /\ gone' = gone + held[p] /\ held' = [held EXCEPT ![p] = 0]
+    /\ UNCHANGED <<refs, told, log, base, acked, logs, of, owner, ses, tgt, who, rots>>
 
 \* A live process (its keeper's round) finds q's owner file free: one lost
 \* close per listed session the file has open (no-recovery: never).
@@ -181,7 +192,7 @@ Recover(p, q, s) ==
     /\ st[p] = "up" /\ q # p /\ Gone(q) /\ of[q] /\ lock = None
     /\ s \in owner[q] /\ NeedsClose(s)
     /\ Write([k |-> "close", s |-> s, lost |-> TRUE])
-    /\ UNCHANGED <<base, acked, st, of, owner, ses, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, base, acked, st, of, owner, ses, tgt, who, lock, rots>>
 
 \* ... and, every listed session closed or never opened, deletes the file.
 RecoverDone(p, q) ==
@@ -189,16 +200,38 @@ RecoverDone(p, q) ==
     /\ st[p] = "up" /\ q # p /\ Gone(q) /\ of[q] /\ lock = None
     /\ \A s \in owner[q] : ~(OpenInFile(s) /\ ~ClosedInFile(s))
     /\ of' = [of EXCEPT ![q] = FALSE] /\ owner' = [owner EXCEPT ![q] = {}]
-    /\ UNCHANGED <<log, base, acked, logs, st, ses, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, acked, logs, st, ses, tgt, who, lock, rots>>
 
 \* A client refused: its line under the lock, no session's (refused-as-open:
-\* a session's open, of a session never admitted).
-Refuse(p) ==
-    /\ st[p] = "up" /\ lock = None /\ Cardinality(Idx("refused", None)) < MaxRef
+\* a session's open, of a session never admitted). The line tells n
+\* refusals: itself and n - 1 of p's folded ones (Repeats: a client's
+\* refusal after its window carries the window's count).
+Refuse(p, n) ==
+    /\ st[p] = "up" /\ lock = None /\ refs < MaxRef /\ n \in 1..held[p] + 1
     /\ IF Mutant = "refused-as-open"
        THEN \E s \in Sess : ses[s] = "new" /\ Write([k |-> "open", s |-> s, lost |-> FALSE])
        ELSE Write([k |-> "refused", s |-> None, lost |-> FALSE])
-    /\ UNCHANGED <<base, acked, st, of, owner, ses, tgt, who, lock, rots>>
+    /\ refs' = refs + 1 /\ told' = told + n /\ held' = [held EXCEPT ![p] = @ - (n - 1)]
+    /\ UNCHANGED <<gone, base, acked, st, of, owner, ses, tgt, who, lock, rots>>
+
+\* Lane REFUSALREC: a client refused again within RefusedEvery of its
+\* line is folded: counted, no line (a retry loop does not grow the log;
+\* drop-refusal: neither, the refusal silent) ...
+Fold(p) ==
+    /\ st[p] = "up" /\ refs < MaxRef
+    /\ refs' = refs + 1
+    /\ held' = IF Mutant = "drop-refusal" THEN held ELSE [held EXCEPT ![p] = @ + 1]
+    /\ UNCHANGED <<told, gone, log, base, acked, logs, st, of, owner, ses, tgt, who, lock, rots>>
+
+\* ... and when its window ends, n folded refusals are one refused line
+\* (count-waits-next, the code before: the count waited for the client's
+\* next refusal, so a client that stopped left its burst unrecorded).
+Flush(p, n) ==
+    /\ Mutant # "count-waits-next"
+    /\ st[p] = "up" /\ lock = None /\ n \in 1..held[p]
+    /\ Write([k |-> "refused", s |-> None, lost |-> FALSE])
+    /\ told' = told + n /\ held' = [held EXCEPT ![p] = @ - n]
+    /\ UNCHANGED <<refs, gone, base, acked, st, of, owner, ses, tgt, who, lock, rots>>
 
 \* The keeper's post answered: the issuer holds the lines up to n, the
 \* complete ones the keeper read (no lock: lines written since are the
@@ -206,7 +239,7 @@ Refuse(p) ==
 Ship(n) ==
     /\ n \in acked + 1..Len(log)
     /\ acked' = n
-    /\ UNCHANGED <<log, base, logs, st, of, owner, ses, tgt, who, lock, rots>>
+    /\ UNCHANGED <<refs, held, told, gone, log, base, logs, st, of, owner, ses, tgt, who, lock, rots>>
 ShipSome == \E n \in 1..Len(log) : Ship(n)
 
 \* The keeper rotates the file under the lock: drops log[base..b-1].
@@ -222,10 +255,11 @@ Rotate(p) ==
     /\ st[p] = "up" /\ lock = None /\ rots < MaxRot
     /\ \E b \in 1..Len(log) + 1 : Droppable(b) /\ base' = b
     /\ rots' = rots + 1
-    /\ UNCHANGED <<log, acked, logs, st, of, owner, ses, tgt, who, lock>>
+    /\ UNCHANGED <<refs, held, told, gone, log, acked, logs, st, of, owner, ses, tgt, who, lock>>
 
 Next ==
-    \/ \E p \in Procs : Start(p) \/ Crash(p) \/ Rotate(p) \/ Refuse(p)
+    \/ \E p \in Procs : Start(p) \/ Crash(p) \/ Rotate(p) \/ Fold(p)
+    \/ \E p \in Procs, n \in 1..MaxRef : Refuse(p, n) \/ Flush(p, n)
     \/ \E p \in Procs, s \in Sess : Intent(p, s) \/ Admit(p, s) \/ OpenLine(p, s) \/ FailOpen(p, s) \/ Dial(p, s) \/ Serve(p, s) \/ CloseLine(p, s) \/ Forget(p, s)
     \/ \E p, q \in Procs, s \in Sess : Recover(p, q, s)
     \/ \E p, q \in Procs : RecoverDone(p, q)
@@ -241,6 +275,7 @@ LiveSpec == Spec
     /\ (\A p, q \in Procs, s \in Sess : WF_vars(Recover(p, q, s)))
     /\ (\A p, q \in Procs : WF_vars(RecoverDone(p, q)))
     /\ WF_vars(ShipSome)
+    /\ (\A p \in Procs : WF_vars(\E n \in 1..MaxRef : Flush(p, n)))
 
 ----------------------------------------------------------------------------
 \* Safety.
@@ -265,11 +300,21 @@ OpenIsAdmitted == \A i \in 1..Len(log) : log[i].k = "open" => ses[log[i].s] \not
 ServedIsDurable == \A s \in Sess :
     (tgt[s] = "served" \/ ses[s] \in {"open", "closing", "done"}) => Idx("open", s) # {}
 
+\* Every refusal is told by a line, or still folded in its live process,
+\* or went with a killed one (lane REFUSALREC; mutant drop-refusal).
+RECURSIVE Sum(_)
+Sum(S) == IF S = {} THEN 0 ELSE LET p == CHOOSE p \in S : TRUE IN held[p] + Sum(S \ {p})
+RefusalsTold == refs = told + gone + Sum(Procs)
+
 \* The machine keeps one log: rotation never starts a new one.
 OneLog == logs <= 1
 
 \* Liveness (LiveSpec): every open is closed, also a killed process's.
 EveryOpenCloses == \A s \in Sess : (Idx("open", s) # {}) ~> (Closes(s) # {})
+
+\* ... and a folded refusal is told by a line, also when its client stops
+\* (mutant count-waits-next).
+EveryRefusalTold == \A p \in Procs : held[p] > 0 ~> held[p] = 0
 
 \* Witnesses (each must be violated: reachable).
 W_LostClose == ~\E i \in 1..Len(log) : log[i].lost
@@ -284,5 +329,6 @@ W_DialFirst == ~\E s \in Sess : tgt[s] = "dialled" /\ ses[s] = "admitted"
 W_LineFirst == ~\E s \in Sess : tgt[s] = "none" /\ ses[s] = "open"
 W_Served == ~\E s \in Sess : tgt[s] = "served"
 W_Refused == ~\E i \in 1..Len(log) : log[i].k = "refused"
+W_Folded == \A p \in Procs : held[p] = 0
 W_FailedOpen == ~\E s \in Sess : ses[s] = "failed"
 =============================================================================

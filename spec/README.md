@@ -1593,15 +1593,24 @@ organisation issued, refused by the rules, a grant or the CRL) is one
 `refused` line under the log's lock (`Refuse`, `Log.Refused`): no session,
 so no owner file lists it, nothing closes it, recovery and rotation pass
 it, and the issuer's `Silent` counts no refusal open (`ReadAudit`,
-`TestAuditRefusalReachesTheIssuer`). At most one a minute per client name
-and service (`RefusedEvery`; the rest counted in the next line's
-`repeats`).
+`TestAuditRefusalReachesTheIssuer`). Lane REFUSALREC: a client refused
+again within `RefusedEvery` (a minute) of its line for the service is
+folded (`Fold`: counted, no line), and when the minute is up the folded
+ones are one more refused line (`Flush`: `repeats` the ones before its
+own), so a client and service writes at most two lines a minute and a
+burst is never silent. The code before waited for the client's next
+refusal to write the count (mutant `count-waits-next`): a client that
+stopped left its burst unrecorded (lane HERDRSSH: three refusals in one
+second, 11 s after a written one, no record). A killed process loses
+only its folded counts (`gone`), never a refusal's first line
+(`TestRefusalBurstEachTold`; Go mutants `refused-dropped`,
+`refused-count-waits-next`, `refused-dedup-by-peer`).
 
 `AuditLog.cfg` (`make spec`: 3 processes, 2 sessions, 2 rotations, no
 refusal, every action but `Refuse` taken with `COVERAGE=1`),
 `AuditLogLive.cfg` (one process never killed), `AuditLogRefused.cfg` (2
-processes, 2 sessions, 1 rotation, 1 refusal: 34,925 states, 9 s; with a
-refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
+processes, 1 session, 1 rotation, 2 refusals, `LiveSpec`: 4,354 states,
+about 1 s; with a refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 
 | invariant / property | statement | mutant (`scripts/spec.sh mutants`) |
 |---|---|---|
@@ -1611,6 +1620,8 @@ refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 | `NothingLost` | rotation drops only lines the issuer holds | `rotate-unacked` |
 | `OneLog` | rotation never starts a new log | `rotate-all` (the last line dropped too) |
 | `OpenIsAdmitted` | every open line is an admitted session's | `refused-as-open` (AuditLogRefused: a refusal written as a session's open) |
+| `RefusalsTold` (AuditLogRefused) | every refusal is told by a refused line (1 + its `repeats`), still folded in its live process, or went with a killed one | `drop-refusal` (a folded refusal not counted); trace fixture `reject-auditlog-refused-untold` (a line telling more than were folded) |
+| `EveryRefusalTold` (AuditLogRefused) | a folded refusal is told by a line, also when its client stops | `count-waits-next` (the code before: the count waited for the client's next refusal) |
 | `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent` (a session admitted unlisted), `rotate-drops-open` |
 | `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written); `serve-after-failed-write` (finding F1, lane VENDORFLOW2: `FailOpen` refuses the session; the code before served it anyway), trace fixture `reject-auditlog-serve-after-failed-write` |
 
@@ -1643,7 +1654,7 @@ Witnesses (violated): `W_LostClose`, `W_CloseThenKilled` (killed between
 its close line and its owner file's prune: recovery writes none),
 `W_IntentOnly` (killed between the owner file and the open line: nothing
 to close; also a spare no session took), `W_Rotated`, `W_Refused`
-(AuditLogRefused), `W_DialFirst`, `W_LineFirst` and `W_Served`
+(AuditLogRefused), `W_Folded` (AuditLogRefused: a refusal folded), `W_DialFirst`, `W_LineFirst` and `W_Served`
 (AuditLogServe: the overlap reachable both ways, a session served),
 `W_FailedOpen` (an open line not written).
 
@@ -1663,7 +1674,7 @@ to close; also a spare no session took), `W_Rotated`, `W_Refused`
 | `Intent`, `Admit`, `OpenLine`, `CloseLine`, `Forget`, `Start` | client/orgaudit/log.go (`Log.Audit`, `Log.Reserve`, `takeSpare`, `Append`, the owner file), its writers org/orgmachine/audit.go and client/orgid/identity.go (`Audit`, `ReserveAudit`) |
 | `Dial`, `Serve` | client/agent/org.go (`serveE2EETCP`: `dial` after the open line, written in `orgServerConfig`'s handshake), client/agent/services.go (`NewServiceTable`: `AuditReserver`) |
 | `FailOpen` | client/orgaudit/log.go (`Log.Audit`'s error, `line`), client/agent/org.go (`orgServerConfig`: the TLS handshake refused, `ErrOrgSessionUnrecorded`) |
-| `Refuse` | client/orgaudit/log.go (`Log.Refused`), client/orgid/identity.go and org/orgmachine/audit.go (`AuditRefused`), client/agent/org.go (`orgServerConfig`) |
+| `Refuse`, `Fold`, `Flush` | client/orgaudit/log.go (`Log.Refused`, `flushRefused`), client/orgid/identity.go and org/orgmachine/audit.go (`AuditRefused`), client/agent/org.go (`orgServerConfig`) |
 | `Recover`, `RecoverDone` | client/orgaudit/log.go (`Log.CloseLost`), org/orgenrol/auditship.go (the keeper's round) |
 | `Ship`, `Rotate` | org/orgenrol/auditship.go (`shipAudit`, `shipOnce`, `unshipped`), client/orgaudit/log.go (`Rotate`) |
 | (traces) | client/orgaudit/trace_on.go, trace_off.go |
