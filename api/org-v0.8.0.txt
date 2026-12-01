@@ -8,6 +8,7 @@ Compatible changes:
 - ./orgpki.StatusGrantRequest.Genesis: added
 - ./orgpki.StatusGrantRequest.VID: added
 - ./orgpki.StatusGrantRequest.VOrg: added
+- ./orgpki.StatusMember.Key: added
 - ./orgmachine.(*Machine).HeldVendors: added
 - ./orgmachine.(*Machine).TakeVendorCRL: added
 - ./orgenrol.TrustOrg: added
