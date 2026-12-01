@@ -16,5 +16,4 @@ ignore-lapse CheckpointBound MemberLogCheckpoint.cfg
 cp-any-signer CheckpointSigner MemberLogCheckpoint.cfg
 omit-removal CheckpointBound MemberLogCheckpoint.cfg
 renew-old-head CheckpointBound MemberLogCheckpoint.cfg
-relay-no-log AdmitOnlyLogged
-prelog-with-log AdmitOnlyLogged MemberLogPreLog.cfg
+nolog-admits AdmitOnlyLogged
