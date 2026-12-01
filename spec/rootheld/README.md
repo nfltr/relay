@@ -40,7 +40,7 @@ attacker key `X` an admin might delegate.
 | `RevokeIssuer` (lane CHECKPOINT) | the root revokes the issuer (its CRL of issuers) | `nfltr org issuer revoke` |
 | `DeliverIcrl(v)` (lane CHECKPOINT) | the relay hands a verifier the CRL of issuers, or withholds it | `Verifier.TakeIssuerCRL` |
 | `Tick` (lane CHECKPOINT) | the clock moves on; a session whose checkpoint lapses is cut | `Verifier.check`'s `fresh` (`Checked.Until` ends at the lapse) |
-| `Open(v, k)` under `PreLogMode(v)` (lane LOGMIGRATE, `MemberLogPreLog.cfg`) | in an organisation from before the log (`PreLog`: the root-signed issuer certificate carries no member-log URI SAN) a verifier holding no valid entry admits any key the issuer certifies (the attacker holds the issuer key), as v2.1.96 did, unless it holds the CRL of issuers; its first valid entry ends that for good (`seen` only grows) | `client/orgid` `NamesMemberLog`, `Verifier.logAdmits`; `org/orgpki` `CertifyIssuer` (`WithoutMemberLog`), `Issuer.logOpts`, `IssuerRenewalRequest.MemberLog` |
+| `Open(v, k)` under `PreLogMode(v)` (lane LOGMIGRATE) | (its config: `MemberLogPreLog.cfg`) in an organisation from before the log (`PreLog`: the root-signed issuer certificate carries no member-log URI SAN) a verifier holding no valid entry admits any key the issuer certifies (the attacker holds the issuer key), as v2.1.96 did, unless it holds the CRL of issuers; its first valid entry ends that for good (`seen` only grows) | `client/orgid` `NamesMemberLog`, `Verifier.logAdmits`; `org/orgpki` `CertifyIssuer` (`WithoutMemberLog`), `Issuer.logOpts`, `IssuerRenewalRequest.MemberLog` |
 
 The verifier's copy is the chain its fork choice picks from the valid
 entries it holds (on one prefix the root's entry beats an admin's, then the
