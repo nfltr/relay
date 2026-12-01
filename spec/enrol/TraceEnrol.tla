@@ -30,8 +30,10 @@
 (* rules give from what the lines before it established (Conforms): the     *)
 (* issuer's log as the trace saw it, and each verifier's CRLs. A wrong       *)
 (* outcome that a model mutant names is reported by that mutant's property; *)
-(* refusals for reasons outside the model (chain, name, group, other) are   *)
-(* allowed. TraceDone is violated when every line was read: accepted.       *)
+(* refusals for reasons outside the model (chain, name, group, other; log: *)
+(* the verifier's member log admits not the key or it holds none,          *)
+(* spec/rootheld MemberLog.tla, lane R98SPEC) are allowed. TraceDone is   *)
+(* violated when every line was read: accepted.                             *)
 EXTENDS Integers, Sequences, TLC, Json
 
 CONSTANT TraceFile
@@ -134,7 +136,7 @@ CheckBad ==
             IF E.exp <= E.t THEN {"admit-expired"}
             ELSE IF ~Held \/ held[HK].next <= E.t THEN {"fail-open"}
             ELSE {"revoked-admitted"}
-      [] ~E.ok /\ CheckOK -> IF E.why \in {"chain", "name", "group", "user", "app"} THEN {} ELSE {"diverged"}
+      [] ~E.ok /\ CheckOK -> IF E.why \in {"chain", "name", "group", "user", "app", "log"} THEN {} ELSE {"diverged"}
       [] OTHER -> {}
 
 \* itake (the root's CRL of issuers taken) is spec/orgmove/TraceOrgHosted.tla's;

@@ -1,0 +1,5 @@
+{"ev":"issue","o":"o-x","n":"m1","s":"01","from":"","exp":1000,"t":0,"tok":"t-m1","k":"k-01"}
+{"ev":"crl","o":"o-x","num":1,"next":500,"rev":[],"t":0}
+{"ev":"take","v":"v1","k":"k-i","num":1,"next":500,"rev":[],"ok":true,"t":0}
+{"ev":"check","v":"v1","k":"k-i","s":"01","exp":1000,"ok":false,"why":"log","t":5}
+{"ev":"check","v":"v1","k":"k-i","s":"01","exp":1000,"ok":true,"why":"","t":6}

@@ -413,7 +413,10 @@ that way and checks each trace (54 traces, 375 lines); with the Go mutant
 `no-expiry-check`; orgpki's `burn-name` and `reissue-any-key`), the trace
 check rejects the recorded traces by that mutant's property. `traces/<Invariant>-*.ndjson` are fixtures each rejected by its
 named invariant, `traces/Accepted-*.ndjson` fixtures it must accept (a
-renewal 30 days after the NotAfter: inside SEAMLESS's 90-day grace)
+renewal 30 days after the NotAfter: inside SEAMLESS's 90-day grace; a
+check refused with why `log`, the member log's refusal that
+spec/rootheld MemberLog.tla models, while the CRL admits: lane R98SPEC,
+and `Conforms-check-refused-uncaused` the same refusal with no cause)
 (`fixtures`, in `ci`). `scripts/check-spec-actions.sh`
 fails when a line kind TraceEnrol reads is no longer written by orgpki or
 orgid.
