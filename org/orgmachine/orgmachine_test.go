@@ -521,9 +521,24 @@ func TestRenewDueAtTheHostCertsHalfLife(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The host certificate lives from NotBefore, which is backdated before
+	// its issue, so a little longer than HostLife: bound by its own life,
+	// not HostLife (a serial spread of 996..999 failed the HostLife bound).
+	signer, err := m.HostSigner()
+	if err != nil {
+		t.Fatal(err)
+	}
+	host := signer.PublicKey().(*ssh.Certificate)
+	if host.ValidAfter != uint64(leaf.NotBefore.Unix()) { // #nosec G115 -- a certificate's time
+		t.Fatalf("host certificate from %d, want the machine certificate's NotBefore %d", host.ValidAfter, leaf.NotBefore.Unix())
+	}
+	life := time.Duration(host.ValidBefore-host.ValidAfter) * time.Second // #nosec G115 -- a checked certificate's life
+	if life < orgpki.HostLife || life > orgpki.HostLife+time.Hour {
+		t.Fatalf("host certificate lives %s, want about HostLife (%s)", life, orgpki.HostLife)
+	}
 	due := m.RenewDue(now).Sub(leaf.NotBefore)
-	if due < orgpki.HostLife/2 || due > orgpki.HostLife/2+orgpki.HostLife/10 {
-		t.Fatalf("due %s after NotBefore, want the host certificate's half life (%s to %s)", due, orgpki.HostLife/2, orgpki.HostLife/2+orgpki.HostLife/10)
+	if due < life/2 || due > life/2+life/10 {
+		t.Fatalf("due %s after NotBefore, want the host certificate's half life (%s to %s)", due, life/2, life/2+life/10)
 	}
 }
 
