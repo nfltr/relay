@@ -75,7 +75,8 @@ type Identity struct {
 	logFile []byte // log.jsonl, as the verifier took it
 	rules   Rules  // the access rules of the newest status taken (TakeStatus)
 	changed chan struct{}
-	log     *orgaudit.Log // this process's writer of the machine's audit log (Audit)
+	log     *orgaudit.Log       // this process's writer of the machine's audit log (Audit)
+	cross   map[string]crossOrg // customers' organisations by id (TakeCrossOrg)
 }
 
 // Load reads dir. A machine that is not enrolled (no files) is an error:

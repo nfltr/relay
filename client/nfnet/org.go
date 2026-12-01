@@ -80,6 +80,11 @@ func (c *Conn) orgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan s
 				func() { cutRaw(raw) }, done)
 		}
 	}
+	if where := crossWhere(t); where != "" {
+		if corg := org.CrossFor(where, t.Service, time.Now()); corg != "" {
+			return c.crossTLS(raw, t, org, corg, where, done, changed)
+		}
+	}
 	if t.Kind == NameTarget {
 		return c.nameTLS(raw, t, org, done, changed)
 	}
@@ -136,6 +141,43 @@ func (c *Conn) nameTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan 
 	}
 	agent.BindNameTLS(cfg, []string{machineP, groupP}, !t.datagram)
 	c.recordRefused(cfg, isGroup)
+	return cfg
+}
+
+// crossWhere is the machine a session to t reaches when it is another
+// organisation's (a cross-organisation grant names one machine): the
+// name of an open by name or a machine dial's, "" for a group dial.
+func crossWhere(t Target) string {
+	switch t.Kind {
+	case NameTarget:
+		return t.Where
+	case GroupTarget:
+		return ""
+	}
+	return orgServerName(t)
+}
+
+// crossTLS is orgTLS of a session to machine where of the customer's
+// organisation corg, on the cross-organisation grant this machine holds
+// for it (orgid.Identity.CrossFor; nfltr vendor access): the server
+// checked under corg's verifier, the grant presented, and the head
+// exchange that carries this machine's organisation to the server
+// (orggossip.ServeVendor), so the machine form of the service alone.
+func (c *Conn) crossTLS(raw net.Conn, t Target, org *orgid.Identity, corg, where string, done, changed <-chan struct{}) *tls.Config {
+	cfg := org.CrossClientTLS(corg, where, t.Service, func(certs []*x509.Certificate, until time.Time) {
+		go org.Hold(until, changed, func(now time.Time) (time.Time, error) { return org.CrossCheckServer(corg, where, certs, now) },
+			func() { cutRaw(raw) }, done)
+	})
+	proto := agent.MachineALPN(agentID(t), t.Service)
+	if t.Kind == NameTarget {
+		proto = agent.MachineALPN(t.Where, t.Service)
+	}
+	if t.datagram {
+		agent.BindServiceTLS(cfg, agent.DatagramALPN(proto))
+	} else {
+		agent.BindServiceTLSGossip(cfg, proto)
+	}
+	c.recordRefused(cfg, nil)
 	return cfg
 }
 

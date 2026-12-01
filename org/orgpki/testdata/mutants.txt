@@ -214,3 +214,12 @@ issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st,
 seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
 owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer
 reissue-revoked-by-log | memberlog.go | 	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2) | 	if n := i.names[j.Machine]; false && n != nil && n.revoked { | TestRedeemUnderARevokedNameRefused
+# Cross-organisation requests at the issuer (lane VENDORFLOW3; nfltr decision record vendor-access-2026-11-30).
+xg-issuer-own-org | crossgrant.go | 	case i.held() && i.mlog.log.Org() == a.VOrg: | 	case false: | TestCrossGrantRefusals
+xg-issuer-no-rate-limit | crossgrant.go | 	case open >= MaxCrossRequests: | 	case false: | TestCrossGrantRefusals
+xg-issuer-member-approval | crossgrant.go | 	case a.VOrg == "": | 	case false: | TestCrossGrantRefusals
+xg-issuer-other-vendor | crossgrant.go | 	case a.VOrg != req.VOrg: | 	case false: | TestCrossGrantRefusals
+xg-issuer-no-rec | crossgrant.go | 	case a.Rec != orgid.RecSessions: | 	case false: | TestCrossGrantRefusals
+xg-issuer-no-life-cap | crossgrant.go | 	case a.Until.Sub(a.At) > orgid.MaxCrossGrantLife: | 	case false: | TestCrossGrantRefusals
+xg-issuer-any-who | crossgrant.go | 	case a.Who != req.Who && !vendorGroup(a.Who) || a.Where != req.Where || a.Service != req.Service: | 	case a.Where != req.Where || a.Service != req.Service: | TestCrossGrantApproveGroup
+xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who && !(req.VOrg != "" && vendorGroup(a.Who)) || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | 	case a.Act == GrantApprove && (a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | TestCrossGrantApproveGroup

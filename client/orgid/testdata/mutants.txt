@@ -122,3 +122,8 @@ xg-root-unchecked | crossgrant.go | 		if !RootSigned(v.root, append([]byte(Grant
 # its log's genesis pins.
 vendor-unwanted | crossgrant.go | 	if !now.Before(until) { | 	if until.IsZero() && false { | TestCrossGrantVendorFromTheHeadExchange
 vendor-unpinned | crossgrant.go | 	if vd.logOrg() != org { | 	if false { | TestCrossGrantVendorFromTheHeadExchange
+# The vendor's CRL followed and the vendor's id shown (lane VENDORFLOW3).
+xg-follow-ended | crossgrant.go | 		if !now.Before(v.wanted[vorg]) { | 		if false { | TestCrossGrantVendorCRLFollowed
+xg-vcrl-any-org | crossgrant.go | 		return fmt.Errorf("org: this machine holds no organisation %s", vorg) | 		return nil | TestCrossGrantVendorCRLFollowed
+xg-vid-any-entry | vendorid.go | 	if e.Op != orglog.OpGenesis || e.ID() != vorg { | 	if false { | TestVendorOrgID
+xg-fresh-vendor-issuer | fresh.go | 		issuer = certs[3] | 		issuer = certs[1] | TestCrossGrantFreshBound

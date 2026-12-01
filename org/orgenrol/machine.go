@@ -411,6 +411,46 @@ func (k Keeper) defaults() Keeper {
 	return k
 }
 
+// followVendors follows the CRL mailbox of each vendor organisation this
+// machine holds for a cross-organisation grant (orgmachine.HeldVendors),
+// from the first session that brought it until ctx ends: the vendor's
+// removal of its engineer (nfltr machines revoke, people remove) lists
+// the key on its CRL, which ends the engineer's held sessions here in
+// seconds (nfltr docs/decisions/vendor-access-2026-11-30.md section 3).
+// Withheld, the vendor's CRL this machine holds lapses in 24 h and every
+// session of that vendor ends.
+func followVendors(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every time.Duration, now func() time.Time, logger *slog.Logger) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	followed := map[string]bool{}
+	t := time.NewTicker(min(every, 10*time.Second))
+	defer t.Stop()
+	for {
+		changed := m.Changed()
+		for vorg, id := range m.HeldVendors(now()) {
+			if followed[vorg] {
+				continue
+			}
+			followed[vorg] = true
+			wg.Go(func() {
+				follow(ctx, mb, orgid.CRLMailbox(id), every, func(p []byte) error {
+					var cm orgid.CRLMessage
+					if err := json.Unmarshal(p, &cm); err != nil {
+						return err
+					}
+					return m.TakeVendorCRL(vorg, cm.CRL, cm.Issuer, now())
+				}, nil, logger)
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-t.C:
+		}
+	}
+}
+
 // wakeEvery bounds one timer of the wait for the renewal: timers run on
 // the monotonic clock, which stands still while the host sleeps, and the
 // certificate's lifetime is wall clock (guard
@@ -424,6 +464,7 @@ func (k Keeper) Run(ctx context.Context) {
 	var follows sync.WaitGroup
 	defer follows.Wait() // nothing of Run writes the machine's directory once it returned (TestKeeperRunJoinsItsFollows)
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
+	follows.Go(func() { followVendors(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })      // auditship.go
 	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })            // memberlog.go
 	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, k.Logger) }) // checkpoint.go

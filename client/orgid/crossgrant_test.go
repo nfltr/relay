@@ -135,7 +135,7 @@ func TestCrossGrantAdmitsTheVendorsEngineer(t *testing.T) {
 	}
 	gc := x.c.grantCert(t, x.eng, "person:eng@vendor.example", "machine:db-1", "pg", x.until, signed(t, x.act(nil), x.ana, x.anaKey))
 	certs := []*x509.Certificate{x.eng, x.v.iss, gc, x.c.iss}
-	if by := AdmittedBy(x.c.ver, &Rules{}, certs, x.self, []string{"pg"}, x.at); by != "grant r-12345678 by ana@acme.com for "+x.vorg {
+	if by := AdmittedBy(x.c.ver, &Rules{}, certs, x.self, []string{"pg"}, x.at); by != "grant r-12345678 by ana@acme.com for "+x.vorg+" ("+x.v.orgID+")" {
 		t.Fatalf("admitted by %q", by)
 	}
 }

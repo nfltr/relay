@@ -28,8 +28,12 @@ func (v *Verifier) FreshBound(certs []*x509.Certificate, fresh time.Duration, un
 	if len(certs) < 2 {
 		return time.Time{}, errNoChain
 	}
+	issuer := certs[1]
+	if len(certs) == 4 { // a vendor's engineer (crossgrant.go): this organisation's CRL, the one listing its grant's revoke
+		issuer = certs[3]
+	}
 	v.mu.Lock()
-	crl := v.crls[KeyFingerprint(certs[1].PublicKey)]
+	crl := v.crls[KeyFingerprint(issuer.PublicKey)]
 	v.mu.Unlock()
 	if crl == nil {
 		return time.Time{}, errors.New("no CRL of the issuer: fail closed")

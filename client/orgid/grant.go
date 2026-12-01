@@ -81,6 +81,10 @@ type GrantAct struct {
 	At   time.Time `json:"at,omitzero"`
 	NB   time.Time `json:"nb,omitzero"`
 	Rec  string    `json:"rec,omitempty"`
+	// A cross-organisation request (Act request, VOrg set) carries the
+	// requester's organisation's genesis entry: the customer's issuer and
+	// approver show the id it names (VendorOrgID).
+	Genesis string `json:"genesis,omitempty"`
 }
 
 // SignedAct is a GrantAct's JSON bytes signed over GrantActPrefix and them:
@@ -106,6 +110,7 @@ type Grant struct {
 	Service string
 	By      string
 	VOrg    string // a cross-organisation grant's vendor organisation (CheckCrossGrant)
+	VID     string // and its organisation id (OrgIDOfRoot of the vendor's root)
 	Serial  string // hex
 	Until   time.Time
 	// Approval: the approver's SignedAct (JSON) the grant was signed for,
@@ -334,7 +339,7 @@ func admitClient(ver *Verifier, rules *Rules, certs []*x509.Certificate, self Ch
 		if err != nil {
 			return time.Time{}, "", err
 		}
-		return until, "grant " + g.Request + " by " + g.By + " for " + g.VOrg, nil
+		return until, "grant " + g.Request + " by " + g.By + " for " + g.VOrg + " (" + g.VID + ")", nil
 	}
 	if len(certs) != 2 && len(certs) != 3 {
 		return time.Time{}, "", errNoChain

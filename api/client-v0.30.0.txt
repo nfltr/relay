@@ -1,0 +1,10 @@
+Compatible changes:
+- ./orgid.(*Identity).CrossCheckServer: added
+- ./orgid.(*Identity).CrossClientTLS: added
+- ./orgid.(*Identity).CrossFor: added
+- ./orgid.(*Identity).TakeCrossOrg: added
+- ./orgid.(*Verifier).HeldVendors: added
+- ./orgid.(*Verifier).TakeVendorCRL: added
+- ./orgid.Grant.VID: added
+- ./orgid.GrantAct.Genesis: added
+- ./orgid.VendorOrgID: added

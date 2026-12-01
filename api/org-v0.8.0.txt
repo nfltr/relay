@@ -1,0 +1,13 @@
+Compatible changes:
+- ./orgpki.GrantEntry.Genesis: added
+- ./orgpki.GrantEntry.VID: added
+- ./orgpki.GrantEntry.VOrg: added
+- ./orgpki.MaxCrossRequests: added
+- ./orgpki.StatusGrant.VID: added
+- ./orgpki.StatusGrant.VOrg: added
+- ./orgpki.StatusGrantRequest.Genesis: added
+- ./orgpki.StatusGrantRequest.VID: added
+- ./orgpki.StatusGrantRequest.VOrg: added
+- ./orgmachine.(*Machine).HeldVendors: added
+- ./orgmachine.(*Machine).TakeVendorCRL: added
+- ./orgenrol.TrustOrg: added

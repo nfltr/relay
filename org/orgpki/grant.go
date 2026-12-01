@@ -93,6 +93,11 @@ type GrantEntry struct {
 	Digest  string    `json:"digest,omitempty"`
 	Serial  string    `json:"serial,omitempty"`
 	Until   time.Time `json:"until,omitzero"`
+	// A cross-organisation request's (crossgrant.go): the vendor's member
+	// log genesis id, its organisation id and its genesis entry.
+	VOrg    string `json:"vorg,omitempty"`
+	VID     string `json:"vid,omitempty"`
+	Genesis string `json:"genesis,omitempty"`
 }
 
 type grantReq struct {
@@ -229,9 +234,12 @@ type GrantAnswer struct {
 func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	name, person, cert, why := i.grantSigner(r, now)
 	var a GrantAct
-	if why == "" {
+	var name, person, why string
+	var cert *x509.Certificate
+	if json.Unmarshal(r.Body, &a) == nil && a.Act == GrantAsk && a.VOrg != "" && r.Cert != nil {
+		name, person, cert, why = crossAskSigner(r, now) // a machine of another organisation: not in this log
+	} else if name, person, cert, why = i.grantSigner(r, now); why == "" {
 		if err := json.Unmarshal(r.Body, &a); err != nil {
 			why = "the act: " + err.Error()
 		}
@@ -250,6 +258,9 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	i.grants.init()
 	switch a.Act {
 	case GrantAsk:
+		if a.VOrg != "" {
+			return i.crossAsk(a, r, name, person, cert, now)
+		}
 		return i.grantAsk(a, r, name, person, cert, now)
 	case GrantApprove, GrantDeny:
 		person, anyService := i.approverOf(person, cert)
@@ -362,10 +373,14 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 		return GrantAnswer{}, i.refuse(e, i.notApprover(name, person, req.Where, req.Service))
 	case !owner && req.Who == orgid.KindPerson+":"+person: // Grant.tla self-approve
 		return GrantAnswer{}, i.refuse(e, "an approver never answers their own request")
-	case i.names[req.name] == nil || i.names[req.name].revoked:
+	case req.VOrg == "" && (i.names[req.name] == nil || i.names[req.name].revoked):
 		return GrantAnswer{}, i.refuse(e, "the requester "+req.name+" is revoked")
-	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service):
+	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who && !(req.VOrg != "" && vendorGroup(a.Who)) || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service):
 		return GrantAnswer{}, i.refuse(e, "the approval names another request than the issuer holds")
+	case a.Act == GrantApprove:
+		if why := crossApprovalWhy(a, req); why != "" {
+			return GrantAnswer{}, i.refuse(e, why)
+		}
 	}
 	if a.Act == GrantDeny {
 		if err := i.commit(e); err != nil {
@@ -396,7 +411,11 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 		return GrantAnswer{}, err
 	}
 	serial.SetBit(serial, 126, 1) // positive, 16 bytes: its hex is its log key
-	g := orgid.Grant{Request: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, By: person, Approval: string(approval)}
+	who := req.Who
+	if req.VOrg != "" && a.Who != "" { // a cross approval may name the vendor's group (crossApprovalWhy)
+		who = a.Who
+	}
+	g := orgid.Grant{Request: a.ID, Who: who, Where: req.Where, Service: req.Service, By: person, Approval: string(approval), VOrg: req.VOrg}
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: serial, NotBefore: now, NotAfter: until, BasicConstraintsValid: true,
 		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth}, URIs: []*url.URL{orgid.GrantURI(i.orgID, g)},
@@ -405,7 +424,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 		return GrantAnswer{}, err
 	}
 	e.Cert = der
-	e.Grant = &GrantEntry{ID: a.ID, Who: req.Who, Where: req.Where, Service: req.Service, ForS: req.ForS, Serial: hex.EncodeToString(serial.Bytes()), Until: until}
+	e.Grant = &GrantEntry{ID: a.ID, Who: who, Where: req.Where, Service: req.Service, ForS: req.ForS, Serial: hex.EncodeToString(serial.Bytes()), Until: until, VOrg: req.VOrg, VID: req.VID}
 	if err := i.commit(e); err != nil {
 		return GrantAnswer{}, err
 	}
@@ -484,6 +503,12 @@ type StatusGrantRequest struct {
 	At      time.Time `json:"at"`
 	Void    time.Time `json:"void"`
 	Digest  string    `json:"digest"`
+	// A cross-organisation request (crossgrant.go): the vendor's member
+	// log genesis id, the organisation id its genesis entry names (the
+	// approver's machine checks it again from Genesis) and that entry.
+	VOrg    string `json:"vorg,omitempty"`
+	VID     string `json:"vid,omitempty"`
+	Genesis string `json:"genesis,omitempty"`
 }
 
 // StatusGrant is a grant in force: its certificate, which its holder
@@ -497,6 +522,8 @@ type StatusGrant struct {
 	By      string    `json:"by"`
 	Until   time.Time `json:"until"`
 	Cert    []byte    `json:"cert"`
+	VOrg    string    `json:"vorg,omitempty"` // a cross-organisation grant's vendor (log genesis id)
+	VID     string    `json:"vid,omitempty"`  // and its organisation id
 }
 
 // statusGrants are the open requests and the grants in force at now, at
@@ -509,7 +536,7 @@ func (i *Issuer) statusGrants(now time.Time) (reqs []StatusGrantRequest, gs []St
 				truncated = true
 				break
 			}
-			reqs = append(reqs, StatusGrantRequest{ID: r.ID, Who: r.Who, Where: r.Where, Service: r.Service, ForS: r.ForS, Reason: r.Reason, At: r.at, Void: r.void, Digest: r.Digest})
+			reqs = append(reqs, StatusGrantRequest{ID: r.ID, Who: r.Who, Where: r.Where, Service: r.Service, ForS: r.ForS, Reason: r.Reason, At: r.at, Void: r.void, Digest: r.Digest, VOrg: r.VOrg, VID: r.VID, Genesis: r.Genesis})
 		}
 	}
 	for _, g := range i.grants.issued {
@@ -518,7 +545,7 @@ func (i *Issuer) statusGrants(now time.Time) (reqs []StatusGrantRequest, gs []St
 				truncated = true
 				break
 			}
-			gs = append(gs, StatusGrant{Serial: g.Serial, Request: g.ID, Who: g.Who, Where: g.Where, Service: g.Service, By: g.by, Until: g.Until, Cert: g.cert})
+			gs = append(gs, StatusGrant{Serial: g.Serial, Request: g.ID, Who: g.Who, Where: g.Where, Service: g.Service, By: g.by, Until: g.Until, Cert: g.cert, VOrg: g.VOrg, VID: g.VID})
 		}
 	}
 	slices.SortFunc(reqs, func(a, b StatusGrantRequest) int { return a.At.Compare(b.At) })

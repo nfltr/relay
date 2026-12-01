@@ -849,6 +849,25 @@ func (m *Machine) TakeVendor(org string, peer orggossip.Gossip, p orggossip.Vend
 	return m.ver.TakeVendor(org, peer, p, time.Now())
 }
 
+// HeldVendors is orgid.Verifier.HeldVendors.
+func (m *Machine) HeldVendors(now time.Time) map[string]string { return m.ver.HeldVendors(now) }
+
+// TakeVendorCRL takes vendor organisation vorg's CRL (its CRL mailbox's
+// message) and signals Changed, so its sessions are checked again.
+func (m *Machine) TakeVendorCRL(vorg string, crl, issuerDER []byte, now time.Time) error {
+	issuer, err := x509.ParseCertificate(issuerDER)
+	if err != nil {
+		return err
+	}
+	if err := m.ver.TakeVendorCRL(vorg, crl, issuer, now); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.signal()
+	m.mu.Unlock()
+	return nil
+}
+
 func (m *Machine) TakeGossip(lines [][]byte, issuers, checkpoint []byte) (bool, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

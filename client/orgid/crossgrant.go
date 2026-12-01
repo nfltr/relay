@@ -155,6 +155,7 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 		return gr, time.Time{}, why, err
 	}
 	gr.By = by
+	gr.VID, _ = OrgIDOfRoot(vd.Root())
 	gr.Until = minTime(a.Until, g.NotAfter)
 	return gr, minTime(gr.Until, minTime(next, id.Until)), "", nil
 }
@@ -283,4 +284,37 @@ func (v *Verifier) crossSigner(sa SignedAct, a GrantAct) (string, error) {
 		return "", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
 	}
 	return person, nil
+}
+
+// HeldVendors are the vendor organisations this machine holds
+// (TakeVendor) that a grant it took names until after now: each one's
+// organisation id (its root's, the relay's mailbox name) by its genesis
+// id. The serving machine follows their CRL mailboxes
+// (org/orgenrol), so a vendor's removal ends a held session in seconds.
+func (v *Verifier) HeldVendors(now time.Time) map[string]string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	out := map[string]string{}
+	for vorg, vd := range v.vendors {
+		if !now.Before(v.wanted[vorg]) {
+			continue
+		}
+		if id, err := OrgIDOfRoot(vd.Root()); err == nil {
+			out[vorg] = id
+		}
+	}
+	return out
+}
+
+// TakeVendorCRL takes a CRL the issuer of vendor organisation vorg signed
+// (its CRL mailbox): a key it lists is refused at the next check of its
+// sessions (CrossGrant.tla VRemoveCrlBound).
+func (v *Verifier) TakeVendorCRL(vorg string, crl []byte, issuer *x509.Certificate, now time.Time) error {
+	v.mu.Lock()
+	vd := v.vendors[vorg]
+	v.mu.Unlock()
+	if vd == nil {
+		return fmt.Errorf("org: this machine holds no organisation %s", vorg)
+	}
+	return vd.TakeCRL(crl, issuer, now)
 }

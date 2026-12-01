@@ -1,0 +1,209 @@
+// Copyright 2026 nfltr
+// SPDX-License-Identifier: Apache-2.0
+
+package orgpki
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/nfltr/relay/client/orgid"
+)
+
+// crossOrg: the customer (a grant org: alice approves crm/web) and a
+// vendor organisation whose engineer eng-mac (dan@vendor.example) asks.
+type crossOrg struct {
+	*grantOrg
+	vendor  *grantOrg
+	eng     member
+	genesis []byte
+}
+
+func newCrossOrg(t *testing.T) *crossOrg {
+	t.Helper()
+	c := &crossOrg{grantOrg: newGrantOrg(t), vendor: newGrantOrg(t)}
+	c.eng = c.vendor.member(t, "eng-mac", "dan@vendor.example", "web")
+	c.genesis = c.vendor.vlog.log.Lines()[0]
+	return c
+}
+
+// crossAct signs a with m's key (nil: the customer's root) for the customer.
+func (c *crossOrg) crossAct(t *testing.T, m *member, a GrantAct, at time.Time) (GrantAnswer, error) {
+	t.Helper()
+	a.OrgID = c.iss.OrgID()
+	key, cert := m.key, m.cert.Raw
+	r, err := SignGrant(a, key, cert, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return c.iss.ApplyGrant(r, at)
+}
+
+func (c *crossOrg) crossAsk(t *testing.T, id string, at time.Time) (GrantAnswer, error) {
+	t.Helper()
+	return c.crossAct(t, &c.eng, GrantAct{Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 3600, Reason: "VENDOR-1", VOrg: c.vendor.vlog.org, Genesis: string(c.genesis)}, at)
+}
+
+func (c *crossOrg) request(t *testing.T, id string, at time.Time) StatusGrantRequest {
+	t.Helper()
+	for _, r := range c.status(t, at).Requests {
+		if r.ID == id {
+			return r
+		}
+	}
+	t.Fatalf("request %s not in the status", id)
+	return StatusGrantRequest{}
+}
+
+// approval is alice's cross-organisation approval of r signed at at.
+func (c *crossOrg) approval(r StatusGrantRequest, at time.Time) GrantAct {
+	return GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest, Who: r.Who, Where: r.Where, Service: r.Service,
+		VOrg: r.VOrg, At: at, NB: at, Until: at.Add(30 * time.Minute), Rec: orgid.RecSessions}
+}
+
+func wantRefused(t *testing.T, err error, why string) {
+	t.Helper()
+	if err == nil || !strings.Contains(err.Error(), why) {
+		t.Fatalf("got %v, want a refusal naming %q", err, why)
+	}
+}
+
+// A vendor's engineer asks for crm/web with its organisation's genesis;
+// the status shows the vendor's ids and entry; alice's cross approval
+// signs a grant for the engineer's key carrying it, bounded by the
+// approval's window; a reopened issuer still holds the request.
+func TestCrossGrantAskApprove(t *testing.T) {
+	c := newCrossOrg(t)
+	at := t0.Add(time.Minute)
+	if _, err := c.crossAsk(t, "xreq-0001", at); err != nil {
+		t.Fatal(err)
+	}
+	r := c.request(t, "xreq-0001", at)
+	if r.Who != "person:dan@vendor.example" || r.VOrg != c.vendor.vlog.org || r.VID != c.vendor.iss.OrgID() || string(r.Genesis) != string(c.genesis) {
+		t.Fatalf("the status's cross request: %+v", r)
+	}
+	reopened, err := Open(c.lines, c.iss.key, c.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.iss = reopened // the request survives the issuer's restart
+	ans, err := c.crossAct(t, &c.alice, c.approval(r, at.Add(time.Minute)), at.Add(time.Minute))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := at.Add(31 * time.Minute); !ans.Until.Equal(want) {
+		t.Errorf("until %s, want the approval's end %s", ans.Until, want)
+	}
+	st := c.status(t, at.Add(2*time.Minute))
+	if len(st.Grants) != 1 || st.Grants[0].VOrg != c.vendor.vlog.org || st.Grants[0].VID != c.vendor.iss.OrgID() {
+		t.Fatalf("the status's grants: %+v", st.Grants)
+	}
+	g := c.grantCert(t, ans.Serial, at.Add(2*time.Minute))
+	gr, ok := orgid.GrantOf(g)
+	var sa orgid.SignedAct
+	var a GrantAct
+	if !ok || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &a) != nil || a.VOrg != c.vendor.vlog.org || a.Rec != orgid.RecSessions {
+		t.Fatalf("the grant's approval: %+v %+v", gr, a)
+	}
+	if string(g.RawSubjectPublicKeyInfo) != string(c.eng.cert.RawSubjectPublicKeyInfo) {
+		t.Error("the grant is not for the engineer's key")
+	}
+}
+
+// Each refusal names its reason.
+func TestCrossGrantRefusals(t *testing.T) {
+	at := t0.Add(time.Minute)
+	t.Run("genesis-not-vorg", func(t *testing.T) {
+		c := newCrossOrg(t)
+		_, err := c.crossAct(t, &c.eng, GrantAct{Act: GrantAsk, ID: "xreq-0002", Where: "machine:crm", Service: "web", ForS: 3600, VOrg: c.vlog.org, Genesis: string(c.genesis)}, at)
+		wantRefused(t, err, "not the genesis entry of organisation log")
+	})
+	t.Run("own-organisation", func(t *testing.T) {
+		o := newLogOrg(t)
+		v := newGrantOrg(t)
+		eng := v.member(t, "eng-mac", "dan@vendor.example", "web")
+		r, err := SignGrant(GrantAct{OrgID: o.iss.OrgID(), Act: GrantAsk, ID: "xreq-0003", Where: "machine:crm", Service: "web", ForS: 3600, VOrg: o.id, Genesis: string(o.kept[0])}, eng.key, eng.cert.Raw, at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = o.iss.ApplyGrant(r, at)
+		wantRefused(t, err, "names this organisation as its own vendor")
+	})
+	approve := func(t *testing.T, edit func(*GrantAct), why string) {
+		t.Helper()
+		c := newCrossOrg(t)
+		if _, err := c.crossAsk(t, "xreq-0004", at); err != nil {
+			t.Fatal(err)
+		}
+		a := c.approval(c.request(t, "xreq-0004", at), at.Add(time.Minute))
+		edit(&a)
+		_, err := c.crossAct(t, &c.alice, a, at.Add(time.Minute))
+		wantRefused(t, err, why)
+	}
+	t.Run("member-approval", func(t *testing.T) {
+		approve(t, func(a *GrantAct) { a.VOrg, a.At, a.NB, a.Rec = "", time.Time{}, time.Time{}, "" }, "its approval names that organisation")
+	})
+	t.Run("window-over-7d", func(t *testing.T) {
+		approve(t, func(a *GrantAct) { a.Until = a.At.Add(orgid.MaxCrossGrantLife + time.Second) }, "more than 168h0m0s after its signing")
+	})
+	t.Run("not-recorded", func(t *testing.T) { approve(t, func(a *GrantAct) { a.Rec = "" }, "every session recorded") })
+	t.Run("other-vendor", func(t *testing.T) { approve(t, func(a *GrantAct) { a.VOrg = "0000" }, "another vendor organisation") })
+	t.Run("start-before-signing", func(t *testing.T) {
+		approve(t, func(a *GrantAct) { a.NB = a.At.Add(-time.Second) }, "start is before its signing")
+	})
+	t.Run("cross-approval-of-member-request", func(t *testing.T) {
+		c := newCrossOrg(t)
+		r := c.ask(t, "req-00000009", time.Hour, at)
+		a := c.approval(r, at.Add(time.Minute))
+		a.VOrg = c.vendor.vlog.org
+		_, err := c.crossAct(t, &c.alice, a, at.Add(time.Minute))
+		wantRefused(t, err, "a cross-organisation approval of a member's request")
+	})
+	t.Run("rate-limit", func(t *testing.T) {
+		c := newCrossOrg(t)
+		for n := range MaxCrossRequests {
+			if _, err := c.crossAsk(t, fmt.Sprintf("xreq-%04d", n), at); err != nil {
+				t.Fatal(err)
+			}
+		}
+		_, err := c.crossAsk(t, "xreq-0099", at)
+		wantRefused(t, err, "requests of other organisations are open")
+	})
+}
+
+// TestCrossGrantApproveGroup: the approver may name the vendor's group
+// instead of the requester (nfltr access approve --group): the grant and
+// its approval name that group, which the serving machine checks against
+// the vendor's log (orgid BIND:xg.who); another person is refused.
+func TestCrossGrantApproveGroup(t *testing.T) {
+	c := newCrossOrg(t)
+	at := t0.Add(time.Minute)
+	if _, err := c.crossAsk(t, "xreq-0001", at); err != nil {
+		t.Fatal(err)
+	}
+	r := c.request(t, "xreq-0001", at)
+	other := c.approval(r, at)
+	other.Who = "person:eve@vendor.example"
+	if _, err := c.crossAct(t, &c.alice, other, at); err == nil || !strings.Contains(err.Error(), "names another request") {
+		t.Fatalf("an approval naming another person: %v", err)
+	}
+	if _, err := c.crossAsk(t, "xreq-0002", at); err != nil {
+		t.Fatal(err)
+	}
+	r = c.request(t, "xreq-0002", at)
+	a := c.approval(r, at)
+	a.Who = "group:ci"
+	ans, err := c.crossAct(t, &c.alice, a, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gr, _ := orgid.GrantOf(c.grantCert(t, ans.Serial, at))
+	var sa orgid.SignedAct
+	var got GrantAct
+	if gr.Who != "group:ci" || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &got) != nil || got.Who != "group:ci" {
+		t.Fatalf("the grant %+v, its approval %+v: want group:ci", gr, got)
+	}
+}
