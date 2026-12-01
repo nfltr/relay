@@ -7,7 +7,9 @@
 (* admitted session taking a listed id (admit, lane CATSPEED), the        *)
 (* open and close lines with their seq (OpenLine, CloseLine: the line's   *)
 (* index is its seq, one log), an open line not written (openfail,       *)
-(* FailOpen), a refusal's line (refused, Refuse), the                     *)
+(* FailOpen), a refusal's line (refused, n the refusals it tells:        *)
+(* Refuse or Flush) and a refusal folded into a later line (fold, Fold),  *)
+(* the                                                                    *)
 (* owner file's prune (forget), a                                         *)
 (* recovering process's lost close of a gone owner's session (lost,       *)
 (* Recover) and that owner file's deletion (recovered, RecoverDone), a    *)
@@ -25,7 +27,7 @@ Ids(f) == {Log[i][f] : i \in {j \in 1..Len(Log) : f \in DOMAIN Log[j]}}
 TraceProcs == Ids("p") \cup Ids("q")
 TraceSess == Ids("s")
 TraceMaxRot == Cardinality({i \in 1..Len(Log) : Log[i].ev = "rotate"})
-TraceMaxRef == Cardinality({i \in 1..Len(Log) : Log[i].ev = "refused"})
+TraceMaxRef == Cardinality({i \in 1..Len(Log) : Log[i].ev \in {"refused", "fold"}})
 
 VARIABLE l
 traceVars == <<vars, l>>
@@ -40,7 +42,8 @@ Step ==
       [] E.ev = "openfail" -> FailOpen(E.p, E.s)
       [] E.ev = "close" -> CloseLine(E.p, E.s) /\ Wrote
       [] E.ev = "forget" -> Forget(E.p, E.s)
-      [] E.ev = "refused" -> Refuse(E.p) /\ Wrote
+      [] E.ev = "refused" -> (Refuse(E.p, E.n) \/ Flush(E.p, E.n)) /\ Wrote
+      [] E.ev = "fold" -> Fold(E.p)
       [] E.ev = "lost" -> Recover(E.p, E.q, E.s) /\ Wrote
       [] E.ev = "recovered" -> RecoverDone(E.p, E.q)
       [] E.ev = "crash" -> Crash(E.p)

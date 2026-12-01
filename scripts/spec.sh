@@ -963,6 +963,7 @@ INVARIANTS
     NothingLost
     OpenIsAdmitted
     ServedIsDurable
+    RefusalsTold
     OneLog
     TraceUnfinished
 CFG
@@ -998,7 +999,7 @@ CFG
 # machine directory's trace and every process's move trace accepted.
 # Not traced: tests that plant lines or owner files the recorder never
 # saw (a crafted log, an edited line).
-AUDIT_CLIENT_TESTS='TestAuditTakesTheSpare TestKilledProcessSessionClosedLost TestKilledBetweenStepsClosedOnce TestAuditRotationKeepsTheLog TestRefusedClientOneLineAMinute TestAuditOpenNotWrittenIsError'
+AUDIT_CLIENT_TESTS='TestAuditTakesTheSpare TestKilledProcessSessionClosedLost TestKilledBetweenStepsClosedOnce TestAuditRotationKeepsTheLog TestRefusedClientOneLineAMinute TestRefusalBurstEachTold TestAuditOpenNotWrittenIsError'
 AUDIT_ORG_TESTS='TestAuditReachesTheIssuer TestAuditFollowsTheMove TestAuditNotTakenAfterTheFence TestSDKOnlyMachineShipsItsAudit'
 auditrun() {
 	for m in AuditLog MoveAudit; do
@@ -1427,6 +1428,12 @@ mutants)
 	cfg=AuditLogRefused
 	expect AUDIT:refused-as-open -e 's/Mutant = "none"/Mutant = "refused-as-open"/'
 	expect witness:W_Refused -e "s/^    OneLog\$/    W_Refused/"
+	# Lane REFUSALREC: a folded refusal dropped; its count waiting for the
+	# client's next refusal (the code before: a burst then silence).
+	for m in drop-refusal count-waits-next; do
+		expect AUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
+	done
+	expect witness:W_Folded -e "s/^    OneLog\$/    W_Folded/"
 	# Lane CATSPEED: the open line beside the target's dial; a byte served
 	# before its open line is in the file.
 	cfg=AuditLogServe
