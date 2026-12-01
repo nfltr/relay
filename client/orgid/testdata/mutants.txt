@@ -87,7 +87,7 @@ seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.
 log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf, iss) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
-approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false: | TestRootHeldVerifierModelBindings
+approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false && st != nil && key != "": | TestRootHeldVerifierModelBindings
 self-approve | grant.go | 	case a.Who == KindPerson+":"+person: | 	case false: | TestOrgGrantNeedsALoggedApproval
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
 log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
