@@ -49,6 +49,14 @@ func (l *Log) trace(ev, s, q string, seq uint64) {
 	l.traceAs(p, ev, s, q, seq)
 }
 
+// traceRefused is a refused line's trace: n the refusals it tells.
+func (l *Log) traceRefused(seq uint64, n int64) {
+	l.mu.Lock()
+	p := l.traceName()
+	l.mu.Unlock()
+	traceTo(dirTrace(l.Dir), map[string]any{"ev": "refused", "p": p, "seq": seq, "n": n})
+}
+
 // traceHeld is trace with l.mu held.
 func (l *Log) traceHeld(ev, s string) { l.traceAs(l.traceName(), ev, s, "", 0) }
 

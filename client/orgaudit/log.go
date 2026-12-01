@@ -61,26 +61,33 @@ type Log struct {
 	release func() // the owner lock's
 	spare   string // an id the owner file lists for no session yet (Reserve), "" none
 	refused map[string]refusal
+	after   func(time.Duration, func()) // time.AfterFunc; a test's clock
 }
 
 // refusal is when a client was last written refused a service, and its
-// refusals since.
+// refusals folded since: the last one's when and why.
 type refusal struct {
-	at time.Time
-	n  int64
+	at   time.Time
+	n    int64
+	last time.Time
+	why  string
 }
 
-// RefusedEvery bounds a client's refused lines: at most one per client
-// name and service in it, so a client retrying in a loop does not grow
-// the log; the refusals between are the next line's Repeats.
+// RefusedEvery bounds a client's refused lines: one when it is refused,
+// then the refusals within RefusedEvery of it folded into one more line
+// when that time is up (Repeats: the ones before its own), so a client
+// retrying in a loop writes at most two lines a minute per service, and a
+// burst is never silent (spec/AuditLog.tla Fold, Flush, RefusalsTold,
+// EveryRefusalTold). A process killed within the time loses only the
+// count of its folded refusals, not their first line.
 const RefusedEvery = time.Minute
 
 // Refused writes that who was refused service at at, why (a refused
 // line: no session, nothing closes it; spec/AuditLog.tla Refuse), or
-// only counts it within RefusedEvery of who's last refused line for
-// service. Its caller names only a client the organisation certified
-// (relay org orgmachine Machine.AuditRefused): forged names would fill
-// the log past the bound.
+// folds it within RefusedEvery of who's last refused line for service
+// (Fold), to be written when that time is up (Flush). Its caller names
+// only a client the organisation certified (relay org orgmachine
+// Machine.AuditRefused): forged names would fill the log past the bound.
 func (l *Log) Refused(who Who, service, why string, at time.Time) {
 	key := who.Name + "\x00" + service
 	l.mu.Lock()
@@ -89,14 +96,21 @@ func (l *Log) Refused(who Who, service, why string, at time.Time) {
 	}
 	last, seen := l.refused[key]
 	if seen && at.Sub(last.at) < RefusedEvery {
+		if last.n == 0 {
+			after := l.after
+			if after == nil {
+				after = func(d time.Duration, f func()) { time.AfterFunc(d, f) }
+			}
+			after(RefusedEvery-at.Sub(last.at), func() { l.flushRefused(who, service, key) })
+		}
 		last.n++
+		last.last, last.why = at, why
 		l.refused[key] = last
+		l.traceHeld("fold", "")
 		l.mu.Unlock()
 		return
 	}
 	for k, r := range l.refused {
-		// ponytail: a client that stops retrying keeps its count until
-		// its next refusal; dropped only when there is none.
 		if r.n == 0 && at.Sub(r.at) >= RefusedEvery {
 			delete(l.refused, k)
 		}
@@ -104,6 +118,21 @@ func (l *Log) Refused(who Who, service, why string, at time.Time) {
 	l.refused[key] = refusal{at: at}
 	l.mu.Unlock()
 	_ = l.line(Record{Kind: KindRefused, Service: service, Who: who, Opened: at.UTC(), Reason: why, Repeats: last.n}, nil, nil)
+}
+
+// flushRefused writes who's refusals folded for service since its line,
+// if a later line has not told them: one line, its last refusal's
+// (spec/AuditLog.tla Flush).
+func (l *Log) flushRefused(who Who, service, key string) {
+	l.mu.Lock()
+	r := l.refused[key]
+	if r.n == 0 {
+		l.mu.Unlock()
+		return
+	}
+	delete(l.refused, key)
+	l.mu.Unlock()
+	_ = l.line(Record{Kind: KindRefused, Service: service, Who: who, Opened: r.last.UTC(), Reason: r.why, Repeats: r.n - 1}, nil, nil)
 }
 
 // Audit writes s's open line now (its ID made when empty) and returns the
@@ -154,6 +183,8 @@ func (l *Log) line(r Record, before, after func()) error {
 			seq, err = appendLine(f, r, cert, key, time.Now())
 		}
 		switch {
+		case err == nil && r.Kind == KindRefused:
+			l.traceRefused(seq, r.Repeats+1)
 		case err == nil:
 			l.trace(r.Kind, r.Session, "", seq)
 		case r.Kind == KindOpen:
