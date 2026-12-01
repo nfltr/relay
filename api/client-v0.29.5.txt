@@ -1,0 +1,57 @@
+Incompatible changes:
+- ./orggossip.Gossiper.TakeGossip: changed from func([][]byte, []byte) (bool, error) to func([][]byte, []byte, []byte) (bool, error)
+- ./orglog.Invite: old is comparable, new is not
+- ./orgaudit.(*Log).Audit: changed from func(Session) func(End) to func(Session) (func(End), error)
+- ./agent.OrgAuditor.Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
+- ./orgid.(*Identity).Audit: changed from func([]*crypto/x509.Certificate, string, []string, time.Time) func(github.com/nfltr/relay/client/orgaudit.End) to func([]*crypto/x509.Certificate, string, []string, time.Time) (func(github.com/nfltr/relay/client/orgaudit.End), error)
+- ./orgid.(*Identity).TakeGossip: changed from func([][]byte, []byte) (bool, error) to func([][]byte, []byte, []byte) (bool, error)
+- ./orgid.KeepGossip: changed from func(string, *Verifier, [][]byte, []byte, []byte) ([]byte, bool, bool, error) to func(string, *Verifier, [][]byte, []byte, []byte, []byte, time.Time) ([]byte, bool, bool, error)
+Compatible changes:
+- ./orggossip.ErrNotCrossOrg: added
+- ./orggossip.ErrVendorUnheld: added
+- ./orggossip.Gossip.Checkpoint: added
+- ./orggossip.Gossip.Org: added
+- ./orggossip.ServeVendor: added
+- ./orggossip.VendorProof: added
+- ./orggossip.VendorProver: added
+- ./orggossip.VendorTaker: added
+- ./orglog.(*Log).CheckCheckpoint: added
+- ./orglog.(*Log).Org: added
+- ./orglog.(*State).OneShot: added
+- ./orglog.Checkpoint: added
+- ./orglog.CheckpointPrefix: added
+- ./orglog.CheckpointRenew: added
+- ./orglog.CheckpointWarn: added
+- ./orglog.ErrCheckpoint: added
+- ./orglog.Invite.Groups: added
+- ./orglog.MaxCheckpointLife: added
+- ./orglog.NewCheckpoint: added
+- ./orglog.ParseCheckpoint: added
+- ./orglog.SignCheckpoint: added
+- ./nfnet.Config.LoadOrg: added
+- ./nfnet.NameTarget: added
+- ./nfnet.Target.Where: added
+- ./agent.BindNameTLS: added
+- ./agent.ErrOrgSessionUnrecorded: added
+- ./orgid.(*Identity).NameClientTLS: added
+- ./orgid.(*Identity).TakeVendor: added
+- ./orgid.(*Identity).VendorProof: added
+- ./orgid.(*Verifier).CheckCrossGrant: added
+- ./orgid.(*Verifier).Checkpoint: added
+- ./orgid.(*Verifier).CheckpointTime: added
+- ./orgid.(*Verifier).SignCheckpoint: added
+- ./orgid.(*Verifier).TakeCheckpoint: added
+- ./orgid.(*Verifier).TakeVendor: added
+- ./orgid.(*Verifier).Vendor: added
+- ./orgid.ApprovesAny: added
+- ./orgid.CheckpointFile: added
+- ./orgid.ErrNoMemberLog: added
+- ./orgid.ErrNotAdmin: added
+- ./orgid.Grant.VOrg: added
+- ./orgid.GrantAct.At: added
+- ./orgid.GrantAct.NB: added
+- ./orgid.GrantAct.Rec: added
+- ./orgid.GrantAct.VOrg: added
+- ./orgid.MaxCrossGrantLife: added
+- ./orgid.RecSessions: added
+- ./orgid.StartLogCommand: added
