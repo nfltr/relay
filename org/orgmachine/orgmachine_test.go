@@ -231,11 +231,11 @@ func TestHoldEndsAtUntil(t *testing.T) {
 }
 
 // Organisation mode never runs unenrolled (the refusal names the fix, nfltr
-// org join: nfltr cat serve --ssh and the TCP clients show it), and a key others can
+// join: nfltr serve --ssh and the TCP clients show it), and a key others can
 // read is refused.
 func TestOpenFailsClosed(t *testing.T) {
-	if _, err := orgmachine.Open(t.TempDir()); err == nil || !strings.Contains(err.Error(), "nfltr org join") {
-		t.Errorf("Open of an empty directory: %v, want a refusal naming nfltr org join", err)
+	if _, err := orgmachine.Open(t.TempDir()); err == nil || !strings.Contains(err.Error(), "nfltr join") {
+		t.Errorf("Open of an empty directory: %v, want a refusal naming nfltr join", err)
 	}
 	now := time.Now()
 	d := t.TempDir()

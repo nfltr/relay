@@ -109,7 +109,7 @@ func Load(dir string) (*Identity, error) {
 }
 
 func notEnrolled(dir string, err error) error {
-	return fmt.Errorf("this machine is not enrolled in an organisation (%s; enrol it with nfltr org join): %w", dir, err)
+	return fmt.Errorf("this machine is not enrolled in an organisation (%s; enrol it with nfltr join): %w", dir, err)
 }
 
 func readCert(path string) (*x509.Certificate, error) {
