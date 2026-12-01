@@ -1,4 +1,5 @@
 Compatible changes:
+- ./agent.BindServiceTLSGossip: added
 - ./orgid.(*Identity).Gossip: added
 - ./orgid.(*Identity).GossipLines: added
 - ./orgid.(*Identity).TakeGossip: added
@@ -21,9 +22,10 @@ Compatible changes:
 - ./orgid.GrantApproveAct: added
 - ./orgid.KeepGossip: added
 - ./orgid.LogFile: added
+- ./orgid.MemberLogURI: added
+- ./orgid.NamesMemberLog: added
 - ./orgid.SignedAct: added
 - ./orgid.TakeLogFile: added
 - ./orgid.UpgradeCommand: added
-- ./agent.BindServiceTLSGossip: added
-- package github.com/nfltr/relay/client/orglog: added
 - package github.com/nfltr/relay/client/orggossip: added
+- package github.com/nfltr/relay/client/orglog: added

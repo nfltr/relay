@@ -28,9 +28,25 @@ import (
 // and a checkpoint are appended on the issuer's machine, the serving
 // issuer publishes the log, every member's keeper takes it on its next
 // check and they admit each other again; nothing runs on a member.
+//
+// Lane LOGMIGRATE: that refusal is only for an issuer certificate that
+// names a member log (an organisation made with one, its log withheld).
+// A real organisation from before the log (v2.1.96: its root-signed
+// issuer certificate names none) keeps admitting by its issuer's
+// certificates while its machines hold no log, each machine warning
+// that its owner should upgrade, and admits by the log once it arrives.
 func TestUpgradeAdmitsAPreLogFleetWithNoMemberCommand(t *testing.T) {
+	t.Run("marked", func(t *testing.T) { upgradeFleet(t, false) })
+	t.Run("v2.1.96", func(t *testing.T) { upgradeFleet(t, true) })
+}
+
+func upgradeFleet(t *testing.T, preLog bool) {
 	clk := &clock{t: time.Now().Truncate(time.Second)}
-	mb, o := newRelay(), newOrg(t, clk.Now())
+	var opts []orgpki.IssuerOption
+	if preLog {
+		opts = append(opts, orgpki.WithoutMemberLog())
+	}
+	mb, o := newRelay(), newOrg(t, clk.Now(), opts...)
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() {
@@ -53,9 +69,16 @@ func TestUpgradeAdmitsAPreLogFleetWithNoMemberCommand(t *testing.T) {
 		_, err := ms[0].CheckServer([]*x509.Certificate{c, ms[1].Issuer()}, "web-2", clk.Now())
 		return err
 	}
-	eventually(t, "the members take the CRL", func() bool { err := admits(); return err != nil && errors.Is(err, orgid.ErrNoMemberLog) })
-	if err := admits(); !strings.Contains(err.Error(), orgid.UpgradeCommand) {
-		t.Fatalf("refusal %v names no fix", err)
+	if preLog {
+		eventually(t, "the members take the CRL and admit by the issuer's certificates", func() bool { return admits() == nil })
+		if w := PreLogWarning(ms[0]); !strings.Contains(w, orgid.UpgradeCommand) {
+			t.Fatalf("a pre-log machine's warning %q names no fix", w)
+		}
+	} else {
+		eventually(t, "the members take the CRL", func() bool { err := admits(); return err != nil && errors.Is(err, orgid.ErrNoMemberLog) })
+		if err := admits(); !strings.Contains(err.Error(), orgid.UpgradeCommand) {
+			t.Fatalf("refusal %v names no fix", err)
+		}
 	}
 
 	o.do(t, func(iss *orgpki.Issuer, st *orgissuer.Store) {
@@ -75,5 +98,8 @@ func TestUpgradeAdmitsAPreLogFleetWithNoMemberCommand(t *testing.T) {
 		check(t, err)
 		check(t, st.WriteCheckpoint(cp))
 	})
-	eventually(t, "web-1 admits web-2 again", func() bool { return admits() == nil })
+	eventually(t, "web-1 admits web-2 by the log", func() bool { return ms[0].HoldsLog() && admits() == nil })
+	if w := PreLogWarning(ms[0]); w != "" {
+		t.Fatalf("a machine holding the log still warns %q", w)
+	}
 }

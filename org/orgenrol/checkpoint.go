@@ -62,6 +62,18 @@ func CheckpointWarning(at, until, now time.Time) string {
 		": every machine holding it admits no one from " + until.UTC().Format(time.RFC3339) + " (start an admin machine's nfltr daemon)"
 }
 
+// PreLogWarning is the warning of a machine of an organisation from before
+// the member log that holds none (its issuer certificate names none:
+// orgid.NamesMemberLog): it admits by the issuer's certificates, as before
+// the log, until the log reaches it (lane LOGMIGRATE). "" otherwise.
+func PreLogWarning(m *orgmachine.Machine) string {
+	if m.HoldsLog() || m.Issuer() == nil || orgid.NamesMemberLog(m.Issuer()) {
+		return ""
+	}
+	return "this organisation was made before nfltr's member log: its machines admit by the issuer's certificates, as before, until its owner runs " +
+		orgid.UpgradeCommand + " on the root's machine"
+}
+
 // keepCheckpoint is the keeper's checkpoint round, every CheckpointEvery:
 // the renewal at an admin machine, the warning at every machine.
 func keepCheckpoint(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now func() time.Time, wait time.Duration, logger *slog.Logger) {
@@ -72,7 +84,9 @@ func keepCheckpoint(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now 
 		} else if renewed {
 			logger.Info("org: renewed the member log's checkpoint")
 		}
-		if at, until, ok := m.Verifier().CheckpointTime(); !ok {
+		if w := PreLogWarning(m); w != "" {
+			logger.Warn("org: " + w)
+		} else if at, until, ok := m.Verifier().CheckpointTime(); !ok {
 			logger.Warn("org: this machine holds no valid checkpoint of its member log: it admits no one")
 		} else if w := CheckpointWarning(at, until, t); w != "" {
 			logger.Warn("org: " + w)

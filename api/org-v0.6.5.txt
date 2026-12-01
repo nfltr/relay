@@ -1,11 +1,33 @@
 Incompatible changes:
+- ./orgenrol.SendGrant: changed from func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error) to func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error)
 - ./orgpki.(*Issuer).ApplyGrant: changed from func(GrantRequest, time.Time) (GrantAnswer, error) to func(GrantRequest, time.Time) (GrantAnswer, error)
+- ./orgpki.CertifyIssuer: changed from func(*crypto/x509.Certificate, crypto.Signer, crypto/ed25519.PublicKey, []string, time.Time) (*crypto/x509.Certificate, error) to func(*crypto/x509.Certificate, crypto.Signer, crypto/ed25519.PublicKey, []string, time.Time, ...IssuerOption) (*crypto/x509.Certificate, error)
 - ./orgpki.GrantAct: changed from GrantAct to github.com/nfltr/relay/client/orgid.GrantAct
 - ./orgpki.GrantRequest: changed from GrantRequest to github.com/nfltr/relay/client/orgid.SignedAct
 - ./orgpki.Request.Grant: changed from *GrantRequest to *GrantRequest
 - ./orgpki.SignGrant: changed from func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error) to func(GrantAct, crypto.Signer, []byte, time.Time) (GrantRequest, error)
-- ./orgenrol.SendGrant: changed from func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error) to func(context.Context, Mailbox, string, github.com/nfltr/relay/org/orgpki.GrantRequest, time.Duration) (github.com/nfltr/relay/org/orgpki.GrantAnswer, error)
 Compatible changes:
+- ./orgmachine.(*Machine).Gossip: added
+- ./orgmachine.(*Machine).GossipLines: added
+- ./orgmachine.(*Machine).HoldsLog: added
+- ./orgmachine.(*Machine).TakeGossip: added
+- ./orgmachine.(*Machine).Verifier: added
+- ./orgmachine.Enrolment.Checkpoint: added
+- ./orgmachine.Enrolment.Log: added
+- ./orgmachine.ErrNotNewer: added
+- ./orgmachine.LogFile: added
+- ./orgenrol.Append: added
+- ./orgenrol.CheckpointEvery: added
+- ./orgenrol.CheckpointWarning: added
+- ./orgenrol.JoinByCode: added
+- ./orgenrol.Pins.Name: added
+- ./orgenrol.PreLogWarning: added
+- ./orgenrol.ReadLog: added
+- ./orgenrol.ReadLogCheckpoint: added
+- ./orgenrol.RenewCheckpoint: added
+- ./orgenrol.SendCheckpoint: added
+- ./orgenrol.SendLog: added
+- ./orgmachine/orgmachinetest.(*Org).Checkpoint: added
 - ./orgpki.(*Issuer).AppendLog: added
 - ./orgpki.(*Issuer).Checkpoint: added
 - ./orgpki.(*Issuer).EnrolByLog: added
@@ -25,6 +47,8 @@ Compatible changes:
 - ./orgpki.ErrKeyUnknown: added
 - ./orgpki.ErrNoMemberLog: added
 - ./orgpki.InviteKey: added
+- ./orgpki.IssuerOption: added
+- ./orgpki.IssuerRenewalRequest.MemberLog: added
 - ./orgpki.LogAnswer: added
 - ./orgpki.LogAppend: added
 - ./orgpki.LogID: added
@@ -39,28 +63,9 @@ Compatible changes:
 - ./orgpki.RosterMachine: added
 - ./orgpki.SignInRequest.Entry: added
 - ./orgpki.SignLogEntry: added
+- ./orgpki.WithoutMemberLog: added
 - ./orgissuer.(*Store).MemberLines: added
 - ./orgissuer.(*Store).MemberSink: added
 - ./orgissuer.(*Store).WriteCheckpoint: added
 - ./orgissuer.CheckpointFile: added
 - ./orgissuer.MemberLogFile: added
-- ./orgmachine.(*Machine).Gossip: added
-- ./orgmachine.(*Machine).GossipLines: added
-- ./orgmachine.(*Machine).HoldsLog: added
-- ./orgmachine.(*Machine).TakeGossip: added
-- ./orgmachine.(*Machine).Verifier: added
-- ./orgmachine.Enrolment.Checkpoint: added
-- ./orgmachine.Enrolment.Log: added
-- ./orgmachine.ErrNotNewer: added
-- ./orgmachine.LogFile: added
-- ./orgenrol.Append: added
-- ./orgenrol.CheckpointEvery: added
-- ./orgenrol.CheckpointWarning: added
-- ./orgenrol.JoinByCode: added
-- ./orgenrol.Pins.Name: added
-- ./orgenrol.ReadLog: added
-- ./orgenrol.ReadLogCheckpoint: added
-- ./orgenrol.RenewCheckpoint: added
-- ./orgenrol.SendCheckpoint: added
-- ./orgenrol.SendLog: added
-- ./orgmachine/orgmachinetest.(*Org).Checkpoint: added

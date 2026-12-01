@@ -45,7 +45,7 @@ func newKey(t *testing.T) ed25519.PrivateKey {
 	return k
 }
 
-func newOrg(t *testing.T) *org {
+func newOrg(t *testing.T, opts ...IssuerOption) *org {
 	t.Helper()
 	rk, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
 	if err != nil {
@@ -65,7 +65,7 @@ func newOrg(t *testing.T) *org {
 		t.Fatal(err)
 	}
 	ik := newKey(t)
-	ic, err := CertifyIssuer(root, rk, ik.Public().(ed25519.PublicKey), o.groups, t0)
+	ic, err := CertifyIssuer(root, rk, ik.Public().(ed25519.PublicKey), o.groups, t0, opts...)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -33,8 +33,12 @@ type IssuerRenewalRequest struct {
 	OrgID  string   `json:"org_id"`
 	Key    []byte   `json:"issuer_key"` // Ed25519, the issuer's
 	Groups []string `json:"groups"`
-	Head   string   `json:"head"`          // the log head to checkpoint
-	Sig    []byte   `json:"sig,omitempty"` // the issuer key's, over the rest
+	Head   string   `json:"head"` // the log head to checkpoint
+	// MemberLog: the issuer holds a member log, so the new certificate
+	// carries the marker (orgid.NamesMemberLog; lane LOGMIGRATE). Absent
+	// from the signed message when false, as a v2.1.96 issuer's request.
+	MemberLog bool   `json:"member_log,omitempty"`
+	Sig       []byte `json:"sig,omitempty"` // the issuer key's, over the rest
 }
 
 // IssuerRenewal is the root holder's answer (`nfltr org issuer sign`).
@@ -64,7 +68,7 @@ func (i *Issuer) RenewalRequest(groups []string) (IssuerRenewalRequest, error) {
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	r := IssuerRenewalRequest{OrgID: i.orgID, Key: i.key.Public().(ed25519.PublicKey), Groups: slices.Clone(groups), Head: i.head}
+	r := IssuerRenewalRequest{OrgID: i.orgID, Key: i.key.Public().(ed25519.PublicKey), Groups: slices.Clone(groups), Head: i.head, MemberLog: i.held()}
 	r.Sig = ed25519.Sign(i.key, renewalMessage(r))
 	return r, nil
 }
@@ -118,7 +122,11 @@ func SignIssuerRenewal(p Pins, root crypto.Signer, req IssuerRenewalRequest, wid
 			return IssuerRenewal{}, fmt.Errorf("%w: the request widens the issuer's groups (%v, now %v): name them with --groups to sign", ErrRefused, req.Groups, p.Issuer.Subject.OrganizationalUnit)
 		}
 	}
-	c, err := CertifyIssuer(p.Root, root, pub, req.Groups, now)
+	var opts []IssuerOption // the marker once the issuer holds a log or its certificate carries it: never taken back
+	if !req.MemberLog && !orgid.NamesMemberLog(p.Issuer) {
+		opts = append(opts, WithoutMemberLog())
+	}
+	c, err := CertifyIssuer(p.Root, root, pub, req.Groups, now, opts...)
 	if err != nil {
 		return IssuerRenewal{}, err
 	}

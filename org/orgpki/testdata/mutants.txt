@@ -214,3 +214,6 @@ issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st,
 seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
 owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer
 reissue-revoked-by-log | memberlog.go | 	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2) | 	if n := i.names[j.Machine]; false && n != nil && n.revoked { | TestRedeemUnderARevokedNameRefused
+# Lane LOGMIGRATE: the member-log marker is never taken back from, nor withheld at, an issuer holding a log.
+marker-dropped | memberlog.go | 	if i.held() || i.cert != nil && orgid.NamesMemberLog(i.cert) { | 	if false { | TestIssuerCertificateNamesTheMemberLog
+remote-marker-dropped | renew.go | 	if !req.MemberLog && !orgid.NamesMemberLog(p.Issuer) { | 	if true { | TestIssuerCertificateNamesTheMemberLog
