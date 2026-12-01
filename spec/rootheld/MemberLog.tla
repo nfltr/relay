@@ -63,6 +63,7 @@ CONSTANTS
     ForgeOps,   \* the ops the attacker signs
     Rotation,   \* TRUE: the recovery key may rotate (its configs: MemberLogRotate.cfg)
     Checkpoints, \* TRUE: checkpoints, the clock and the CRL of issuers (MemberLogCheckpoint.cfg)
+    PreLog,     \* TRUE: the organisation predates the member log: the root-signed issuer certificate carries no member-log marker (lane LOGMIGRATE, MemberLogPreLog.cfg)
     Life,       \* a checkpoint's life in ticks (the 7 days)
     MaxTime,    \* the last tick
     Mutant      \* "none" or a bug put back (scripts/spec-rootheld.sh mutants)
@@ -232,8 +233,20 @@ LogAdmit(v) ==
 \* Under checkpoints: nothing while v's newest checkpoint has lapsed (or it
 \* holds none), nothing once it holds the CRL of issuers (every leaf is
 \* the revoked issuer's).
+\* Lane LOGMIGRATE: in an organisation from before the member log (PreLog,
+\* the root's own word: its issuer certificate names no member log) a
+\* verifier that holds no log admits by the issuer's certificates, as
+\* before the log: the attacker holds the issuer key, so any key, until the
+\* root revokes the issuer. Its first valid entry ends that for good
+\* (seen only grows: SeenKept). Mutants: relay-no-log takes "no log yet"
+\* from the relay or the issuer, not the root's certificate; prelog-with-log
+\* keeps the issuer's word once a log is held.
+PreLogMode(v) ==
+    /\ PreLog \/ Mutant = "relay-no-log"
+    /\ copy[v] = <<>> \/ Mutant = "prelog-with-log"
 Admit(v) ==
-    IF ~Checkpoints THEN LogAdmit(v)
+    IF PreLogMode(v) THEN (IF icrl[v] THEN {} ELSE Keys)
+    ELSE IF ~Checkpoints THEN LogAdmit(v)
     ELSE IF Fresh(v) /\ ~icrl[v] THEN LogAdmit(v) ELSE {}
 
 TypeOK ==
@@ -510,10 +523,13 @@ RootOrDelegate(e) ==
             /\ e.log[i].by = TrueRoot(Take(e.log, i - 1)) \/ TrueDlg(Take(e.log, i - 1), e.log[i].by)
        /\ ~\E i \in DOMAIN e.log : e.log[i].op = "use" /\ e.log[i].by = e.it.by
 
-\* 1. No admission without a root-, delegate- or one-shot-signed add in the log.
+\* 1. No admission without a root-, delegate- or one-shot-signed add in the log,
+\* save (lane LOGMIGRATE) at a verifier holding no log in an organisation
+\* the root's certificate says predates the log.
 AdmitOnlyLogged ==
     \A v \in V : \A k \in Admit(v) :
-        \E e \in signed : e.it.op \in {"add", "use"} /\ e.it.subj = k /\ RootOrDelegate(e)
+        \/ \E e \in signed : e.it.op \in {"add", "use"} /\ e.it.subj = k /\ RootOrDelegate(e)
+        \/ PreLog /\ copy[v] = <<>>
 
 \* 2. A revoked delegate's later entries are refused: no entry of an
 \* undelegated admin in a verifier's copy past the undelegation in the
@@ -550,7 +566,7 @@ UseBeforeExpiry ==
 \* chain of valid entries it holds, never from two branches at once ...
 NoForkAccepted ==
     \A v \in V :
-        /\ Admit(v) \subseteq AddsIn(copy[v])
+        /\ Admit(v) \subseteq AddsIn(copy[v]) \/ (PreLog /\ copy[v] = <<>>) \* lane LOGMIGRATE: no chain yet
         /\ \A i \in 1..Len(copy[v]) : Entry(Take(copy[v], i - 1), copy[v][i]) \in seen[v]
 \* ... and every verifier that holds the same entries picks the same chain
 \* (no split view survives an exchange of entries).
@@ -619,6 +635,10 @@ W_Joined == ~\E v \in V : \E i \in DOMAIN copy[v] :
 W_Rotated == ~\E v \in V : \E i \in DOMAIN copy[v] : copy[v][i].by = R1
 \* A session open at a verifier (lane RH2).
 W_SessionOpen == ~\E v \in V : sess[v] # {}
+\* Lane LOGMIGRATE (MemberLogPreLog.cfg): a verifier holding no log admits in a
+\* pre-log organisation, and one that took the log admits by it.
+W_PreLogOpen == ~\E v \in V : copy[v] = <<>> /\ sess[v] # {}
+W_PreLogUpgraded == ~\E v \in V : copy[v] # <<>> /\ sess[v] # {} /\ PreLog
 \* The stolen old root's entry, after a rotate the verifier saw, refused.
 W_OldRootRefused == ~\E v \in V : \E e \in seen[v] :
     e.it.by = R0 /\ R0 \in stolen /\ (\E u \in seen[v] : u.it.op = "rot") /\ EntriesOf(e.log) \subseteq seen[v] /\ ~Valid(seen[v], e)
