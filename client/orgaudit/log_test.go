@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -200,6 +201,75 @@ func TestRefusedClientOneLineAMinute(t *testing.T) {
 	data, _ := os.ReadFile(filepath.Join(m.Dir, LogFile))
 	if cut, err := Rotate(m.Dir, int64(len(data)), 1, func(int64) error { return nil }); err != nil || cut == 0 {
 		t.Fatalf("rotation stopped at a refusal: cut %d, %v", cut, err)
+	}
+}
+
+// TestRefusalBurstEachTold (lane REFUSALREC, spec/AuditLog.tla Fold,
+// Flush, RefusalsTold, EveryRefusalTold; mutants refused-dropped,
+// refused-count-waits-next, refused-dedup-by-peer): refusals at once
+// against one machine, each client and service its own line with its
+// reason; a client's burst within RefusedEvery folded and, when that time
+// is up, one more line telling the rest, though the client never comes
+// back. Lines plus their Repeats are every refusal.
+func TestRefusalBurstEachTold(t *testing.T) {
+	m := logs(t, 1)[0]
+	var mu sync.Mutex
+	var due []func()
+	m.after = func(_ time.Duration, f func()) { mu.Lock(); due = append(due, f); mu.Unlock() }
+	type ref struct {
+		who     Who
+		service string
+		why     string
+	}
+	each := []ref{
+		{Who{Name: "bob-1"}, "pg", "db-1 serves no pg"},
+		{Who{Name: "bob-1"}, "ssh", "no access rule lets bob-1 use db-1/ssh"},
+		{Who{Name: "carol-1"}, "ssh", "no access rule lets carol-1 use db-1/ssh"},
+		{Who{Name: "eve-1"}, "ssh", "eve-1 is revoked"},
+	}
+	const burst = 10
+	at := time.Now()
+	var wg sync.WaitGroup
+	for _, r := range each {
+		wg.Go(func() { m.Refused(r.who, r.service, r.why, at) })
+	}
+	for i := range burst {
+		wg.Go(func() {
+			m.Refused(Who{Name: "dave-1"}, "ssh", "no access rule lets dave-1 use db-1/ssh", at.Add(time.Duration(i)*time.Millisecond))
+		})
+	}
+	wg.Wait()
+	rs := records(t, m.Dir)
+	for _, r := range each {
+		n := 0
+		for _, l := range rs {
+			if l.Kind == KindRefused && l.Who.Name == r.who.Name && l.Service == r.service && l.Reason == r.why {
+				n++
+			}
+		}
+		if n != 1 {
+			t.Errorf("%s refused %s (%s): %d lines, want 1", r.who.Name, r.service, r.why, n)
+		}
+	}
+	if len(rs) != len(each)+1 {
+		t.Fatalf("%d lines at once, want %d: each client's and dave's first", len(rs), len(each)+1)
+	}
+	mu.Lock()
+	fs := due
+	mu.Unlock()
+	for _, f := range fs { // RefusedEvery later; dave never came back
+		f()
+	}
+	rs = records(t, m.Dir)
+	told := int64(0)
+	for _, l := range rs {
+		told += 1 + l.Repeats
+	}
+	if want := int64(len(each) + burst); told != want || len(rs) != len(each)+2 {
+		t.Fatalf("%d lines telling %d refusals, want %d lines telling %d", len(rs), told, len(each)+2, want)
+	}
+	if l := rs[len(rs)-1]; l.Who.Name != "dave-1" || l.Repeats != burst-2 || l.Reason == "" {
+		t.Fatalf("dave's burst: %+v, want its last refusal and %d more", l, burst-2)
 	}
 }
 

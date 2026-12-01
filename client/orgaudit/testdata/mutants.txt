@@ -23,3 +23,8 @@ audit-rotate-all | log.go | 		cut = min(acked, end-int64(len(last))-1) | 		cut =
 audit-rotate-drops-open | log.go | 			cut = min(cut, o) | 			_ = o | TestAuditRotationKeepsTheLog
 # A torn last line is cut before the next (lane CATOPEN3: only a torn tail).
 torn-line-kept | log.go | 	} else if end < fi.Size() { | 	} else if end < fi.Size() && false { | TestTornLineCutBeforeTheNext
+# Lane REFUSALREC (spec/AuditLog.tla Fold, Flush): a refusal within a client's minute dropped; its
+# count waiting for the client's next refusal (the code before); folded by client, not client and service.
+refused-dropped | log.go | 		last.n++ | 		last.n += 0 | TestRefusalBurstEachTold
+refused-count-waits-next | log.go | 			after(RefusedEvery-at.Sub(last.at), func() { l.flushRefused(who, service, key) }) | 			_ = after | TestRefusalBurstEachTold
+refused-dedup-by-peer | log.go | 	key := who.Name + "\x00" + service | 	key := who.Name | TestRefusalBurstEachTold
