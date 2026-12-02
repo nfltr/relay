@@ -127,3 +127,18 @@ xg-follow-ended | crossgrant.go | 		if !now.Before(v.wanted[vorg]) { | 		if fals
 xg-vcrl-any-org | crossgrant.go | 		return fmt.Errorf("org: this machine holds no organisation %s", vorg) | 		return nil | TestCrossGrantVendorCRLFollowed
 xg-vid-any-entry | vendorid.go | 	if e.Op != orglog.OpGenesis || e.ID() != vorg { | 	if false { | TestVendorOrgID
 xg-fresh-vendor-issuer | fresh.go | 		issuer = certs[3] | 		issuer = certs[1] | TestCrossGrantFreshBound
+# The request binding and the passkey check (lane APPROVEDR; nfltr
+# docs/design/phone-approve.md, spec/phoneapprove: page-sets-until and
+# page-sets-who RequestBound/WhoBound, group-widens RequestedOnly).
+req-any-signer | grant.go | 	case err != nil || !bytes.Equal(rc.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) || !RootSigned(rc, append([]byte(GrantActPrefix), rs.Body...), rs.Sig): | 	case err != nil || rc == nil: | TestApprovalBoundToItsRequest
+req-any-digest | grant.go | 	case hex.EncodeToString(sum[:]) != a.Digest: | 	case sum[0] != sum[0]: | TestApprovalBoundToItsRequest
+req-any-service | grant.go | 	case r.Where != a.Where || r.Service != a.Service: | 	case false: | TestApprovalBoundToItsRequest
+page-sets-until | grant.go | 	case for_ <= 0 || for_ > MaxGrantFor || a.Until.After(r.NotAfter.Add(for_)): | 	case for_ <= 0 || for_ > MaxGrantFor: | TestApprovalEndBoundUnderLongCarrier
+page-sets-who | grant.go | 	} else if who != "" && who != a.Who { | 	} else if false { | TestApprovalBoundToItsRequest
+group-widens | crossgrant.go | 	} else if who == "" && a.Who != KindPerson+":"+id.Person || who != "" && who != a.Who { | 	} else if who != "" && who != a.Who { | TestCrossApprovalBoundToItsRequest
+passkey-any-type | passkey.go | 	case cd.Type != "webauthn.get": | 	case false: | TestPasskeyActVerified
+passkey-any-challenge | passkey.go | 	case cd.Challenge != base64.RawURLEncoding.EncodeToString(PasskeyChallenge(sa.Body)): | 	case base64.RawURLEncoding == nil: | TestPasskeyActVerified
+passkey-any-origin | passkey.go | 	case cd.Origin != k.Origin || cd.CrossOrigin || cd.TopOrigin != "": | 	case false: | TestPasskeyActVerified
+passkey-any-rp | passkey.go | 	case len(p.AuthData) < 37 || !bytes.Equal(p.AuthData[:32], rp[:]): | 	case len(p.AuthData) < 37 || rp[0] != rp[0]: | TestPasskeyActVerified
+passkey-no-uv | passkey.go | 	case p.AuthData[32]&flagUP == 0 || p.AuthData[32]&flagUV == 0: | 	case p.AuthData[32]&flagUP == 0: | TestPasskeyActVerified
+passkey-no-sig | passkey.go | 	if !ecdsa.VerifyASN1(k.Pub, sum[:], p.Sig) { | 	if _, _ = sum, (ecdsa.PublicKey{}); false { | TestPasskeyActVerified

@@ -126,7 +126,7 @@ func (s *State) Admits(key string) (Machine, bool) {
 // branch.
 func (s *State) ApproverKeyOf(key string) (Passkey, bool) {
 	k, ok := s.ApproverKeys[key]
-	if !ok || s.Removed[key] || s.RemovedPersons[k.Person] {
+	if !ok || s.RemovedPersons[k.Person] { // a removed key is deleted (apply, removeEverywhere)
 		return Passkey{}, false
 	}
 	return k, true

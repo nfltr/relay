@@ -221,5 +221,9 @@ xg-issuer-member-approval | crossgrant.go | 	case a.VOrg == "": | 	case false: |
 xg-issuer-other-vendor | crossgrant.go | 	case a.VOrg != req.VOrg: | 	case false: | TestCrossGrantRefusals
 xg-issuer-no-rec | crossgrant.go | 	case a.Rec != orgid.RecSessions: | 	case false: | TestCrossGrantRefusals
 xg-issuer-no-life-cap | crossgrant.go | 	case a.Until.Sub(a.At) > orgid.MaxCrossGrantLife: | 	case false: | TestCrossGrantRefusals
-xg-issuer-any-who | crossgrant.go | 	case a.Who != req.Who && !vendorGroup(a.Who) || a.Where != req.Where || a.Service != req.Service: | 	case a.Where != req.Where || a.Service != req.Service: | TestCrossGrantApproveGroup
-xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who && !(req.VOrg != "" && vendorGroup(a.Who)) || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | 	case a.Act == GrantApprove && (a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | TestCrossGrantApproveGroup
+xg-issuer-any-who | crossgrant.go | 	case a.Who != req.Who || a.Where != req.Where || a.Service != req.Service: | 	case a.Where != req.Where || a.Service != req.Service: | TestCrossGrantApproveGroup
+xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | 	case a.Act == GrantApprove && (a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | TestCrossGrantApproveGroup
+# A revoke by request (lane APPROVEDR; nfltr spec/phoneapprove RevokeTakes:
+# revoke-loses-race, carry-after-revoke).
+revoke-loses-race | grant.go | 			for _, sn := range g.carriers(ge.ID) { | 			for _, sn := range g.carriers(ge.ID)[:0] { | TestPasskeyRevokesRequest
+carry-after-revoke | grant.go | 				r.answered, r.by = "revoked", e.Actor | 				_ = e.Actor | TestPasskeyRevokesRequest

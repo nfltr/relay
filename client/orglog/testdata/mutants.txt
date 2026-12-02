@@ -28,3 +28,10 @@ removed-person-returns | state.go | 	if _, ok := s.Persons[email]; ok || s.Remov
 cp-any-signer | checkpoint.go | 	if _, admin := st.Admins[c.By]; c.By != st.Root && !admin { | 	if false { | TestCheckpointSigners
 cp-head-unheld | checkpoint.go | 	if h == nil || !res.valid[c.Head] { | 	if h == nil { | TestCheckpointNamesAHeldHead
 cp-life-uncapped | checkpoint.go | 	if c.Life <= 0 || c.Life > int64(MaxCheckpointLife/time.Second) { | 	if c.Life <= 0 { | TestCheckpointCanonical
+# Approver keys (lane APPROVEDR; nfltr spec/phoneapprove Enrol, Remove,
+# RemovedBound).
+approver-key-removal-ignored | state.go | 		delete(s.ApproverKeys, b.Key) | 		_ = b.Key | TestApproverKeyEnrolAndRemove
+approver-key-removal-ignored | log.go | 				delete(st.ApproverKeys, b.Key) | 				_ = b.Key | TestApproverKeyEnrolAndRemove
+approver-key-removal-one-branch | log.go | 				delete(st.ApproverKeys, b.Key) | 				_ = b.Key | TestApproverKeyRemovedOnABranch
+approver-key-outlives-person | state.go | 	if !ok || s.RemovedPersons[k.Person] { // a removed key is deleted (apply, removeEverywhere) | 	if !ok { | TestApproverKeyEnrolAndRemove
+approver-key-any-signer | state.go | 		case !root: | 		case false: | TestApproverKeyEnrolAndRemove
