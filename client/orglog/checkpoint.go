@@ -156,23 +156,26 @@ func (c *Checkpoint) Until() time.Time { return c.at.Add(time.Duration(c.Life) *
 // IssuersNumber is the number of the CRL of issuers it names (0: none).
 func (c *Checkpoint) IssuersNumber() *big.Int { return new(big.Int).Set(c.issuers) }
 
-// CheckCheckpoint: c is of l's organisation, names a head l holds as a
-// valid entry (on any branch: its removals apply from every branch), and
-// is signed by l's root or an admin l's state holds now (MemberLog.tla
-// CpValid: an undelegated admin's or a rotated-out root's checkpoints are
-// refused, whatever they name; the issuer, the relay and a machine sign
-// none).
+// CheckCheckpoint: c is of l's organisation, names a head l holds on its
+// chosen chain (every entry of it valid; the chain l's state is computed
+// from: a checkpoint of another branch says nothing about it), and is signed by
+// l's root or an admin l's state holds now (MemberLog.tla CpValid: an
+// undelegated admin's or a rotated-out root's checkpoints are refused,
+// whatever they name; the issuer, the relay and a machine sign none).
 func (l *Log) CheckCheckpoint(c *Checkpoint) error {
 	if c.Org != l.org {
 		return fmt.Errorf("%w: of organisation %s, not %s", ErrCheckpoint, short(c.Org), short(l.org))
 	}
 	res := l.result()
 	h := l.entries[c.Head]
-	if h == nil || !res.valid[c.Head] {
-		return fmt.Errorf("%w: names head %s, which this log does not hold as a valid entry", ErrCheckpoint, short(c.Head))
+	if h == nil {
+		return fmt.Errorf("%w: names head %s, which this log does not hold", ErrCheckpoint, short(c.Head))
 	}
 	if h.N != c.N {
 		return fmt.Errorf("%w: names head %s at n %d, which is at %d", ErrCheckpoint, short(c.Head), c.N, h.N)
+	}
+	if h.N > uint64(len(res.chain)) || res.chain[h.N-1] != h {
+		return fmt.Errorf("%w: names head %s, which is not on this log's chosen chain", ErrCheckpoint, short(c.Head))
 	}
 	st := res.state
 	if _, admin := st.Admins[c.By]; c.By != st.Root && !admin {

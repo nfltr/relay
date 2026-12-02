@@ -63,9 +63,8 @@ func TestCheckpointSigners(t *testing.T) {
 }
 
 // TestCheckpointNamesAHeldHead: a checkpoint is taken only when the log
-// holds the head it names, at its n, valid (MemberLog.tla CpTakes); a
-// head on a losing branch counts (its removals apply from every branch);
-// another organisation's is refused.
+// holds the head it names, at its n, valid and on its chosen chain
+// (MemberLog.tla CpTakes, CpValid); another organisation's is refused.
 func TestCheckpointNamesAHeldHead(t *testing.T) {
 	f := newOrg(t)
 	h, n := f.log.Head()
@@ -95,7 +94,7 @@ func TestCheckpointNamesAHeldHead(t *testing.T) {
 		t.Errorf("another organisation's: %v", err)
 	}
 	// a fork: the admin's add on an older head loses to the root's; a
-	// checkpoint naming it still names entries the log holds.
+	// checkpoint naming it names a valid entry off the chosen chain.
 	pa, pn := f.log.Head()
 	f.must(kRoot, OpMachineRemove, MachineRemove{Key: kid(t, kBob)})
 	side := f.on(pa, pn, kAdmin, OpMachineAdd, MachineAdd{Key: enc(t, kNew), Machine: "new-1", Person: "ana@example.com"})
@@ -107,8 +106,48 @@ func TestCheckpointNamesAHeldHead(t *testing.T) {
 	}
 	sc := c
 	sc.Head, sc.N = id(t, side), pn+1
-	if err := cpCheck(f.log, cpLine(t, kRoot, sc)); err != nil {
+	if err := cpCheck(f.log, cpLine(t, kRoot, sc)); !errors.Is(err, ErrCheckpoint) || !strings.Contains(err.Error(), "chosen chain") {
 		t.Errorf("a checkpoint naming a valid entry off the chain: %v", err)
+	}
+}
+
+// TestCheckpointHeadOnChain: a checkpoint holds only while the head it
+// names is on the log's chosen chain (MemberLog.tla CheckpointOnChain,
+// mutant cp-off-chain). Two admins sign on one head; the log takes the
+// higher id first, the root signs on it and checkpoints that head. When
+// the lower sibling arrives the chosen chain moves to it, the root's
+// entries leave the chain, and the checkpoint no longer checks.
+func TestCheckpointHeadOnChain(t *testing.T) {
+	f := newOrg(t)
+	f.must(kRoot, OpPersonAdd, PersonAdd{Email: "ad2@example.com"})
+	f.must(kRoot, OpDelegate, Delegate{Key: enc(t, kAdmin2), Person: "ad2@example.com", Machine: "ad-2"})
+	first := f.sign(kAdmin, OpPersonAdd, PersonAdd{Email: "x@example.com"})
+	late := f.sign(kAdmin2, OpPersonAdd, PersonAdd{Email: "y@example.com"})
+	if id(t, first) < id(t, late) {
+		first, late = late, first
+	}
+	if err := f.log.Append(first, t0); err != nil {
+		t.Fatal(err)
+	}
+	f.must(kRoot, OpMachineMove, MachineMove{Key: kid(t, kAna), Groups: []string{"db"}})
+	cp := cpLine(t, kRoot, NewCheckpoint(f.log, nil, t0))
+	if err := cpCheck(f.log, cp); err != nil {
+		t.Fatal(err)
+	}
+	// a later head on the same chain: the checkpoint's head stays on it.
+	f.must(kRoot, OpPersonAdd, PersonAdd{Email: "z@example.com"})
+	if err := cpCheck(f.log, cp); err != nil {
+		t.Fatalf("a checkpoint of an earlier head of the chain: %v", err)
+	}
+	if err := f.log.Merge(late); err != nil {
+		t.Fatal(err)
+	}
+	if h, _ := f.log.Head(); h != id(t, late) {
+		t.Fatal("setup: the lower sibling did not become the head")
+	}
+	if err := cpCheck(f.log, cp); !errors.Is(err, ErrCheckpoint) {
+		t.Errorf("a checkpoint whose head left the chosen chain (the move it covered no longer applies: ana's groups %v): %v, want ErrCheckpoint",
+			f.log.State().Machines[kid(t, kAna)].Groups, err)
 	}
 }
 
