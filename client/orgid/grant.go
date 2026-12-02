@@ -97,7 +97,8 @@ type SignedAct struct {
 	Cert []byte `json:"cert,omitempty"`
 	// Req: on an approval the issuer carries, the requester's own
 	// SignedAct (JSON) of the request it answers; the approval's Digest
-	// binds it (requestOf). Not signed by the approver.
+	// binds it, and a serving machine checks both (CheckGrant,
+	// CheckCrossGrant). Not signed by the approver.
 	Req []byte `json:"req,omitempty"`
 	// Passkey: the act signed by an approver key's passkey instead (no
 	// Sig, no Cert; VerifyPasskeyAct).

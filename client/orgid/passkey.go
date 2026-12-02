@@ -28,8 +28,8 @@ import (
 
 // PasskeyAssertion is a WebAuthn assertion over a grant act: Key is the
 // approver key's KeyID in the member log; AuthData, ClientData and Sig are
-// the authenticator's response (authenticatorData, clientDataJSON,
-// signature).
+// the authenticator's response (its authenticator data, client data JSON
+// and signature).
 type PasskeyAssertion struct {
 	Key        string `json:"key"`
 	AuthData   []byte `json:"auth_data"`
@@ -56,7 +56,7 @@ func PasskeyChallenge(body []byte) []byte {
 // passkey: one the log admits (enrolled, neither it nor its person
 // removed), its assertion's type webauthn.get, its challenge the act's
 // (PasskeyChallenge), its origin the one logged with the key and not
-// cross-origin, its rpIdHash the logged RP id's, UP and UV set, and its
+// cross-origin, its RP id hash the logged RP id's, UP and UV set, and its
 // ES256 signature valid. The caller checks the act itself.
 func VerifyPasskeyAct(st *orglog.State, sa SignedAct) (orglog.Passkey, error) {
 	p := sa.Passkey
