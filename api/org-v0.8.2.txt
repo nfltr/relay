@@ -1,2 +1,3 @@
 Compatible changes:
 - ./orgmachine/orgmachinetest.(*Org).PublishStatus: added
+- ./orgpki.GrantEntry.Req: added
