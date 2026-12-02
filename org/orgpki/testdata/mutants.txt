@@ -227,3 +227,6 @@ xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.
 # revoke-loses-race, carry-after-revoke).
 revoke-loses-race | grant.go | 			for _, sn := range g.carriers(ge.ID) { | 			for _, sn := range g.carriers(ge.ID)[:0] { | TestPasskeyRevokesRequest
 carry-after-revoke | grant.go | 				r.answered, r.by = "revoked", e.Actor | 				_ = e.Actor | TestPasskeyRevokesRequest
+# A request id is a new one: not an issued grant's serial, not an id used before.
+request-id-names-grant | grant.go | 	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil || i.grants.issued[a.ID] != nil: // a revoke by id names one thing | 	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil: | TestRequestIDNeverNamesAGrant
+xg-request-id-names-grant | crossgrant.go | 	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil || i.grants.issued[a.ID] != nil: // a revoke by id names one thing | 	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil: | TestCrossRequestIDNeverNamesAGrant

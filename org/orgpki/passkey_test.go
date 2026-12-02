@@ -190,3 +190,31 @@ func TestRequestRevokeReplayed(t *testing.T) {
 		t.Fatalf("the replayed log: grant %s not revoked (%+v)", g.Serial, rec)
 	}
 }
+
+// A request id that names an issued grant, or an id used before, is
+// refused, so a revoke by id names one thing; a request's revoke ends its
+// grant.
+func TestRequestIDNeverNamesAGrant(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	r1 := o.ask(t, "req-00000001", time.Hour, at)
+	g1, err := o.act(t, &o.alice, GrantAct{Act: GrantApprove, ID: r1.ID, Digest: r1.Digest}, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{g1.Serial, r1.ID} {
+		_, err := o.act(t, &o.bob, GrantAct{Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 3600, Reason: "INC-1"}, at)
+		wantRefused(t, err, "the request id is not a new one")
+	}
+	gc1 := o.grantCert(t, g1.Serial, at)
+	if _, err := o.admit(t, o.bob, gc1, "web", at); err != nil {
+		t.Fatalf("the grant before its revoke: %v", err)
+	}
+	if _, err := o.act(t, &o.alice, GrantAct{Act: GrantRevoke, ID: r1.ID}, at); err != nil {
+		t.Fatal(err)
+	}
+	o.takeCRL(t, at)
+	if _, err := o.admit(t, o.bob, gc1, "web", at); err == nil {
+		t.Errorf("request %s revoked, yet its grant %s is still admitted after the next CRL", r1.ID, g1.Serial)
+	}
+}

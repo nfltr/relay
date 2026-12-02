@@ -324,7 +324,7 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 	switch {
 	case cert == nil:
 		return GrantAnswer{}, i.refuse(e, "a request is a member machine's (its key signs it)")
-	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil:
+	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil || i.grants.issued[a.ID] != nil: // a revoke by id names one thing
 		return GrantAnswer{}, i.refuse(e, "the request id is not a new one")
 	case !validPlace(a.Where) || a.Service == "" || a.Service == orgid.AnyService || strings.ContainsAny(a.Service, " /:\x00"):
 		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%s/%s is not one service of a machine or a group", a.Where, a.Service))
