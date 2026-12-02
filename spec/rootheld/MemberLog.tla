@@ -208,8 +208,14 @@ CpAuthorised(c) ==
     \/ c.by \in Admins /\ Delegated(c.head, c.by)
     \/ Mutant = "cp-any-signer"
 \* ... and not revoked by any valid entry the verifier holds (an undelegated
-\* admin's or the rotated-out root's checkpoints are all refused).
-CpValid(S, c) == CpAuthorised(c) /\ ~\E u \in S : Revokes(u, c.by) /\ Valid(S, u)
+\* admin's or the rotated-out root's checkpoints are all refused), and the
+\* head it names is on the chain the verifier's fork choice picks (mutant
+\* cp-off-chain: any head it holds): a checkpoint of another branch says
+\* nothing about the chain the verifier admits from.
+CpValid(S, c) ==
+    /\ CpAuthorised(c)
+    /\ ~\E u \in S : Revokes(u, c.by) /\ Valid(S, u)
+    /\ Mutant = "cp-off-chain" \/ IsPrefix(c.head, ChainFrom(S, <<>>))
 \* v takes a checkpoint only when it holds what it names, and keeps only
 \* its newest (a later issue, or any valid one in place of one no longer
 \* valid: an undelegated signer's).
@@ -595,10 +601,17 @@ CheckpointSigner ==
     \A v \in V : hcp[v] # NoCp /\ CpValid(seen[v], hcp[v]) =>
         \/ hcp[v].by = TrueRoot(hcp[v].head)
         \/ hcp[v].by \in Admins /\ TrueDlg(hcp[v].head, hcp[v].by)
+\* 7b. A verifier admits only from a chain that extends the head its fresh
+\* checkpoint names: every entry the signer checkpointed is on it.
+CheckpointOnChain ==
+    \A v \in V : Fresh(v) => IsPrefix(hcp[v].head, copy[v])
 \* 8. (lane CHECKPOINT, liveness) No admission needs a checkpoint newer
 \* than the life allows: when an admin renews and an honest carrier
-\* reaches every verifier, each holds a fresh checkpoint for good.
-RenewedStaysFresh == <>[](\A v \in V : Fresh(v))
+\* reaches every verifier, each whose fork choice picks the canonical log
+\* holds a fresh checkpoint for good. (A verifier handed a stale sibling
+\* that wins its fork choice admits no one: README, residuals.)
+OnCanon(v) == IsPrefix(copy[v], log)
+RenewedStaysFresh == <>[](\A v \in V : Fresh(v) \/ ~OnCanon(v))
 
 -----------------------------------------------------------------------------
 \* Witnesses: each must be violated (reachable).
@@ -633,6 +646,9 @@ W_CpLapsed == ~\E v \in V :
 W_CpRenewedAdmits == ~\E v \in V : Admit(v) # {} /\ hcp[v].at > 0
 \* A revoked issuer refused through the checkpoint: v took one naming the CRL of issuers.
 W_CpCarriesIssuers == ~\E v \in V : hcp[v].iss /\ icrl[v] /\ LogAdmit(v) # {}
+\* A checkpoint a verifier took, its head since left the chosen chain.
+W_CpOffChain == ~\E v \in V :
+    hcp[v] # NoCp /\ EntriesOf(hcp[v].head) \subseteq seen[v] /\ ~IsPrefix(hcp[v].head, copy[v])
 \* An attacker's checkpoint delivered and refused.
 W_CpForgedRefused == ~\E c \in cps : c.by \in {Iss, X} /\ \E v \in V : EntriesOf(c.head) \subseteq seen[v] /\ ~CpTakes(v, c)
 =============================================================================

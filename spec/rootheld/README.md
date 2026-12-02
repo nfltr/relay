@@ -36,7 +36,7 @@ attacker key `X` an admin might delegate.
 | `Restart(v)` (lane RH2) | a serving machine restarts: its sessions end, it reads back every entry it held, on every branch (`log.jsonl`) | `orgid.Identity` / `orgmachine.Machine` `Reload` (`TakeLogFile`) |
 | `Renew(s)` (lane CHECKPOINT) | the root or a delegated admin, not stolen, signs a checkpoint of the head and the CRL of issuers it holds at the clock's tick, at most once a tick | an admin machine's `nfltr daemon` (`orglog.NewCheckpoint`, `orglog.SignCheckpoint`; nfltr `orgcli` renewal) |
 | `ForgeCp(h, r, t, b)` (lane CHECKPOINT) | the attacker signs a checkpoint with the issuer key, `X` or a stolen key, naming any chain that exists, dated the last tick | - |
-| `DeliverCp(v, c)` (lane CHECKPOINT) | the relay hands a verifier any checkpoint; it keeps only its newest, and takes one only when it holds the head and CRL of issuers it names (`CpTakes`) | `client/orgid` `Verifier.TakeCheckpoint` (the log mailbox's `checkpoint`, a session's head exchange) |
+| `DeliverCp(v, c)` (lane CHECKPOINT) | the relay hands a verifier any checkpoint; it keeps only its newest, and takes one only when it holds the head it names on its chosen chain and the CRL of issuers it names (`CpTakes`, `CpValid`) | `client/orgid` `Verifier.TakeCheckpoint` (the log mailbox's `checkpoint`, a session's head exchange) |
 | `RevokeIssuer` (lane CHECKPOINT) | the root revokes the issuer (its CRL of issuers) | `nfltr org issuer revoke` |
 | `DeliverIcrl(v)` (lane CHECKPOINT) | the relay hands a verifier the CRL of issuers, or withholds it | `Verifier.TakeIssuerCRL` |
 | `Tick` (lane CHECKPOINT) | the clock moves on; a session whose checkpoint lapses is cut | `Verifier.check`'s `fresh` (`Checked.Until` ends at the lapse) |
@@ -63,7 +63,8 @@ undelegation takes effect from any valid entry seen, on any branch.
 | `SeenKept` (action property, lane RH2) | a verifier never holds fewer entries than before: a restart reads back every one, so a removal off its chain keeps denying | `restart-forgets` |
 | `CheckpointBound` (lane CHECKPOINT, `MemberLogCheckpoint.cfg`) | a `Life` after a removal of `k` entered the log (or the root revoked the issuer), no verifier admits `k` (anyone), unless its fresh checkpoint is a stolen key's | `ignore-lapse`, `omit-removal`, `renew-old-head` |
 | `CheckpointSigner` (lane CHECKPOINT) | a checkpoint a verifier holds valid is the root's or a delegated admin's of the head it names | `cp-any-signer` |
-| `RenewedStaysFresh` (lane CHECKPOINT, liveness, `CpLiveSpec`: the root renews, `Sync` fair; `MemberLogCheckpointLive.cfg`) | every verifier ends up holding a fresh checkpoint for good: no admission needs a checkpoint newer than the life allows | - |
+| `CheckpointOnChain` | a verifier that admits holds a checkpoint whose head is on its chosen chain: every entry the signer checkpointed is on the chain it admits from (`CpValid`; `orglog.Log.CheckCheckpoint`) | `cp-off-chain` |
+| `RenewedStaysFresh` (lane CHECKPOINT, liveness, `CpLiveSpec`: the root renews, `Sync` fair; `MemberLogCheckpointLive.cfg`) | every verifier whose fork choice picks the canonical log ends up holding a fresh checkpoint for good: no admission needs a checkpoint newer than the life allows. A verifier handed a stale sibling that wins its fork choice (`StaleSign`, then `Deliver`) holds no valid checkpoint and admits no one until the signers' log follows that branch: it fails closed, where before it admitted from a chain without the checkpointed entries | - |
 
 `AdmitOnlyLogged`'s ground truth counts a use as logged only when it is
 its key's first on its prefix and an `inv` of the true root or a true
