@@ -9,6 +9,7 @@ package orgid
 // refusal; the honest admission passes. `make spec-bindings`.
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"maps"
 	"os"
@@ -65,7 +66,7 @@ var xgBindings = map[string]func(*testing.T){
 		refusedXG(t, x, "another organisation's key, same person", err)
 		y := newXGOrg(t)
 		y.vendor(t, rogue, y.vorg+"x") // filed under a vorg its log is not
-		_, _, err = y.admitAs(t, mal, rogue.iss, signed(t, y.act(func(a *GrantAct) { a.VOrg = y.vorg + "x" }), y.ana, y.anaKey), y.at)
+		_, _, err = y.admitAs(t, mal, rogue.iss, y.matching(t, func(a *GrantAct) { a.VOrg = y.vorg + "x" }, y.ana, y.anaKey, mal), y.at)
 		refusedXG(t, y, "a vendor verifier its log does not pin", err)
 	},
 	// ... for exactly the session's key: a leaf the vendor's issuer signs
@@ -80,15 +81,15 @@ var xgBindings = map[string]func(*testing.T){
 	"xg.who": func(t *testing.T) {
 		x := newXGOrg(t)
 		for _, who := range []string{"person:other@vendor.example", "group:db", "machine:eng-1"} {
-			refusedXG(t, x, who, x.admit(t, signed(t, x.act(func(a *GrantAct) { a.Who = who }), x.ana, x.anaKey)))
+			refusedXG(t, x, who, x.admit(t, x.matching(t, func(a *GrantAct) { a.Who = who }, x.ana, x.anaKey, x.eng)))
 		}
 	},
 	// The grant's service is the one opened, at this machine.
 	"xg.svc": func(t *testing.T) {
 		x := newXGOrg(t)
 		// the root's: it may sign for any service, so only this check stands
-		refusedXG(t, x, "another service", x.admit(t, signed(t, x.act(func(a *GrantAct) { a.Service = "ssh" }), nil, x.c.rootKey)))
-		refusedXG(t, x, "another machine", x.admit(t, signed(t, x.act(func(a *GrantAct) { a.Where = "machine:db-2" }), nil, x.c.rootKey)))
+		refusedXG(t, x, "another service", x.admit(t, x.matching(t, func(a *GrantAct) { a.Service = "ssh" }, nil, x.c.rootKey, x.eng)))
+		refusedXG(t, x, "another machine", x.admit(t, x.matching(t, func(a *GrantAct) { a.Where = "machine:db-2" }, nil, x.c.rootKey, x.eng)))
 	},
 	// nb and until are the grant's, signed, judged by this machine's clock;
 	// at most MaxCrossGrantLife after its signing.
@@ -132,6 +133,24 @@ var xgBindings = map[string]func(*testing.T){
 		refusedXG(t, x, "the vendor's issuer", x.admit(t, signed(t, x.act(nil), x.v.iss, x.v.issKey)))
 		refusedXG(t, x, "the customer's issuer as root", x.admit(t, signed(t, x.act(nil), nil, x.c.issKey)))
 	},
+}
+
+// matching is x.act(edit) signed by key (cert nil: the root), carried
+// with a request leaf's key signed for exactly what the edited approval
+// names: the request binding passes, so only the row's own check
+// refuses it.
+func (x *xgOrg) matching(t *testing.T, edit func(*GrantAct), cert *x509.Certificate, key any, leaf *x509.Certificate) []byte {
+	t.Helper()
+	var a GrantAct
+	check(t, json.Unmarshal(x.act(edit), &a))
+	who := a.Who
+	if who == "person:eng@vendor.example" {
+		who = "" // the engineer's own
+	}
+	req := mustJSON(t, GrantAct{OrgID: a.OrgID, Act: GrantRequestAct, ID: a.ID, Who: who, Where: a.Where, Service: a.Service,
+		ForS: int64(MaxGrantFor / time.Second), VOrg: a.VOrg, NotAfter: t0.Add(24 * time.Hour)})
+	a.Digest = digestOf(req)
+	return withRequest(t, signed(t, mustJSON(t, a), cert, key), req, leaf)
 }
 
 // swapBody is sa with its body replaced, its signature kept.
