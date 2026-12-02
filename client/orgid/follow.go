@@ -110,6 +110,9 @@ func followCRL(ctx context.Context, mb Mailbox, m *Identity, every time.Duration
 		})
 	}
 	wg.Go(func() { WarnStale(ctx, every, func() error { return m.ver.CRLStale(now()) }, logger) })
+	wg.Go(func() {
+		WarnRulesStale(ctx, min(every, StatusEvery), func() error { return m.rules.Stale(now()) }, logger)
+	})
 	follow(ctx, mb, CRLMailbox(m.OrgID()), every, apply("mailbox"), m.Changed, logger)
 	wg.Wait()
 }
@@ -209,6 +212,17 @@ func follow(ctx context.Context, mb Mailbox, mailbox string, every time.Duration
 // a process just started holds the CRL its last run kept until the first
 // read brings a newer one.
 func WarnStale(ctx context.Context, every time.Duration, stale func() error, logger *slog.Logger) {
+	warnEvery(ctx, every, "org: CRL stale: ", stale, logger)
+}
+
+// WarnRulesStale checks stale every every until ctx ends and logs its
+// warning (a follower of the status: Rules.Stale, which warns once for
+// each status held).
+func WarnRulesStale(ctx context.Context, every time.Duration, stale func() error, logger *slog.Logger) {
+	warnEvery(ctx, every, "org: access rules stale: ", stale, logger)
+}
+
+func warnEvery(ctx context.Context, every time.Duration, prefix string, stale func() error, logger *slog.Logger) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -218,7 +232,7 @@ func WarnStale(ctx context.Context, every time.Duration, stale func() error, log
 		case <-t.C:
 		}
 		if err := stale(); err != nil {
-			logger.Warn("org: CRL stale: " + err.Error())
+			logger.Warn(prefix + err.Error())
 		}
 	}
 }

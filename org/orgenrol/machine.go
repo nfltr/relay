@@ -356,6 +356,9 @@ func followCRL(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every tim
 		})
 	}
 	wg.Go(func() { orgid.WarnStale(ctx, every, func() error { return m.CRLStale(now()) }, logger) })
+	wg.Go(func() {
+		orgid.WarnRulesStale(ctx, min(every, orgid.StatusEvery), func() error { return m.RulesStale(now()) }, logger)
+	})
 	follow(ctx, mb, orgid.CRLMailbox(m.OrgID()), every, apply("mailbox"), m.Changed, logger)
 	wg.Wait()
 }

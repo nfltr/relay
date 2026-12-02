@@ -418,6 +418,10 @@ func (m *Machine) KRL() (string, error) {
 // once it is orgid.CRLWarnAge old.
 func (m *Machine) CRLStale(now time.Time) error { return m.ver.CRLStale(now) }
 
+// RulesStale is orgid.Rules.Stale of the status the machine holds: a
+// warning, once for each status, when it was signed orgid.RulesWarnAge ago.
+func (m *Machine) RulesStale(now time.Time) error { return m.rules.Stale(now) }
+
 // OrgID is the organisation's id.
 func (m *Machine) OrgID() string { return m.orgID }
 

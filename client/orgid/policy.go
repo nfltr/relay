@@ -44,13 +44,26 @@ const statusPrefix = "nfltr-org-status-v1\x00"
 // again. The issuer signs a status every minute while it runs and a
 // machine reads the relay's copy every StatusEvery, so the status a
 // machine holds is a few minutes old; with the issuer stopped, or out of
-// reach, for RulesLife no rule admits until it is heard from.
-const RulesLife = 10 * time.Minute
+// reach, for RulesLife no rule admits until it is heard from. An hour
+// while one process is the issuer: its restart or a short outage ends no
+// session.
+const RulesLife = 60 * time.Minute
+
+// RulesWarnAge: a machine warns (Rules.Stale) once the status it holds
+// was signed this long ago, half of RulesLife: the issuer signs one every
+// minute, so it stopped or its status does not reach this machine.
+const RulesWarnAge = 30 * time.Minute
 
 // StatusEvery is how often a machine reads the relay's copy of the status
 // (and at every change it takes): well under RulesLife, so one failed
 // read does not end the rules.
 const StatusEvery = 2 * time.Minute
+
+// RulesStale starts a serving machine's refusal of a client once the
+// rules it holds ended (RulesLife after their status's signing): the
+// machine cannot tell an issuer that stopped from a relay that serves an
+// older status again.
+const RulesStale = "access rules are stale: the organisation issuer is unreachable or the relay is replaying an older status"
 
 // MaxPolicyRules bounds a policy's rules and approver entries each.
 const MaxPolicyRules = 1000
@@ -307,6 +320,7 @@ type Rules struct {
 	floorRoot string
 	floorNum  int64
 	floorAt   time.Time
+	warned    bool // Stale said so of the status held
 }
 
 // Take takes the organisation's signed status msg (relay org
@@ -334,7 +348,23 @@ func (r *Rules) Take(msg []byte, v *Verifier, now time.Time) (took bool, err err
 		return false, nil
 	}
 	r.held = &h
+	r.warned = false
 	return true, nil
+}
+
+// Stale is a warning, once for each status held, when the status r holds
+// was signed RulesWarnAge or more before now: its rules end RulesLife
+// after its signing and from then no rule admits. Nil while it is
+// younger, when r holds none, and after it has warned of this status.
+func (r *Rules) Stale(now time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesWarnAge {
+		return nil
+	}
+	r.warned = true
+	return fmt.Errorf("the organisation's status this machine holds was signed %s ago (the issuer signs one every minute) and its access rules end at %s: from then no access rule admits. The organisation issuer is unreachable or the relay is replaying an older status. Keep nfltr org serve running on the issuer's machine, and check this machine reaches its relay (nfltr status)",
+		now.Sub(r.held.at).Round(time.Minute), r.held.until.UTC().Format(time.RFC3339))
 }
 
 // admit admits client (a checked certificate) to one of services on self
@@ -351,7 +381,7 @@ func (r *Rules) admit(client, self Checked, services []string, root *x509.Certif
 	case pol == nil || !pol.root.Equal(root):
 		return time.Time{}, Rule{}, errors.New("no access rules from the organisation's status yet: fail closed (the agent reads it from the relay)")
 	case !now.Before(pol.until):
-		return time.Time{}, Rule{}, fmt.Errorf("the organisation's access rules lapsed at %s (status of %s): fail closed until the issuer is heard from", pol.until.Format(time.RFC3339), pol.at.Format(time.RFC3339))
+		return time.Time{}, Rule{}, fmt.Errorf("%s (status of %s, its rules ended at %s)", RulesStale, pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339))
 	}
 	for _, s := range services {
 		if rule, ok := pol.policy.admitting(client, self, s); ok {

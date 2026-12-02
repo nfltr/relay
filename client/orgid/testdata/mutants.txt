@@ -143,3 +143,6 @@ passkey-any-origin | passkey.go | 	case cd.Origin != k.Origin || cd.CrossOrigin 
 passkey-any-rp | passkey.go | 	case len(p.AuthData) < 37 || !bytes.Equal(p.AuthData[:32], rp[:]): | 	case len(p.AuthData) < 37 || rp[0] != rp[0]: | TestPasskeyActVerified
 passkey-no-uv | passkey.go | 	case p.AuthData[32]&flagUP == 0 || p.AuthData[32]&flagUV == 0: | 	case p.AuthData[32]&flagUP == 0: | TestPasskeyActVerified
 passkey-no-sig | passkey.go | 	if !ecdsa.VerifyASN1(k.Pub, sum[:], p.Sig) { | 	if _, _ = sum, (ecdsa.PublicKey{}); false { | TestPasskeyActVerified
+rules-warn-never | policy.go | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesWarnAge { | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesLife { | TestRulesStaleWarnsOnce
+rules-warn-again | policy.go | 	r.warned = true | 	r.warned = false | TestRulesStaleWarnsOnce
+rules-stale-unnamed | policy.go | 		return time.Time{}, Rule{}, fmt.Errorf("%s (status of %s, its rules ended at %s)", RulesStale, pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | 		return time.Time{}, Rule{}, fmt.Errorf("lapsed (status of %s, its rules ended at %s)", pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | TestAccessRulesLifeUnderClockSkew

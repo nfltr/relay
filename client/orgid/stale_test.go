@@ -51,3 +51,23 @@ func TestFollowWarnsOfAStaleCRL(t *testing.T) {
 		t.Fatal("no warning of a CRL older than CRLWarnAge")
 	}
 }
+
+// A follower logs the warning of a status older than RulesWarnAge.
+func TestFollowWarnsOfStaleRules(t *testing.T) {
+	r := newFollowRig(t)
+	now := time.Now()
+	allow := r.o.policy(t, Policy{Number: 1})
+	if took, err := r.cli.TakeStatus(r.o.status(t, now, now.Add(crlLife), &allow), now); !took || err != nil {
+		t.Fatal(took, err)
+	}
+	stale := &signalWriter{text: "org: access rules stale: ", ch: make(chan struct{})}
+	later := func() time.Time { return time.Now().Add(RulesWarnAge + time.Minute) }
+	goFollow(t, func(ctx context.Context) {
+		followCRL(ctx, r.box, r.cli, 50*time.Millisecond, later, slog.New(slog.NewTextHandler(stale, nil)))
+	})
+	select {
+	case <-stale.ch:
+	case <-time.After(10 * time.Second):
+		t.Fatal("no warning of a status older than RulesWarnAge")
+	}
+}

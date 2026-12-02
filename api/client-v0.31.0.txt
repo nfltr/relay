@@ -1,13 +1,17 @@
 Compatible changes:
+- ./orgid.(*Rules).Stale: added
 - ./orgid.GrantRequestAct: added
 - ./orgid.MaxGrantFor: added
 - ./orgid.PasskeyAssertion: added
 - ./orgid.PasskeyChallenge: added
 - ./orgid.RulesLife: added
+- ./orgid.RulesStale: added
+- ./orgid.RulesWarnAge: added
 - ./orgid.SignedAct.Passkey: added
 - ./orgid.SignedAct.Req: added
 - ./orgid.StatusEvery: added
 - ./orgid.VerifyPasskeyAct: added
+- ./orgid.WarnRulesStale: added
 - ./orglog.(*State).ApproverKeyOf: added
 - ./orglog.ApproverKey: added
 - ./orglog.ApproverKeyRemove: added

@@ -86,8 +86,8 @@ func TestAccessRulesFromTheSignedStatus(t *testing.T) {
 	if until, err := web.CheckClient(chain, svc, now); err != nil || !until.Equal(soon) {
 		t.Fatalf("until %v, %v: want the status's life", until, err)
 	}
-	if _, err := web.CheckClient(chain, svc, soon.Add(time.Second)); err == nil || !strings.Contains(err.Error(), "access rules lapsed") {
-		t.Errorf("past the status's life: %v, want the rules lapsed", err)
+	if _, err := web.CheckClient(chain, svc, soon.Add(time.Second)); err == nil || !strings.Contains(err.Error(), RulesStale) {
+		t.Errorf("past the status's life: %v, want the stale-rules refusal", err)
 	}
 }
 
@@ -107,7 +107,7 @@ func TestAccessRulesEndWithTheStatusAge(t *testing.T) {
 	svc := []string{"pg"}
 	allow := o.policy(t, Policy{Number: 1, Rules: []Rule{{Who: "group:db", Where: "group:web", Service: "pg"}}})
 	next := now.Add(crlLife)
-	at := now.Add(-time.Minute)
+	at := now.Add(-10 * time.Minute) // the later status's rules end before the client certificate does
 	held := o.status(t, at, next, &allow)
 	if took, err := web.TakeStatus(held, now); !took || err != nil {
 		t.Fatalf("the honest status: %v %v", took, err)
@@ -127,8 +127,8 @@ func TestAccessRulesEndWithTheStatusAge(t *testing.T) {
 	if _, err := web.CheckClient(chain, svc, later); err != nil {
 		t.Fatalf("within RulesLife of the signing: %v", err)
 	}
-	if _, err := web.CheckClient(chain, svc, end); err == nil || !strings.Contains(err.Error(), "access rules lapsed") {
-		t.Fatalf("RulesLife after the signing, its CRL good for a day: %v, want the rules lapsed", err)
+	if _, err := web.CheckClient(chain, svc, end); err == nil || !strings.Contains(err.Error(), "access rules are stale: the organisation issuer is unreachable or the relay is replaying an older status") {
+		t.Fatalf("RulesLife after the signing, its CRL good for a day: %v, want the stale-rules refusal", err)
 	}
 	// A status signed more than RulesLife ago is not taken at all.
 	fresh := load(t, filepath.Join(d, "web"))
@@ -142,6 +142,90 @@ func TestAccessRulesEndWithTheStatusAge(t *testing.T) {
 	}
 	if until, err := web.CheckClient(chain, svc, end); err != nil || !until.Equal(at2.Add(RulesLife)) {
 		t.Errorf("until %v, %v: want the later status's signing + RulesLife", until, err)
+	}
+}
+
+// A serving machine whose clock is two minutes ahead of or behind the
+// issuer's still takes the status and admits by it, and refuses once its
+// own clock is RulesLife past the signing: in true time the rules end
+// within the skew of RulesLife, admitting two minutes before it and
+// refused two minutes after it either way.
+func TestAccessRulesLifeUnderClockSkew(t *testing.T) {
+	const most = 2 * time.Minute
+	for _, skew := range []time.Duration{-most, most} {
+		t.Run(skew.String(), func(t *testing.T) {
+			base := time.Now()
+			machine := func(trueTime time.Time) time.Time { return trueTime.Add(skew) }
+			o := newTestOrg(t, base)
+			d := t.TempDir()
+			o.enrolDir(t, filepath.Join(d, "web"), "web", base, "web")
+			cli := o.enrolDir(t, filepath.Join(d, "cli"), "cli", base, "db")
+			web := load(t, filepath.Join(d, "web"))
+			chain := []*x509.Certificate{cli, o.iss}
+			svc := []string{"pg"}
+			allow := o.policy(t, Policy{Number: 1, Rules: []Rule{{Who: "group:db", Where: "group:web", Service: "pg"}}})
+			// Signed ten minutes ago by the issuer's clock, so its rules
+			// end before the test organisation's hour-long certificates.
+			at := base.Add(-10 * time.Minute)
+			end := at.Add(RulesLife)
+			took := base.Add(3 * time.Minute)
+			if ok, err := web.TakeStatus(o.status(t, at, base.Add(crlLife), &allow), machine(took)); !ok || err != nil {
+				t.Fatalf("the status, the machine's clock %v off: %v %v", skew, ok, err)
+			}
+			if until, err := web.CheckClient(chain, svc, machine(took)); err != nil || !until.Equal(end) {
+				t.Fatalf("until %v, %v: want %v", until, err, end)
+			}
+			if _, err := web.CheckClient(chain, svc, machine(end.Add(-most-time.Second))); err != nil {
+				t.Fatalf("within RulesLife less the skew: %v", err)
+			}
+			if _, err := web.CheckClient(chain, svc, end.Add(-time.Second)); err != nil {
+				t.Fatalf("a second before RulesLife by the machine's clock: %v", err)
+			}
+			for _, now := range []time.Time{end, machine(end.Add(most))} {
+				if _, err := web.CheckClient(chain, svc, now); err == nil || !strings.Contains(err.Error(), RulesStale) {
+					t.Fatalf("RulesLife after the signing by the machine's clock (%v): %v, want the stale-rules refusal", now.Sub(at), err)
+				}
+			}
+		})
+	}
+}
+
+// The warning of a status RulesWarnAge old comes once for that status,
+// names both causes and the end of its rules, and a newer status clears
+// it (mutants rules-warn-never, rules-warn-again).
+func TestRulesStaleWarnsOnce(t *testing.T) {
+	now := time.Now()
+	o := newTestOrg(t, now)
+	d := t.TempDir()
+	o.enrolDir(t, filepath.Join(d, "web"), "web", now, "web")
+	web := load(t, filepath.Join(d, "web"))
+	if err := web.rules.Stale(now.Add(RulesLife)); err != nil {
+		t.Fatalf("no status held: %v", err)
+	}
+	allow := o.policy(t, Policy{Number: 1, Rules: []Rule{{Who: "group:db", Where: "group:web", Service: "pg"}}})
+	next := now.Add(crlLife)
+	if took, err := web.TakeStatus(o.status(t, now, next, &allow), now); !took || err != nil {
+		t.Fatal(took, err)
+	}
+	if err := web.rules.Stale(now.Add(RulesWarnAge - time.Second)); err != nil {
+		t.Fatalf("a status younger than RulesWarnAge: %v", err)
+	}
+	err := web.rules.Stale(now.Add(RulesWarnAge))
+	if err == nil || !strings.Contains(err.Error(), "issuer is unreachable or the relay is replaying an older status") || !strings.Contains(err.Error(), now.Add(RulesLife).UTC().Format(time.RFC3339)) {
+		t.Fatalf("a status RulesWarnAge old: %v, want a warning naming both causes and the rules' end", err)
+	}
+	if err := web.rules.Stale(now.Add(RulesWarnAge + time.Minute)); err != nil {
+		t.Fatalf("the same status again: %v, want one warning", err)
+	}
+	later := now.Add(RulesWarnAge + time.Minute)
+	if took, err := web.TakeStatus(o.status(t, later, next, &allow), later); !took || err != nil {
+		t.Fatal(took, err)
+	}
+	if err := web.rules.Stale(later.Add(RulesWarnAge - time.Second)); err != nil {
+		t.Fatalf("after a newer status: %v", err)
+	}
+	if err := web.rules.Stale(later.Add(RulesWarnAge)); err == nil {
+		t.Fatal("the newer status RulesWarnAge old: no warning")
 	}
 }
 
