@@ -1,0 +1,15 @@
+Compatible changes:
+- ./orgid.GrantRequestAct: added
+- ./orgid.MaxGrantFor: added
+- ./orgid.PasskeyAssertion: added
+- ./orgid.PasskeyChallenge: added
+- ./orgid.SignedAct.Passkey: added
+- ./orgid.SignedAct.Req: added
+- ./orgid.VerifyPasskeyAct: added
+- ./orglog.(*State).ApproverKeyOf: added
+- ./orglog.ApproverKey: added
+- ./orglog.ApproverKeyRemove: added
+- ./orglog.OpApproverKey: added
+- ./orglog.OpApproverKeyRemove: added
+- ./orglog.Passkey: added
+- ./orglog.State.ApproverKeys: added

@@ -101,7 +101,7 @@ type GrantEntry struct {
 	Genesis string `json:"genesis,omitempty"`
 	// Req: a request's own SignedAct (JSON), carried with its approval
 	// so a serving machine binds the approval to it (orgid requestOf).
-	Req []byte `json:"req,omitempty"`
+	Req string `json:"req,omitempty"`
 }
 
 type grantReq struct {
@@ -155,7 +155,14 @@ func (g *grants) apply(e Entry) error {
 			r.answered, r.by = "denied", e.Actor
 		}
 	case ActGrantRevoke:
-		if r := g.issued[ge.Serial]; r != nil {
+		if ge.Serial == "" { // a request's revoke: every grant carrying it, and the request answered
+			for _, sn := range g.carriers(ge.ID) {
+				g.issued[sn].revoked = true
+			}
+			if r := g.reqs[ge.ID]; r != nil && r.answered == "" {
+				r.answered, r.by = "revoked", e.Actor
+			}
+		} else if r := g.issued[ge.Serial]; r != nil {
 			r.revoked = true
 		}
 	}
@@ -225,6 +232,21 @@ func (i *Issuer) grantSigner(r GrantRequest, now time.Time) (name, person string
 	return rec.name, n.dev.Person, c, ""
 }
 
+// passkeySigner is the approver key that signed r with a passkey: its
+// name ("passkey <KeyID prefix>") and person, or why it is refused: one
+// the member log the issuer sequences admits, its WebAuthn assertion
+// valid (orgid.VerifyPasskeyAct). Callers hold mu.
+func (i *Issuer) passkeySigner(r GrantRequest) (name, person, why string) {
+	if !i.held() {
+		return "", "", "the issuer holds no member log: no passkey is enrolled"
+	}
+	k, err := orgid.VerifyPasskeyAct(i.mlog.log.State(), r)
+	if err != nil {
+		return "", "", err.Error()
+	}
+	return "passkey " + k.Key[:12], k.Person, ""
+}
+
 // GrantAnswer is what a grant act did: the request it names, the grant
 // signed (Serial, Until) for an approval.
 type GrantAnswer struct {
@@ -241,7 +263,13 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	var a GrantAct
 	var name, person, why string
 	var cert *x509.Certificate
-	if json.Unmarshal(r.Body, &a) == nil && a.Act == GrantAsk && a.VOrg != "" && r.Cert != nil {
+	passkey := r.Passkey != nil
+	if passkey {
+		name, person, why = i.passkeySigner(r)
+		if why == "" && json.Unmarshal(r.Body, &a) != nil {
+			why = "the act is not a grant act"
+		}
+	} else if json.Unmarshal(r.Body, &a) == nil && a.Act == GrantAsk && a.VOrg != "" && r.Cert != nil {
 		name, person, cert, why = crossAskSigner(r, now) // a machine of another organisation: not in this log
 	} else if name, person, cert, why = i.grantSigner(r, now); why == "" {
 		if err := json.Unmarshal(r.Body, &a); err != nil {
@@ -260,6 +288,15 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 		return GrantAnswer{}, i.refuse(refusal, why)
 	}
 	i.grants.init()
+	if passkey { // an approver key only reduces access: no admin, never the owner (nfltr docs/design/phone-approve.md)
+		switch a.Act {
+		case GrantDeny:
+			return i.grantAnswer(a, r, name, person, false, false, now)
+		case GrantRevoke:
+			return i.grantRevoke(a, person, false, false, now)
+		}
+		return GrantAnswer{}, i.refuse(refusal, "a passkey denies or revokes; it approves nothing yet and requests nothing")
+	}
 	switch a.Act {
 	case GrantAsk:
 		if a.VOrg != "" {
@@ -305,9 +342,9 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 
 // requestJSON is r, a request, as the issuer logs it to carry it with its
 // approval: its body, signature and certificate.
-func requestJSON(r GrantRequest) []byte {
+func requestJSON(r GrantRequest) string {
 	b, _ := json.Marshal(GrantRequest{Body: r.Body, Sig: r.Sig, Cert: r.Cert})
-	return b
+	return string(b)
 }
 
 func validPlace(s string) bool {
@@ -413,7 +450,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 			until = a.Until
 		}
 		var err error
-		r.Req = req.Req // the request it answers, as its requester signed it (orgid requestOf)
+		r.Req = []byte(req.Req) // the request it answers, as its requester signed it (orgid requestOf)
 		if approval, err = json.Marshal(r); err != nil {
 			return GrantAnswer{}, err
 		}
@@ -452,6 +489,9 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 // service, its holder's person, or the owner (Grant.tla Revoke). It is on
 // every CRL from the next until it ends. Callers hold mu.
 func (i *Issuer) grantRevoke(a GrantAct, person string, owner, anyService bool, now time.Time) (GrantAnswer, error) {
+	if req := i.grants.reqs[a.ID]; req != nil && i.grants.issued[a.ID] == nil {
+		return i.requestRevoke(req, person, owner, anyService, now)
+	}
 	g := i.grants.issued[a.ID]
 	e := Entry{Time: now, Act: ActGrantRevoke, Actor: person, Grant: &GrantEntry{Serial: a.ID}}
 	if owner {
@@ -475,6 +515,56 @@ func (i *Issuer) grantRevoke(a GrantAct, person string, owner, anyService bool, 
 	}
 	grantLine(map[string]any{"ev": "revoke", "o": i.orgID, "sn": a.ID, "t": now.Unix()})
 	return GrantAnswer{Request: g.ID, Serial: a.ID, Until: g.Until}, nil
+}
+
+// requestRevoke revokes request req (Grant.tla Revoke by request,
+// spec/phoneapprove Revoke, RevokeTakes): every grant carrying it is
+// listed on every CRL until it ends, and an open request is answered, so
+// none carries it again. By an approver of its service, its holder's
+// person, an admin or the owner. Callers hold mu.
+func (i *Issuer) requestRevoke(req *grantReq, person string, owner, anyService bool, now time.Time) (GrantAnswer, error) {
+	e := Entry{Time: now, Act: ActGrantRevoke, Actor: person, Grant: &GrantEntry{ID: req.ID}}
+	if owner {
+		e.ActorRole = RoleOwner
+	}
+	var pol orgid.Policy
+	if i.policy != nil {
+		pol, _ = orgid.VerifyPolicy(*i.policy, i.root, i.orgID)
+	}
+	sns := i.grants.carriers(req.ID)
+	switch {
+	case req.answered == "revoked" || req.answered == "denied" || req.answered == "void":
+		return GrantAnswer{}, i.refuse(e, "request "+req.ID+" is "+req.answered+" already")
+	case req.answered == "" && !now.Before(req.void):
+		return GrantAnswer{}, i.refuse(e, "request "+req.ID+" expired unanswered")
+	case req.answered == "granted" && len(sns) == 0:
+		return GrantAnswer{}, i.refuse(e, "every grant of request "+req.ID+" is revoked already")
+	case !owner && !anyService && !pol.Approves(person, req.Where, req.Service) && req.Who != orgid.KindPerson+":"+person:
+		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%q may not revoke a request for %s/%s: an approver of it, its holder, an admin or the owner may", person, req.Where, req.Service))
+	}
+	if err := i.commit(e); err != nil {
+		return GrantAnswer{}, err
+	}
+	if len(sns) == 0 {
+		grantLine(map[string]any{"ev": "deny", "o": i.orgID, "id": req.ID, "by": person, "t": now.Unix()})
+	}
+	for _, sn := range sns {
+		grantLine(map[string]any{"ev": "revoke", "o": i.orgID, "sn": sn, "t": now.Unix()})
+	}
+	return GrantAnswer{Request: req.ID}, nil
+}
+
+// carriers are the serials of the grants carrying request id that are
+// not revoked, sorted. Callers hold mu.
+func (g *grants) carriers(id string) []string {
+	var sns []string
+	for sn, r := range g.issued {
+		if r.ID == id && !r.revoked {
+			sns = append(sns, sn)
+		}
+	}
+	slices.Sort(sns)
+	return sns
 }
 
 // traceCut traces the grants the act just committed revoked with its
