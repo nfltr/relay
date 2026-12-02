@@ -77,7 +77,7 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 		return GrantAnswer{}, i.refuse(e, "the request names this organisation as its own vendor: a member asks without --org")
 	case open >= MaxCrossRequests:
 		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%d requests of other organisations are open, the most the issuer holds: answer or let them expire", MaxCrossRequests))
-	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil:
+	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil || i.grants.issued[a.ID] != nil: // a revoke by id names one thing
 		return GrantAnswer{}, i.refuse(e, "the request id is not a new one")
 	case !validPlace(a.Where) || a.Service == "" || a.Service == orgid.AnyService || strings.ContainsAny(a.Service, " /:\x00"):
 		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%s/%s is not one service of a machine or a group", a.Where, a.Service))

@@ -218,3 +218,21 @@ func TestCrossGrantApproveGroup(t *testing.T) {
 		t.Fatalf("the grant %+v, its approval %+v, its request %+v: want group:ci, the engineer's", gr, got, asked)
 	}
 }
+
+// A request of another organisation whose id names an issued grant, or an
+// id used before, is refused.
+func TestCrossRequestIDNeverNamesAGrant(t *testing.T) {
+	c := newCrossOrg(t)
+	at := t0.Add(time.Minute)
+	if _, err := c.crossAsk(t, "req-x0000001", at); err != nil {
+		t.Fatal(err)
+	}
+	g, err := c.crossAct(t, &c.alice, c.approval(c.request(t, "req-x0000001", at), at), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, id := range []string{g.Serial, "req-x0000001"} {
+		_, err := c.crossAsk(t, id, at)
+		wantRefused(t, err, "the request id is not a new one")
+	}
+}
