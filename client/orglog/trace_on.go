@@ -215,7 +215,7 @@ func traceItemOf(e *Entry, t nameTable, i int) traceItem {
 		return traceItem{"rot", "r1", by}
 	case OpPersonAdd, OpPersonRemove:
 		return traceItem{"rm", p, by} // the root or an admin
-	case OpMachineMove, OpApprovers:
+	case OpMachineMove, OpApprovers, OpApproverKey, OpApproverKeyRemove:
 		return traceItem{"undlg", p, by} // the root
 	}
 	return traceItem{e.Op, p, by} // genesis, or no spec action: rejected

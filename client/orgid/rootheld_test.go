@@ -222,7 +222,7 @@ type grantOrg struct {
 	bobChecked Checked
 }
 
-func newGrantOrg(t *testing.T) *grantOrg {
+func newGrantOrg(t testing.TB) *grantOrg {
 	o := newTestOrg(t, t0)
 	o.takeCRL(t, t0)
 	g := &grantOrg{o: o, l: o.memberLog(t), at: t0.Add(time.Minute), until: t0.Add(30 * time.Minute)}
