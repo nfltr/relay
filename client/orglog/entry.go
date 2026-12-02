@@ -52,6 +52,10 @@ const (
 	OpCode          = "code"
 	OpRedeem        = "redeem"
 	OpApprovers     = "approvers"
+	// An approver key: a person's WebAuthn passkey that signs grant acts
+	// only (nfltr docs/design/phone-approve.md), and its removal.
+	OpApproverKey       = "approver-key"
+	OpApproverKeyRemove = "approver-key-remove"
 )
 
 // ErrEntry: a line that is no well-formed entry (its syntax, its
@@ -140,6 +144,17 @@ type (
 		Place   string   `json:"place"`
 		Persons []string `json:"persons"`
 	}
+	// ApproverKey: Key (P-256 SPKI, base64) is Person's passkey for the
+	// WebAuthn relying party RPID, used on the page at Origin.
+	ApproverKey struct {
+		Key    string `json:"key"`
+		Person string `json:"person"`
+		RPID   string `json:"rp_id"`
+		Origin string `json:"origin"`
+	}
+	ApproverKeyRemove struct {
+		Key string `json:"key"` // KeyID
+	}
 )
 
 // bodyFor is the body type of op.
@@ -173,6 +188,10 @@ func bodyFor(op string) (any, bool) {
 		return &Code{}, true
 	case OpApprovers:
 		return &Approvers{}, true
+	case OpApproverKey:
+		return &ApproverKey{}, true
+	case OpApproverKeyRemove:
+		return &ApproverKeyRemove{}, true
 	}
 	return nil, false
 }

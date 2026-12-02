@@ -5,9 +5,11 @@ package orglog
 
 import (
 	"crypto"
+	"crypto/ecdsa"
 	"errors"
 	"fmt"
 	"maps"
+	"net/url"
 	"slices"
 	"time"
 )
@@ -28,6 +30,16 @@ type Machine struct {
 // Admin is a delegated admin device key (the machine's org key).
 type Admin struct {
 	Key, Person, Machine string
+}
+
+// Passkey is an approver key: a person's passkey the root enrolled: it signs grant acts
+// (client/orgid VerifyPasskeyAct) and nothing else: no entry, no session,
+// no admin.
+type Passkey struct {
+	Key          string // KeyID
+	Person       string
+	RPID, Origin string
+	Pub          *ecdsa.PublicKey
 }
 
 // Person is a member or a guest.
@@ -62,6 +74,9 @@ type State struct {
 	Admins   map[string]Admin   // by KeyID
 	// Approvers: the persons the root named for a service.
 	Approvers map[Place][]string
+	// ApproverKeys: the passkeys the root enrolled, by KeyID; a removed
+	// one is in Removed.
+	ApproverKeys map[string]Passkey
 	// Removed: every key that signs and admits nothing more (removed
 	// machines, rotated roots); Undelegated: the admin keys that sign as
 	// admins no more (their machines stay members); RemovedPersons the
@@ -77,7 +92,7 @@ type State struct {
 func newState() *State {
 	return &State{
 		Persons: map[string]Person{}, Machines: map[string]Machine{}, Admins: map[string]Admin{},
-		Approvers: map[Place][]string{}, Removed: map[string]bool{}, Undelegated: map[string]bool{}, RemovedPersons: map[string]bool{},
+		Approvers: map[Place][]string{}, ApproverKeys: map[string]Passkey{}, Removed: map[string]bool{}, Undelegated: map[string]bool{}, RemovedPersons: map[string]bool{},
 		keys: map[string]crypto.PublicKey{}, oneShots: map[string]*oneShot{},
 	}
 }
@@ -86,7 +101,7 @@ func (s *State) clone() *State {
 	c := *s
 	c.Persons, c.Machines, c.Admins = maps.Clone(s.Persons), maps.Clone(s.Machines), maps.Clone(s.Admins)
 	c.Approvers, c.Removed, c.RemovedPersons = maps.Clone(s.Approvers), maps.Clone(s.Removed), maps.Clone(s.RemovedPersons)
-	c.Undelegated = maps.Clone(s.Undelegated)
+	c.Undelegated, c.ApproverKeys = maps.Clone(s.Undelegated), maps.Clone(s.ApproverKeys)
 	c.keys = maps.Clone(s.keys)
 	c.oneShots = make(map[string]*oneShot, len(s.oneShots))
 	for k, o := range s.oneShots {
@@ -104,6 +119,17 @@ func (s *State) Admits(key string) (Machine, bool) {
 		return Machine{}, false
 	}
 	return m, true
+}
+
+// ApproverKeyOf is the passkey whose KeyID is key when the log admits it:
+// enrolled on the chosen chain, neither it nor its person removed on any
+// branch.
+func (s *State) ApproverKeyOf(key string) (Passkey, bool) {
+	k, ok := s.ApproverKeys[key]
+	if !ok || s.Removed[key] || s.RemovedPersons[k.Person] {
+		return Passkey{}, false
+	}
+	return k, true
 }
 
 // OneShot is the op (OpInvite or OpCode), person and use of the one-shot
@@ -413,13 +439,56 @@ func (s *State) apply(e *Entry, parent string, n uint64, verified map[string]boo
 		}
 		s.Approvers[Place{b.Service, b.Place}] = slices.Clone(b.Persons)
 		return nil, nil
+
+	case OpApproverKey:
+		var b ApproverKey
+		if err := e.decode(&b); err != nil {
+			return nil, err
+		}
+		p, id, err := decodeKey(b.Key)
+		if err != nil {
+			return nil, err
+		}
+		pub, es := p.(*ecdsa.PublicKey)
+		u, uerr := url.Parse(b.Origin)
+		switch {
+		case !root:
+			return nil, authErr(e, "only the root enrols an approver key")
+		case !es:
+			return nil, authErr(e, "an approver key is a P-256 passkey (ES256)")
+		case b.RPID == "" || uerr != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil:
+			return nil, authErr(e, "an RP id and an https origin")
+		}
+		if _, ok := s.Persons[b.Person]; !ok {
+			return nil, authErr(e, "%s is no person", b.Person)
+		}
+		if err := s.fresh(id); err != nil {
+			return nil, authErr(e, "%v", err)
+		}
+		s.ApproverKeys[id] = Passkey{Key: id, Person: b.Person, RPID: b.RPID, Origin: b.Origin, Pub: pub}
+		return nil, nil
+
+	case OpApproverKeyRemove:
+		var b ApproverKeyRemove
+		if err := e.decode(&b); err != nil {
+			return nil, err
+		}
+		if !root {
+			return nil, authErr(e, "only the root removes an approver key")
+		}
+		if _, ok := s.ApproverKeys[b.Key]; !ok {
+			return nil, authErr(e, "%s is no approver key", short(b.Key))
+		}
+		delete(s.ApproverKeys, b.Key)
+		s.Removed[b.Key] = true
+		return nil, nil
 	}
 	return nil, authErr(e, "unknown op")
 }
 
 // fresh: id is no key the log has bound or removed.
 func (s *State) fresh(id string) error {
-	if _, ok := s.keys[id]; ok || s.Removed[id] {
+	if _, ok := s.keys[id]; ok || s.Removed[id] || s.ApproverKeys[id].Key != "" {
 		return fmt.Errorf("key %s is already in the log", short(id))
 	}
 	return nil

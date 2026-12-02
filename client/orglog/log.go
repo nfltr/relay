@@ -332,6 +332,12 @@ func (l *Log) removeEverywhere(st *State, res *result) {
 				delete(st.Persons, b.Email)
 				st.RemovedPersons[b.Email] = true
 			}
+		case OpApproverKeyRemove:
+			var b ApproverKeyRemove
+			if e.decode(&b) == nil {
+				delete(st.ApproverKeys, b.Key)
+				st.Removed[b.Key] = true
+			}
 		}
 	}
 }
