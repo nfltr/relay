@@ -4,6 +4,7 @@
 package orgid
 
 import (
+	"crypto/ed25519"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -33,7 +34,7 @@ func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, u
 	g := mint(t, &x509.Certificate{SerialNumber: serialNumber(t), NotBefore: time.Now().Add(-time.Minute), NotAfter: until,
 		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-1", Who: who, Where: "machine:web", Service: "svc", By: "alice@acme.com",
-			Approval: string(approval(t, o.orgID, "r-1", who, "machine:web", "svc", until, o.alice, o.aliceKey))})},
+			Approval: string(o.webApproval(t, who, until, client))})},
 	}, o.iss, client.PublicKey, o.issKey)
 	body, err := json.Marshal(map[string]any{"grants": []map[string]any{{"cert": g.Raw}}})
 	check(t, err)
@@ -41,6 +42,16 @@ func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, u
 	check(t, err)
 	check(t, os.WriteFile(filepath.Join(dir, StatusFile), msg, 0o600))
 	return g
+}
+
+// webApproval is alice's approval of client's own request r-1 for
+// machine:web/svc, carrying it.
+func (o *testOrg) webApproval(t *testing.T, who string, until time.Time, client *x509.Certificate) []byte {
+	t.Helper()
+	req := mustJSON(t, GrantAct{OrgID: o.orgID, Act: GrantRequestAct, ID: "r-1", Where: "machine:web", Service: "svc", ForS: 7200, NotAfter: time.Now().Add(time.Hour)})
+	body := mustJSON(t, GrantAct{OrgID: o.orgID, Act: GrantApproveAct, ID: "r-1", Who: who, Where: "machine:web", Service: "svc", Until: until, NotAfter: until, Digest: digestOf(req)})
+	sa := mustJSON(t, SignedAct{Body: body, Sig: ed25519.Sign(o.aliceKey, append([]byte(GrantActPrefix), body...)), Cert: o.alice.Raw})
+	return withRequest(t, sa, req, client)
 }
 
 // A client with no rule reaches a service by the grant its machine holds:

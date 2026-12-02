@@ -182,14 +182,17 @@ func (o *testOrg) person(t testing.TB, name, person string, groups ...string) (*
 	if person != "" {
 		tmpl.EmailAddresses = []string{person}
 	}
-	return mint(t, tmpl, o.iss, k.Public(), o.issKey), k
+	c := mint(t, tmpl, o.iss, k.Public(), o.issKey)
+	leafKeys.Store(string(c.Raw), k)
+	return c, k
 }
 
 // approval is an approver's act on request id for who at where/service
 // until until, signed by its machine (cert, key).
 func approval(t testing.TB, orgID, id, who, where, service string, until time.Time, cert *x509.Certificate, key ed25519.PrivateKey) []byte {
 	t.Helper()
-	body, err := json.Marshal(GrantAct{OrgID: orgID, Act: GrantApproveAct, ID: id, Who: who, Where: where, Service: service, Until: until, NotAfter: until})
+	body, err := json.Marshal(GrantAct{OrgID: orgID, Act: GrantApproveAct, ID: id, Who: who, Where: where, Service: service, Until: until, NotAfter: until,
+		Digest: digestOf(testRequest(orgID, "", ""))})
 	check(t, err)
 	sa, err := json.Marshal(SignedAct{Body: body, Sig: ed25519.Sign(key, append([]byte(GrantActPrefix), body...)), Cert: cert.Raw})
 	check(t, err)
@@ -202,7 +205,7 @@ func (o *testOrg) grantCert(t testing.TB, client *x509.Certificate, who, where, 
 	t.Helper()
 	return mint(t, &x509.Certificate{SerialNumber: serialNumber(t), NotBefore: t0.Add(-time.Minute), NotAfter: until,
 		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
-		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-12345678", Who: who, Where: where, Service: service, By: "ana@acme.com", Approval: string(approval)})},
+		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-12345678", Who: who, Where: where, Service: service, By: "ana@acme.com", Approval: string(carried(t, o.orgID, approval, client))})},
 	}, o.iss, client.PublicKey, o.issKey)
 }
 

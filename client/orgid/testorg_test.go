@@ -213,6 +213,7 @@ func (o *testOrg) enrolDir(t testing.TB, dir, name string, now time.Time, groups
 	t.Helper()
 	k := newKey(t)
 	c := mint(t, leafTemplate(t, o.orgID, name, groups, now), o.iss, k.Public(), o.issKey)
+	leafKeys.Store(string(c.Raw), k)
 	check(t, os.MkdirAll(dir, 0o700)) // nosemgrep: incorrect-default-permission -- a directory needs x; 0o700 is owner-only
 	pk, err := x509.MarshalPKCS8PrivateKey(k)
 	check(t, err)

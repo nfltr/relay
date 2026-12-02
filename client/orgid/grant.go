@@ -32,6 +32,7 @@ package orgid
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base64"
@@ -94,10 +95,21 @@ type SignedAct struct {
 	Body []byte `json:"body"`
 	Sig  []byte `json:"sig"`
 	Cert []byte `json:"cert,omitempty"`
+	// Req: on an approval the issuer carries, the requester's own
+	// SignedAct (JSON) of the request it answers; the approval's Digest
+	// binds it (requestOf). Not signed by the approver.
+	Req []byte `json:"req,omitempty"`
 }
 
-// GrantApproveAct is GrantAct.Act of an approval.
-const GrantApproveAct = "approve"
+// The acts a serving machine reads (relay org orgpki GrantAsk, GrantApprove).
+const (
+	GrantRequestAct = "request"
+	GrantApproveAct = "approve"
+)
+
+// MaxGrantFor bounds a request's duration: a grant is elevated access for
+// a task, not a standing rule.
+const MaxGrantFor = 7 * 24 * time.Hour
 
 // Grant is what a grant certificate grants: Who (the requester's
 // principal, "person:<email>" or "machine:<name>") may use Service at
@@ -242,6 +254,11 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	case !now.Before(a.Until) || !now.Before(g.NotAfter):
 		return gr, time.Time{}, "expired", fmt.Errorf("the grant ended at %s", minTime(a.Until, g.NotAfter).UTC().Format(time.RFC3339))
 	}
+	if who, err := requestOf(sa, a, leaf); err != nil {
+		return gr, time.Time{}, "request", err
+	} else if who != "" && who != a.Who {
+		return gr, time.Time{}, "who", fmt.Errorf("the approval names %s, its request %s", a.Who, who)
+	}
 	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
 	if err != nil {
 		return gr, time.Time{}, why, err
@@ -250,6 +267,39 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	until := minTime(minTime(a.Until, g.NotAfter), minTime(next, client.Until))
 	gr.Until = minTime(a.Until, g.NotAfter)
 	return gr, until, "", nil
+}
+
+// requestOf checks the request approval a answers, as its requester
+// signed it and sa carries it (Req), and returns the Who it asked for (""
+// for its signer's own principal): signed by the session's key (leaf's),
+// the request whose SHA-256 is a's Digest, of a's organisation, id,
+// vendor, place and service, and a's end within the request's own: its
+// NotAfter (asked, then open) plus its duration (nfltr
+// spec/phoneapprove RequestBound: an approver, or a page signing for one,
+// cannot stretch a grant past what was asked, whatever NotAfter a hostile
+// issuer gives the carrier).
+func requestOf(sa SignedAct, a GrantAct, leaf *x509.Certificate) (string, error) {
+	var rs SignedAct
+	var r GrantAct
+	if len(sa.Req) == 0 || json.Unmarshal(sa.Req, &rs) != nil || json.Unmarshal(rs.Body, &r) != nil {
+		return "", errors.New("the approval carries no request its requester signed")
+	}
+	rc, err := x509.ParseCertificate(rs.Cert)
+	sum := sha256.Sum256(rs.Body)
+	for_ := time.Duration(r.ForS) * time.Second
+	switch {
+	case err != nil || !bytes.Equal(rc.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) || !RootSigned(rc, append([]byte(GrantActPrefix), rs.Body...), rs.Sig):
+		return "", errors.New("the approval's request is not signed by the session's key")
+	case r.Act != GrantRequestAct || r.OrgID != a.OrgID || r.ID != a.ID || r.VOrg != a.VOrg:
+		return "", errors.New("the approval's request is not a request of this organisation by the approval's id")
+	case hex.EncodeToString(sum[:]) != a.Digest:
+		return "", errors.New("the approval is not over the request it carries (digest)")
+	case r.Where != a.Where || r.Service != a.Service:
+		return "", fmt.Errorf("the approval is for %s/%s, its request for %s/%s", a.Where, a.Service, r.Where, r.Service)
+	case for_ <= 0 || for_ > MaxGrantFor || a.Until.After(r.NotAfter.Add(for_)):
+		return "", fmt.Errorf("the approval ends after its request's end %s", r.NotAfter.Add(for_).UTC().Format(time.RFC3339))
+	}
+	return r.Who, nil
 }
 
 // approver is the person the member log binds to the machine key (key) that

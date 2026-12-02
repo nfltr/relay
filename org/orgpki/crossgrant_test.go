@@ -4,6 +4,7 @@
 package orgpki
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -174,10 +175,12 @@ func TestCrossGrantRefusals(t *testing.T) {
 	})
 }
 
-// TestCrossGrantApproveGroup: the approver may name the vendor's group
-// instead of the requester (nfltr access approve --group): the grant and
-// its approval name that group, which the serving machine checks against
-// the vendor's log (orgid BIND:xg.who); another person is refused.
+// TestCrossGrantApproveGroup: the engineer may ask for the vendor's group
+// (nfltr access request --group) and the approver approves exactly that
+// Who: the grant, its approval and the request it carries name the group,
+// which the serving machine checks against the vendor's log (orgid
+// BIND:xg.who). An approver naming another person, or widening a person's
+// request to the group (the deleted approve --group), is refused.
 func TestCrossGrantApproveGroup(t *testing.T) {
 	c := newCrossOrg(t)
 	at := t0.Add(time.Minute)
@@ -190,12 +193,17 @@ func TestCrossGrantApproveGroup(t *testing.T) {
 	if _, err := c.crossAct(t, &c.alice, other, at); err == nil || !strings.Contains(err.Error(), "names another request") {
 		t.Fatalf("an approval naming another person: %v", err)
 	}
-	if _, err := c.crossAsk(t, "xreq-0002", at); err != nil {
+	widened := c.approval(r, at)
+	widened.Who = "group:ci"
+	if _, err := c.crossAct(t, &c.alice, widened, at); err == nil || !strings.Contains(err.Error(), "names another request") {
+		t.Fatalf("an approval widening a person's request to the group: %v", err)
+	}
+	if _, err := c.crossAct(t, &c.eng, GrantAct{Act: GrantAsk, ID: "xreq-0002", Who: "group:ci", Where: "machine:crm", Service: "web", ForS: 3600,
+		VOrg: c.vendor.vlog.org, Genesis: string(c.genesis)}, at); err != nil {
 		t.Fatal(err)
 	}
 	r = c.request(t, "xreq-0002", at)
 	a := c.approval(r, at)
-	a.Who = "group:ci"
 	ans, err := c.crossAct(t, &c.alice, a, at)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +211,10 @@ func TestCrossGrantApproveGroup(t *testing.T) {
 	gr, _ := orgid.GrantOf(c.grantCert(t, ans.Serial, at))
 	var sa orgid.SignedAct
 	var got GrantAct
-	if gr.Who != "group:ci" || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &got) != nil || got.Who != "group:ci" {
-		t.Fatalf("the grant %+v, its approval %+v: want group:ci", gr, got)
+	var req GrantRequest
+	var asked GrantAct
+	if gr.Who != "group:ci" || json.Unmarshal([]byte(gr.Approval), &sa) != nil || json.Unmarshal(sa.Body, &got) != nil || got.Who != "group:ci" ||
+		json.Unmarshal(sa.Req, &req) != nil || json.Unmarshal(req.Body, &asked) != nil || asked.Who != "group:ci" || !bytes.Equal(req.Cert, c.eng.cert.Raw) {
+		t.Fatalf("the grant %+v, its approval %+v, its request %+v: want group:ci, the engineer's", gr, got, asked)
 	}
 }

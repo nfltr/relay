@@ -68,7 +68,7 @@ func (x *xgOrg) vendor(t *testing.T, o *testOrg, vorg string) {
 // edit, unsigned.
 func (x *xgOrg) act(edit func(*GrantAct)) []byte {
 	a := GrantAct{OrgID: x.c.orgID, Act: GrantApproveAct, ID: "r-12345678", VOrg: x.vorg, Who: "person:eng@vendor.example",
-		Where: "machine:db-1", Service: "pg", At: t0, NB: t0, Until: x.until, NotAfter: x.until, Rec: RecSessions}
+		Where: "machine:db-1", Service: "pg", At: t0, NB: t0, Until: x.until, NotAfter: x.until, Rec: RecSessions, Digest: digestOf(testRequest(x.c.orgID, x.vorg, ""))}
 	if edit != nil {
 		edit(&a)
 	}
@@ -126,7 +126,8 @@ func TestCrossGrantAdmitsTheVendorsEngineer(t *testing.T) {
 	for name, sa := range map[string][]byte{
 		"approver": signed(t, x.act(nil), x.ana, x.anaKey),
 		"root":     signed(t, x.act(nil), nil, x.c.rootKey),
-		"group":    signed(t, x.act(func(a *GrantAct) { a.Who = "group:ci" }), x.ana, x.anaKey),
+		"group": withRequest(t, signed(t, x.act(func(a *GrantAct) { a.Who = "group:ci"; a.Digest = digestOf(testRequest(x.c.orgID, x.vorg, "group:ci")) }), x.ana, x.anaKey),
+			testRequest(x.c.orgID, x.vorg, "group:ci"), x.eng), // the engineer asked for its group (nfltr access request --group)
 	} {
 		g, until, err := x.admitAs(t, x.eng, x.v.iss, sa, x.at)
 		if err != nil || !until.Equal(x.until) || g.VOrg != x.vorg {
