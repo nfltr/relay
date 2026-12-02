@@ -49,7 +49,7 @@ const (
 
 // MaxGrantFor bounds a request's duration: a grant is elevated access for
 // a task, not a standing rule (nfltr access allow is that); serving
-// machines check it too (orgid requestOf).
+// machines check it too (orgid CheckGrant).
 const MaxGrantFor = orgid.MaxGrantFor
 
 // GrantAct is an act on a grant (orgid.GrantAct: a serving machine that
@@ -100,7 +100,7 @@ type GrantEntry struct {
 	VID     string `json:"vid,omitempty"`
 	Genesis string `json:"genesis,omitempty"`
 	// Req: a request's own SignedAct (JSON), carried with its approval
-	// so a serving machine binds the approval to it (orgid requestOf).
+	// so a serving machine binds the approval to it (orgid CheckGrant).
 	Req string `json:"req,omitempty"`
 }
 
