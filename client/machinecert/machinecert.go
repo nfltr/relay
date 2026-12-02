@@ -26,10 +26,10 @@ import (
 	"bytes"
 	"cmp"
 	"context"
+	"crypto"
 	"crypto/ecdsa"
 	"crypto/elliptic"
 	"crypto/rand"
-	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/json"
@@ -53,25 +53,29 @@ const (
 	ReissuePath = "/api/v1/machines/reissue"
 )
 
-// NewKey makes a machine key (ECDSA P-256).
+// NewKey makes a machine key (ECDSA P-256) to keep in a file (SaveKey).
+// Every other function takes the key as a crypto.Signer: a key a platform
+// keeps (WebCrypto, Android Keystore) may sign only whole messages
+// (crypto.MessageSigner) and never leave it.
 func NewKey() (*ecdsa.PrivateKey, error) { return ecdsa.GenerateKey(elliptic.P256(), rand.Reader) }
 
 // CSR is a PKCS#10 request for key (DER). It names nothing: the relay
 // gives the machine its id.
-func CSR(key *ecdsa.PrivateKey) ([]byte, error) {
+func CSR(key crypto.Signer) ([]byte, error) {
 	return x509.CreateCertificateRequest(rand.Reader, &x509.CertificateRequest{}, key)
 }
 
 // RotationProof is cur's signature (ASN.1, over SHA-256) of the new key's
-// CSR: the relay rotates a machine to a new key only with it.
-func RotationProof(cur *ecdsa.PrivateKey, csr []byte) ([]byte, error) {
-	h := sha256.Sum256(csr)
-	return ecdsa.SignASN1(rand.Reader, cur, h[:])
+// CSR: the relay rotates a machine to a new key only with it. A signer of
+// messages only signs the CSR itself (crypto.SignMessage).
+func RotationProof(cur crypto.Signer, csr []byte) ([]byte, error) {
+	return crypto.SignMessage(cur, rand.Reader, csr, crypto.SHA256)
 }
 
 // SaveKey writes key to path (PKCS#8 PEM), readable by its owner only,
-// replacing the file whole. A key with its certificate is SavePair.
-func SaveKey(path string, key *ecdsa.PrivateKey) error {
+// replacing the file whole (a key that cannot leave its signer is an
+// error). A key with its certificate is SavePair.
+func SaveKey(path string, key crypto.Signer) error {
 	b, err := keyPEM(key)
 	if err != nil {
 		return err
@@ -95,7 +99,7 @@ func SaveKey(path string, key *ecdsa.PrivateKey) error {
 	return os.Rename(tmp.Name(), path)
 }
 
-func keyPEM(key *ecdsa.PrivateKey) ([]byte, error) {
+func keyPEM(key crypto.Signer) ([]byte, error) {
 	der, err := x509.MarshalPKCS8PrivateKey(key)
 	if err != nil {
 		return nil, err
@@ -172,7 +176,7 @@ func ParseCert(chain []byte) (*Cert, error) {
 }
 
 // TLS is c with key as a TLS client certificate.
-func (c *Cert) TLS(key *ecdsa.PrivateKey) tls.Certificate {
+func (c *Cert) TLS(key crypto.Signer) tls.Certificate {
 	return tls.Certificate{Certificate: [][]byte{c.Leaf.Raw}, PrivateKey: key, Leaf: c.Leaf}
 }
 
@@ -220,7 +224,7 @@ func (c *Client) httpClient() *http.Client {
 
 // Enrol exchanges an enrolment code or token (name names the machine a
 // token enrols) and key's CSR for the machine and its certificate.
-func (c *Client) Enrol(ctx context.Context, code, token, name string, key *ecdsa.PrivateKey) (*Cert, error) {
+func (c *Client) Enrol(ctx context.Context, code, token, name string, key crypto.Signer) (*Cert, error) {
 	csr, err := CSR(key)
 	if err != nil {
 		return nil, err
@@ -231,7 +235,7 @@ func (c *Client) Enrol(ctx context.Context, code, token, name string, key *ecdsa
 // Renew asks a new certificate for cur's key (the relay answers 409 until
 // the last two thirds of cur's lifetime; it renews an expired one within
 // its grace).
-func (c *Client) Renew(ctx context.Context, cur *Cert, key *ecdsa.PrivateKey) (*Cert, error) {
+func (c *Client) Renew(ctx context.Context, cur *Cert, key crypto.Signer) (*Cert, error) {
 	csr, err := CSR(key)
 	if err != nil {
 		return nil, err
@@ -241,7 +245,7 @@ func (c *Client) Renew(ctx context.Context, cur *Cert, key *ecdsa.PrivateKey) (*
 
 // Rotate moves the machine from curKey to next: from then on the relay
 // refuses curKey and every certificate of it.
-func (c *Client) Rotate(ctx context.Context, cur *Cert, curKey, next *ecdsa.PrivateKey) (*Cert, error) {
+func (c *Client) Rotate(ctx context.Context, cur *Cert, curKey, next crypto.Signer) (*Cert, error) {
 	csr, err := CSR(next)
 	if err != nil {
 		return nil, err

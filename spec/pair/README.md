@@ -73,8 +73,8 @@ join is run again, as before).
 | a process crash (kill -9, panic, a failed step) keeps every rename it made, in order | Crash | POSIX: the renames are done in the kernel before the call returns |
 | a power loss keeps a rename only once the file was fsynced before it and the directory after it; the writer does both at each step (the directory fsync is skipped on Windows, where NTFS journals the rename) | Crash after power loss | `fsync(2)`; ext4/APFS ordered metadata; `org/internal/orgfiles` does the same |
 | one writer of a pair at a time, released when it dies | Lock | `orgfiles.Lock` (`flock`/`LockFileEx`); `nfltr config login` is not run twice at once on one config directory (residue: two at once may leave the later login's key with the earlier's certificate, as before) |
-| a renewal of the relay credential writes only `machine.json`, a certificate of the same key, and only while the directory holds this process's pair (`machinecred` `ownsDir`) | the model has no renewal of it: it changes no version | `client/machinecred/credential.go` `save` (residue, named there: a login between the check and the rename) |
-| `NFLTR_MACHINE_KEY` set: the key is not read from the directory, only the certificate | out of the model | `client/machinecred/credential.go` `load` |
+| a renewal of the relay credential writes only `machine.json`, a certificate of the same key, and only while the directory holds this process's key (`machinecred` `ownsStore`: the pair as a reader reads it, `machinecert.DirStore.Get`) | the model has no renewal of it: it changes no version | `client/machinecred/credential.go` `save` (residue, named there: a login between the check and the rename) |
+| `NFLTR_MACHINE_KEY` set: the key is not read from the directory, only the certificate | out of the model | `client/machinecert/files.go` `DirStore.Get` |
 
 ## Code map
 

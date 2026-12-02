@@ -1,4 +1,6 @@
 # Planted bugs of machinecred (scripts/go-mutants.sh client/machinecred/testdata/mutants.txt,
 # make test-go-mutants), in the format of client/orgid/testdata/mutants.txt.
 load-unmatched-pair | ../machinecert/files.go | 		if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&k.PublicKey) { | 		if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || pub == nil || k == nil { | TestLoadWaitsForTheWritersCertificate
-load-env-key-unmatched | credential.go | 	if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&key.PublicKey) { | 	if false { | TestLoadRefusesAnEnvKeyOfAnotherCertificate
+load-env-key-unmatched | ../machinecert/files.go | 	if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&k.PublicKey) { | 	if false { | TestLoadRefusesAnEnvKeyOfAnotherCertificate
+store-renewal-not-put | credential.go | 	} else if err := c.store.Put(&s, nil); err != nil { | 	} else if false { | TestCredentialOfAStoreWithAMessageSigner
+owns-store-any-key | credential.go | 	if pub, ok := k.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || !pub.Equal(c.key.Public()) { | 	if pub, ok := k.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || pub == nil { | TestRenewalNeverWritesOverAnotherMachinesPair

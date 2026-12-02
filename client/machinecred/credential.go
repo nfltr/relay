@@ -19,7 +19,7 @@ package machinecred
 
 import (
 	"context"
-	"crypto/ecdsa"
+	"crypto"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/pem"
@@ -60,8 +60,9 @@ import (
 // (revoked, rotated away, past the grace) ends the command with
 // ErrRefused.
 type Credential struct {
-	key       *ecdsa.PrivateKey
-	dir       string
+	key       crypto.Signer
+	store     machinecert.Store
+	dir       string             // the store's directory (DirStore), for the log
 	host, id  string             // the relay's host and the machine: never change
 	name      string             // the machine's name in its account, as loaded
 	s         *machinecert.Saved // the certificate as last saved; under mu
@@ -301,59 +302,31 @@ func sameRelay(host, server string) bool {
 // during a login, or after one stopped at any step, still finds a pair
 // (lane CERTATOMIC, spec/pair/MachinePair.tla; guard
 // TestLoadWaitsForTheWritersCertificate). With machinecert.KeyEnv the
-// certificate must certify that key.
+// certificate must certify that key (machinecert.DirStore).
 func load(dir string) *Credential {
-	s, key, err := pair(dir)
+	c, err := FromStore(machinecert.DirStore(dir))
 	if err != nil {
 		return nil
 	}
-	c := &Credential{key: key, dir: dir, host: s.RelayHost, id: s.MachineID, name: s.Name, s: s}
-	t := s.TLS(key)
-	c.cur.Store(&t)
+	c.dir = dir
 	return c
 }
 
-func pair(dir string) (*machinecert.Saved, *ecdsa.PrivateKey, error) {
-	if os.Getenv(machinecert.KeyEnv) == "" {
-		return machinecert.LoadPair(dir)
-	}
-	s, err := machinecert.Load(dir)
+// FromStore is the credential st keeps (ForRelay's is the config
+// directory's, machinecert.DirStore): Run renews it into st.
+func FromStore(st machinecert.Store) (*Credential, error) {
+	s, key, err := st.Get()
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	key, err := loadKey(dir)
-	if err != nil {
-		return nil, nil, err
-	}
-	if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&key.PublicKey) {
-		return nil, nil, errors.New(machinecert.CertPath(dir) + " certifies another key than " + machinecert.KeyEnv)
-	}
-	return s, key, nil
-}
-
-// loadKey is $NFLTR_MACHINE_KEY when set, else dir's machine.key.
-func loadKey(dir string) (*ecdsa.PrivateKey, error) {
-	v := os.Getenv(machinecert.KeyEnv)
-	if v == "" {
-		return machinecert.LoadKey(machinecert.KeyPath(dir))
-	}
-	blk, _ := pem.Decode([]byte(v))
-	if blk == nil {
-		return nil, errors.New(machinecert.KeyEnv + ": not PEM")
-	}
-	k, err := x509.ParsePKCS8PrivateKey(blk.Bytes)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", machinecert.KeyEnv, err)
-	}
-	ek, ok := k.(*ecdsa.PrivateKey)
-	if !ok {
-		return nil, errors.New(machinecert.KeyEnv + ": not an ECDSA key")
-	}
-	return ek, nil
+	c := &Credential{key: key, store: st, host: s.RelayHost, id: s.MachineID, name: s.Name, s: s}
+	t := s.TLS(key)
+	c.cur.Store(&t)
+	return c, nil
 }
 
 // KeyPEM is the machine key as machinecert.KeyEnv carries it: what a node hands the
-// agent processes it launches.
+// agent processes it launches ("" for a key that cannot leave its signer).
 func (c *Credential) KeyPEM() string {
 	der, err := x509.MarshalPKCS8PrivateKey(c.key)
 	if err != nil {
@@ -628,9 +601,9 @@ func (c *Credential) renewOnce(ctx context.Context, from *machinecert.Cert, logg
 func (c *Credential) save(next *machinecert.Cert, logger *slog.Logger) error {
 	s := *c.s
 	s.Cert = *next
-	if err := c.ownsDir(); err != nil {
+	if err := c.ownsStore(); err != nil {
 		logger.Error("machine certificate renewed in memory only: the config directory now holds another machine's credential", "machine", next.MachineID, "dir", c.dir, "err", err)
-	} else if err := s.Store(c.dir); err != nil {
+	} else if err := c.store.Put(&s, nil); err != nil {
 		return err
 	}
 	c.s = &s
@@ -640,24 +613,15 @@ func (c *Credential) save(next *machinecert.Cert, logger *slog.Logger) error {
 	return nil
 }
 
-// ownsDir: the directory's key (when this process loaded it from there,
-// not machinecert.KeyEnv) and its certificate are still this process's key's.
-func (c *Credential) ownsDir() error {
-	if os.Getenv(machinecert.KeyEnv) == "" {
-		k, err := machinecert.LoadKey(machinecert.KeyPath(c.dir))
-		if err != nil {
-			return err
-		}
-		if !k.Equal(c.key) {
-			return errors.New(machinecert.KeyPath(c.dir) + " is another key")
-		}
-	}
-	s, err := machinecert.Load(c.dir)
+// ownsStore: the store still holds this process's key (and so a
+// certificate of it).
+func (c *Credential) ownsStore() error {
+	s, k, err := c.store.Get()
 	if err != nil {
 		return err
 	}
-	if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&c.key.PublicKey) {
-		return errors.New(machinecert.CertPath(c.dir) + " is another machine's certificate (" + s.MachineID + ")")
+	if pub, ok := k.Public().(interface{ Equal(crypto.PublicKey) bool }); !ok || !pub.Equal(c.key.Public()) {
+		return errors.New("the store holds another machine's credential (" + s.MachineID + ")")
 	}
 	return nil
 }

@@ -30,7 +30,7 @@ func TestFilesAndMessagesUnchanged(t *testing.T) {
 	}
 	c := ForRelay(dir, "https://127.0.0.1:8443")
 	t.Cleanup(Forget)
-	if c == nil || c.MachineID() != "m-aaaa" || !c.key.Equal(key) {
+	if c == nil || c.MachineID() != "m-aaaa" || !key.Equal(c.key) {
 		t.Fatal("ForRelay did not load the saved pair")
 	}
 	if ForRelay(dir, "other.example:443") != nil {

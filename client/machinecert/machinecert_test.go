@@ -121,14 +121,18 @@ func TestRenewalLoopJitter(t *testing.T) {
 // TestClientNeverSendsTheKey: the machine sends its CSR (signed by its
 // key), the certificate it holds and, to rotate, the current key's proof
 // over the new CSR; never a private key. The relay's answer is the chain.
-func TestClientNeverSendsTheKey(t *testing.T) {
+// fakeAccounts is the relay's accounts service as the machine sees it:
+// it enrols code c1, renews, and rotates with the current key's proof;
+// bodies are the requests it took, ca the CA that signs its certificates.
+func fakeAccounts(t *testing.T) (srv *httptest.Server, ca *x509.Certificate, bodies *[]string) {
+	t.Helper()
 	caKey, _ := NewKey()
 	caTmpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "ca"}, IsCA: true, BasicConstraintsValid: true,
 		NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(day), KeyUsage: x509.KeyUsageCertSign}
 	caDER, _ := x509.CreateCertificate(rand.Reader, caTmpl, caTmpl, caKey.Public(), caKey)
 	caCert, _ := x509.ParseCertificate(caDER)
-	var bodies []string
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+	bodies = new([]string)
+	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var req struct {
 			Code, Chain string
 			CSR, Proof  []byte
@@ -142,7 +146,7 @@ func TestClientNeverSendsTheKey(t *testing.T) {
 		js, _ := json.Marshal(req)
 		b.Write(raw)
 		b.Write(js)
-		bodies = append(bodies, b.String())
+		*bodies = append(*bodies, b.String())
 		csr, err := x509.ParseCertificateRequest(req.CSR)
 		if err != nil || csr.CheckSignature() != nil {
 			http.Error(w, "bad_csr", http.StatusBadRequest)
@@ -170,7 +174,12 @@ func TestClientNeverSendsTheKey(t *testing.T) {
 		chain := pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
 		_ = json.NewEncoder(w).Encode(map[string]any{"machine_id": "m1", "name": "pi", "chain": string(chain) + string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: caDER}))})
 	}))
-	defer srv.Close()
+	t.Cleanup(srv.Close)
+	return srv, caCert, bodies
+}
+
+func TestClientNeverSendsTheKey(t *testing.T) {
+	srv, _, bodies := fakeAccounts(t)
 	c := &Client{BaseURL: srv.URL, HTTP: srv.Client()}
 	key, _ := NewKey()
 	if _, err := c.Enrol(t.Context(), "wrong", "", "", key); err == nil || !err.(*RefusedError).Final() {
@@ -191,13 +200,13 @@ func TestClientNeverSendsTheKey(t *testing.T) {
 	if tc := rotated.TLS(next); tc.Leaf != rotated.Leaf || tc.PrivateKey != next {
 		t.Fatal("TLS certificate")
 	}
-	for _, b := range bodies {
+	for _, b := range *bodies {
 		if strings.Contains(b, "PRIVATE KEY") {
 			t.Fatalf("a request carried a private key: %s", b)
 		}
 	}
-	if len(bodies) != 4 {
-		t.Fatalf("%d requests, want 4", len(bodies))
+	if len(*bodies) != 4 {
+		t.Fatalf("%d requests, want 4", len(*bodies))
 	}
 }
 

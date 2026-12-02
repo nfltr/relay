@@ -264,7 +264,8 @@ spec-bindings:
 # organisation mode; client/agent/testdata/queue_mutants.txt: its session
 # queue; client/orgid/testdata/mutants.txt: the organisation
 # checks; client/machinecred/testdata/mutants.txt: the relay credential's
-# key and certificate read as one pair; client/pairfile/testdata/mutants.txt: a
+# key and certificate read as one pair; client/machinecert/testdata/mutants.txt:
+# a key that signs only messages; client/pairfile/testdata/mutants.txt: a
 # key and certificate replaced as one pair; client/nf1/testdata/mutants.txt: the nf1 transport;
 # client/nfnet/testdata/mutants.txt: a session's end under end-to-end TLS;
 # client/tlsend/testdata/mutants.txt: tlsend Close's direct-path exemption;
@@ -285,6 +286,7 @@ GO_MUTANT_LISTS = \
 	client/orgid/testdata/mutants.txt \
 	client/orgaudit/testdata/mutants.txt \
 	client/machinecred/testdata/mutants.txt \
+	client/machinecert/testdata/mutants.txt \
 	client/pairfile/testdata/mutants.txt \
 	client/appenrol/testdata/mutants.txt \
 	client/nf1/testdata/mutants.txt \

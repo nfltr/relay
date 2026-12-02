@@ -1,0 +1,3 @@
+# Planted bugs of machinecert (scripts/go-mutants.sh client/machinecert/testdata/mutants.txt,
+# make test-go-mutants), in the format of client/orgid/testdata/mutants.txt.
+rotation-proof-signs-digest | machinecert.go | 	return crypto.SignMessage(cur, rand.Reader, csr, crypto.SHA256) | 	return cur.Sign(rand.Reader, csr, crypto.SHA256) | TestMessageOnlySignerEnrolsConnectsAndRotates

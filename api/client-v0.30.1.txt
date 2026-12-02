@@ -1,0 +1,13 @@
+Incompatible changes:
+- ./machinecert.(*Cert).TLS: changed from func(*crypto/ecdsa.PrivateKey) crypto/tls.Certificate to func(crypto.Signer) crypto/tls.Certificate
+- ./machinecert.(*Client).Enrol: changed from func(context.Context, string, string, string, *crypto/ecdsa.PrivateKey) (*Cert, error) to func(context.Context, string, string, string, crypto.Signer) (*Cert, error)
+- ./machinecert.(*Client).Renew: changed from func(context.Context, *Cert, *crypto/ecdsa.PrivateKey) (*Cert, error) to func(context.Context, *Cert, crypto.Signer) (*Cert, error)
+- ./machinecert.(*Client).Rotate: changed from func(context.Context, *Cert, *crypto/ecdsa.PrivateKey, *crypto/ecdsa.PrivateKey) (*Cert, error) to func(context.Context, *Cert, crypto.Signer, crypto.Signer) (*Cert, error)
+- ./machinecert.CSR: changed from func(*crypto/ecdsa.PrivateKey) ([]byte, error) to func(crypto.Signer) ([]byte, error)
+- ./machinecert.RotationProof: changed from func(*crypto/ecdsa.PrivateKey, []byte) ([]byte, error) to func(crypto.Signer, []byte) ([]byte, error)
+- ./machinecert.SaveKey: changed from func(string, *crypto/ecdsa.PrivateKey) error to func(string, crypto.Signer) error
+- ./machinecert.SavePair: changed from func(string, *Saved, *crypto/ecdsa.PrivateKey) error to func(string, *Saved, crypto.Signer) error
+Compatible changes:
+- ./machinecert.DirStore: added
+- ./machinecert.Store: added
+- ./machinecred.FromStore: added

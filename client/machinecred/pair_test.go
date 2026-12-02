@@ -34,7 +34,7 @@ func TestLoadWaitsForTheWritersCertificate(t *testing.T) {
 	if err := s.Store(dir); err != nil {
 		t.Fatal(err)
 	}
-	if c := <-done; c == nil || c.MachineID() != "m-b" || !c.key.Equal(key) {
+	if c := <-done; c == nil || c.MachineID() != "m-b" || !key.Equal(c.key) {
 		t.Fatalf("load: %+v, want machine m-b with the new key", c)
 	}
 }
@@ -72,7 +72,7 @@ func TestEveryStoppedLoginLoads(t *testing.T) {
 		if err := machinecert.SavePair(dir, &s, key); err != nil {
 			t.Fatal(err)
 		}
-		if c := load(dir); c == nil || c.MachineID() != "m-b" || !c.key.Equal(key) {
+		if c := load(dir); c == nil || c.MachineID() != "m-b" || !key.Equal(c.key) {
 			t.Fatalf("stopped after %d steps, then a login: load %+v", n, c)
 		}
 	}

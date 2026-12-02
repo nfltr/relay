@@ -4,6 +4,7 @@
 package machinecert
 
 import (
+	"crypto"
 	"crypto/ecdsa"
 	"encoding/json"
 	"errors"
@@ -91,7 +92,7 @@ func Pair(dir string) pairfile.Pair {
 // SavePair writes s and key as dir's machine.json and machine.key, as one
 // pair (Pair): what `nfltr config login` keeps. Writers of one directory
 // are not run at once.
-func SavePair(dir string, s *Saved, key *ecdsa.PrivateKey) error {
+func SavePair(dir string, s *Saved, key crypto.Signer) error {
 	b, err := json.MarshalIndent(s, "", "  ")
 	if err != nil {
 		return err
@@ -115,6 +116,52 @@ func LoadPair(dir string) (*Saved, *ecdsa.PrivateKey, error) {
 	}
 	k, err := parseKey(KeyPath(dir), key)
 	return s, k, err
+}
+
+// Store keeps a machine's certificate and the key it certifies by its
+// handle, a crypto.Signer: a platform's key store (WebCrypto, Android
+// Keystore) signs with a key it never gives out. DirStore, the config
+// directory's files, is the one this module has.
+type Store interface {
+	// Get is the certificate and the key it certifies.
+	Get() (*Saved, crypto.Signer, error)
+	// Put replaces the certificate and, when key is not nil, the key with
+	// it as one pair; a renewal puts the certificate alone.
+	Put(s *Saved, key crypto.Signer) error
+}
+
+// DirStore is the Store of a config directory: machine.json with
+// machine.key as one pair (LoadPair, SavePair), or with the key KeyEnv
+// holds when it is set (the certificate must certify it).
+type DirStore string
+
+// Get is the directory's pair, or its certificate with KeyEnv's key.
+func (d DirStore) Get() (*Saved, crypto.Signer, error) {
+	v := os.Getenv(KeyEnv)
+	if v == "" {
+		return LoadPair(string(d))
+	}
+	s, err := Load(string(d))
+	if err != nil {
+		return nil, nil, err
+	}
+	k, err := parseKey(KeyEnv, []byte(v))
+	if err != nil {
+		return nil, nil, err
+	}
+	if pub, ok := s.Leaf.PublicKey.(*ecdsa.PublicKey); !ok || !pub.Equal(&k.PublicKey) {
+		return nil, nil, errors.New(CertPath(string(d)) + " certifies another key than " + KeyEnv)
+	}
+	return s, k, nil
+}
+
+// Put writes s as machine.json, with key as machine.key when key is not
+// nil (SavePair).
+func (d DirStore) Put(s *Saved, key crypto.Signer) error {
+	if key == nil {
+		return s.Store(string(d))
+	}
+	return SavePair(string(d), s, key)
 }
 
 // Store writes s as dir's machine.json (0600, replaced atomically).
