@@ -75,6 +75,29 @@ func writeJSON(path string, v any) error {
 	return orgfiles.Write(path, b, 0o600)
 }
 
+// heldPrefix is how many of lines, from the first, c holds already: a
+// post repeated after its answer was lost (the machine's process
+// restarted before it recorded the answer, or the answer came after its
+// wait; spec/MoveAudit.tla Take, answered FALSE) starts with them. They
+// run up to the line c holds last of its log (its hash), each chained to
+// the next (prev), so each is the very line held: skipped, not refused
+// as replayed (the code before: "out of order: seq 4 after 6").
+func heldPrefix(c *orgaudit.Checker, lines [][]byte) int {
+	for i := len(lines) - 1; i >= 0; i-- {
+		r, err := orgaudit.Parse(lines[i])
+		if seq, hash := c.Held(r.Machine, r.Log); err != nil || r.Seq != seq || orgaudit.Hash(lines[i]) != hash {
+			continue
+		}
+		for j := i; j > 0; j-- {
+			if p, err := orgaudit.Parse(lines[j]); err != nil || p.Prev != orgaudit.Hash(lines[j-1]) {
+				return 0
+			}
+		}
+		return i + 1
+	}
+	return 0
+}
+
 // takeAudit is the issuer's intake of one sealed batch, under the
 // directory's lock: the lines the checker takes appended in order, one
 // ActAuditRefused for the rest, the head heard.
@@ -111,7 +134,7 @@ func takeAudit(dir string, iss *orgpki.Issuer, req orgpki.AuditRequest, now time
 			}()
 		}
 	}
-	for _, line := range b.Lines {
+	for _, line := range b.Lines[heldPrefix(c, b.Lines):] {
 		r, ok, fs := c.Add(line)
 		for _, f := range fs {
 			gap = gap || strings.HasPrefix(f.What, "gap:")

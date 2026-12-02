@@ -431,3 +431,37 @@ func TestSDKOnlyMachineShipsItsAudit(t *testing.T) {
 // The SDK program's keeper talks to the relay with the SDK's mailbox
 // client (orgid.go: a machine without nfltr runs Keeper itself).
 var _ Mailbox = (*mailboxclient.Client)(nil)
+
+// TestAuditRestartAfterAnUnansweredPost: the issuer took a post whose
+// answer the machine never recorded (its process restarted between the
+// two, systemd Restart=always; or the answer came after AnswerWait), so
+// the machine's cursor is still before those lines. The next process
+// learns where the issuer stands before it posts and sends only what
+// follows: no line is refused as a replay ("out of order: seq 4 after
+// 6", the code before) and every session is held once.
+func TestAuditRestartAfterAnUnansweredPost(t *testing.T) {
+	f := newFleet(t)
+	f.session(t, "pg", true)
+	local := filepath.Join(f.dir, orgaudit.LogFile)
+	ctx, cancel := context.WithCancel(f.ctx)
+	done := make(chan struct{})
+	go func() { defer close(done); f.keeper().Run(ctx) }()
+	shippedWithin(t, f, local, hang)
+	cancel()
+	<-done
+	check(t, os.Remove(filepath.Join(f.dir, shipFile))) // the answer not recorded
+	f.session(t, "ssh", true)
+	keep(t, f.ctx, f.keeper())
+	shippedWithin(t, f, local, hang)
+	if v := f.audit(t, f.clk.Now()); len(v.Sessions) != 2 || v.Sessions[1].Close == nil || v.Findings != nil {
+		t.Fatalf("after the restart: %d sessions, findings %q", len(v.Sessions), findings(v))
+	}
+	// A held line sent again edited is still refused: only the very
+	// lines held are skipped.
+	b, err := os.ReadFile(local)
+	check(t, err)
+	check(t, os.WriteFile(local, bytes.Replace(b, []byte(`"out":7`), []byte(`"out":1`), 1), 0o600))
+	check(t, os.Remove(filepath.Join(f.dir, shipFile)))
+	f.session(t, "pg", true) // a line written: the keeper ships now
+	eventually(t, "the edited line refused", func() bool { return strings.Contains(findings(f.audit(t, f.clk.Now())), "refused at") })
+}

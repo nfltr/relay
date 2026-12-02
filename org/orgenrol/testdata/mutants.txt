@@ -78,7 +78,8 @@ no-silent | audit.go | 		v.Findings = append(v.Findings, orgaudit.Silent(m, head
 audit-in-clear | ../orgpki/sessionaudit.go | 	return hpke.Seal(pk, kdf, aead, auditInfo(edpub), plain) | 	_, _, _ = pk, kdf, aead; return plain, nil | TestAuditReachesTheIssuer
 audit-in-clear | ../orgpki/sessionaudit.go | 	plain, err := hpke.Open(sk, kdf, aead, auditInfo(i.key.Public().(ed25519.PublicKey)), sealed) | 	plain, err := sealed, error(nil); _, _, _ = sk, kdf, aead | TestAuditReachesTheIssuer
 sink-cursor-not-moved | audit.go | 	cur.Offset += int64(len(buf)) | 	_ = cur | TestAuditSinkTakesEveryLineOnce
-no-ship | auditship.go | 	at.Log, at.Offset = lr.Log, end | 	at.Log, at.Offset = lr.Log, 0 | TestAuditReachesTheIssuer
+no-ship | auditship.go | 	at.Log, at.Offset = lr.Log, end | 	at.Log, at.Offset = lr.Log, 0 | TestKeeperShipsABacklogPostAfterPost
+held-refused | audit.go | 	for _, line := range b.Lines[heldPrefix(c, b.Lines):] { | 	for _, line := range b.Lines { | TestAuditRestartAfterAnUnansweredPost
 seq-skips | ../../client/orgaudit/log.go | 		s.Log, s.Seq, s.Prev = lr.Log, lr.Seq+1, Hash(last) | 		s.Log, s.Seq, s.Prev = lr.Log, lr.Seq+2, Hash(last) | TestAuditReachesTheIssuer
 no-chain-written | ../../client/orgaudit/log.go | 		s.Log, s.Seq, s.Prev = lr.Log, lr.Seq+1, Hash(last) | 		s.Log, s.Seq, s.Prev = lr.Log, lr.Seq+1, "" | TestAuditReachesTheIssuer
 audit-keeper-no-recovery | auditship.go | 		if _, err := m.CloseLost(now()); err != nil { | 		if _, err := 0, error(nil); err != nil { | TestKeeperClosesAKilledProcesssSession
