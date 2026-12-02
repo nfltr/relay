@@ -37,6 +37,21 @@ const PolicyPrefix = "nfltr-org-policy-v1\x00"
 // body (relay org orgpki.SignedStatus).
 const statusPrefix = "nfltr-org-status-v1\x00"
 
+// RulesLife is how long a status's access rules admit after the issuer
+// signed it (its At, by the serving machine's clock), whatever its CRL's
+// life: a rule the root removed stops admitting within RulesLife even
+// when the relay withholds every push and serves an older signed status
+// again. The issuer signs a status every minute while it runs and a
+// machine reads the relay's copy every StatusEvery, so the status a
+// machine holds is a few minutes old; with the issuer stopped, or out of
+// reach, for RulesLife no rule admits until it is heard from.
+const RulesLife = 10 * time.Minute
+
+// StatusEvery is how often a machine reads the relay's copy of the status
+// (and at every change it takes): well under RulesLife, so one failed
+// read does not end the rules.
+const StatusEvery = 2 * time.Minute
+
 // MaxPolicyRules bounds a policy's rules and approver entries each.
 const MaxPolicyRules = 1000
 
@@ -213,8 +228,8 @@ func StatusIssuer(body, sig []byte) (*x509.Certificate, error) {
 }
 
 // heldPolicy is the policy of the newest status an Identity took: the
-// status's signing time and its life (its CRL's NextUpdate, capped by its
-// issuer's NotAfter).
+// status's signing time and its life (RulesLife from its signing, capped
+// by its CRL's NextUpdate and its issuer's NotAfter).
 type heldPolicy struct {
 	at, until time.Time
 	policy    Policy
@@ -260,7 +275,10 @@ func statusPolicy(msg []byte, v *Verifier, now time.Time) (heldPolicy, error) {
 	if st.OrgID != orgID {
 		return heldPolicy{}, fmt.Errorf("%w: the status is organisation %q's, not %q's", ErrPolicy, st.OrgID, orgID)
 	}
-	until := st.CRL.NextUpdate
+	until := st.At.Add(RulesLife)
+	if st.CRL.NextUpdate.Before(until) {
+		until = st.CRL.NextUpdate
+	}
 	if iss.NotAfter.Before(until) {
 		until = iss.NotAfter
 	}

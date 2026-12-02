@@ -351,7 +351,9 @@ func followCRL(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every tim
 	// it takes a policy wakes this read (m.Changed).
 	if sc, ok := mb.(orgid.StatusCopy); ok {
 		take := func(p []byte) error { _, err := m.TakeStatus(p, now()); return err }
-		wg.Go(func() { readCopy(ctx, "status", sc.OrgStatus, m.OrgID(), every, take, m.Changed, logger) })
+		wg.Go(func() {
+			readCopy(ctx, "status", sc.OrgStatus, m.OrgID(), min(every, orgid.StatusEvery), take, m.Changed, logger)
+		})
 	}
 	wg.Go(func() { orgid.WarnStale(ctx, every, func() error { return m.CRLStale(now()) }, logger) })
 	follow(ctx, mb, orgid.CRLMailbox(m.OrgID()), every, apply("mailbox"), m.Changed, logger)

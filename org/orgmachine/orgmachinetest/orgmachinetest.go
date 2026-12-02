@@ -191,6 +191,20 @@ func (o *Org) PublishCRL(t testing.TB, now time.Time) {
 	}
 }
 
+// PublishStatus writes only the issuer's signed status at now into every
+// machine directory: the access rules carried on (orgid.RulesLife) while
+// the CRL the machines hold stays the older one.
+func (o *Org) PublishStatus(t testing.TB, now time.Time) {
+	t.Helper()
+	st, err := o.Issuer.SignedStatus(now)
+	check(t, err)
+	msg, err := json.Marshal(st)
+	check(t, err)
+	for _, d := range o.dirs {
+		check(t, os.WriteFile(filepath.Join(d, orgmachine.StatusFile), msg, 0o600))
+	}
+}
+
 // Checkpoint is the root's checkpoint of the issuer's log head, signed an
 // hour before the test runs (lane CHECKPOINT: a machine with none admits
 // no one), which the issuer then carries (enrolment answers).

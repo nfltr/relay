@@ -25,6 +25,7 @@ func TestFreshCutsAtTheBound(t *testing.T) {
 	o.Enrol(t, filepath.Join(d, "web"), "web", base, "web")
 	cli := o.Enrol(t, filepath.Join(d, "cli"), "cli", base, "db")
 	allowDB(t, o, base)
+	o.PublishStatus(t, time.Now()) // the rules are a recent status's; the CRL stays base's
 	web := open(t, filepath.Join(d, "web"))
 	crt, _ := web.Certificate()
 	iss, _ := x509.ParseCertificate(crt.Certificate[1])

@@ -78,8 +78,8 @@ const (
 // same rule (TakeCRL: signed under the trusted root, newer than the one
 // held, not lapsed), whichever carrier brought it (CrlCarriers.tla
 // copy-rollback, copy-unsigned, stale-copy). When mb is a StatusCopy too
-// it reads the relay's status copy the same way, for the access rules
-// (Identity.TakeStatus; GroupMirror.tla PeerTake).
+// it reads the relay's status copy the same way, every StatusEvery, for
+// the access rules (Identity.TakeStatus; GroupMirror.tla PeerTake).
 func Follow(ctx context.Context, mb Mailbox, m *Identity, logger *slog.Logger) {
 	followCRL(ctx, mb, m, FollowEvery, time.Now, logger)
 }
@@ -105,7 +105,9 @@ func followCRL(ctx context.Context, mb Mailbox, m *Identity, every time.Duration
 	}
 	if sc, ok := mb.(StatusCopy); ok {
 		take := func(p []byte) error { _, err := m.TakeStatus(p, now()); return err }
-		wg.Go(func() { readCopy(ctx, "status", sc.OrgStatus, m.OrgID(), every, take, m.Changed, logger) })
+		wg.Go(func() {
+			readCopy(ctx, "status", sc.OrgStatus, m.OrgID(), min(every, StatusEvery), take, m.Changed, logger)
+		})
 	}
 	wg.Go(func() { WarnStale(ctx, every, func() error { return m.ver.CRLStale(now()) }, logger) })
 	follow(ctx, mb, CRLMailbox(m.OrgID()), every, apply("mailbox"), m.Changed, logger)

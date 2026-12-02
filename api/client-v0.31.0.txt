@@ -1,0 +1,3 @@
+Compatible changes:
+- ./orgid.RulesLife: added
+- ./orgid.StatusEvery: added

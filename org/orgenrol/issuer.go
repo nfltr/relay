@@ -46,6 +46,12 @@ const serveWait = 10 * time.Second
 // (QuietWhileIssuerUp).
 const copyEvery = 5 * time.Minute
 
+// statusEvery: the issuer signs its status and puts the relay's copy again
+// this often (and at once when it changes): a machine's access rules end
+// orgid.RulesLife after the signing of the status it holds, so
+// statusEvery + orgid.StatusEvery stays well under it.
+const statusEvery = time.Minute
+
 // CRLCopyWriter is a Mailbox that also keeps the relay's own copy of the
 // organisation's CRL (mailboxclient.Client.PutOrgCRL; relay-server
 // /api/v1/org-crl/<org id>): the CRL's carrier apart from the mailbox
@@ -60,7 +66,8 @@ type CRLCopyWriter interface {
 // relay-server /api/v1/org-status/<org id>; nfltr
 // docs/decisions/org-dashboard-2026-11-21.md): what the dashboard and
 // `nfltr org status --relay` read. The issuer puts it when it changes and
-// every few minutes (the copy is in the relay's process).
+// every minute (the copy is in the relay's process, and a machine's
+// access rules need a status signed within orgid.RulesLife).
 type StatusCopyWriter interface {
 	PutOrgStatus(ctx context.Context, orgID string, msg []byte) error
 }
@@ -785,7 +792,7 @@ func (s *service) putCopy(ctx context.Context, crl, issuer []byte, now time.Time
 
 // putStatus puts the issuer's signed status on the relay's copy when the
 // Mailbox keeps one, when it changed (its At aside: a new CRL is a change),
-// copyEvery passed or force (the relay was unreachable: its copy, held in
+// statusEvery passed or force (the relay was unreachable: its copy, held in
 // process memory, may be gone; mutant no-reput-on-reconnect). A failure is logged (a relay that holds another
 // organisation for this account refuses it: one organisation per
 // account).
@@ -800,7 +807,7 @@ func (s *service) putStatus(ctx context.Context, now time.Time, force bool) {
 		return err
 	})
 	key := statusContent(st.Body)
-	if err != nil || (!force && bytes.Equal(key, s.copyStatus) && now.Sub(s.copyStatusAt) < copyEvery) {
+	if err != nil || (!force && bytes.Equal(key, s.copyStatus) && now.Sub(s.copyStatusAt) < statusEvery) {
 		return
 	}
 	s.copyStatus, s.copyStatusAt = key, now
@@ -812,7 +819,7 @@ func (s *service) putStatus(ctx context.Context, now time.Time, force bool) {
 		s.relayLost = false
 	}
 	if err != nil && ctx.Err() == nil {
-		s.Logger.Warn("org issuer: the relay's copy of the organisation status not kept (tried again within "+copyEvery.String()+")", "error", err)
+		s.Logger.Warn("org issuer: the relay's copy of the organisation status not kept (tried again within "+statusEvery.String()+")", "error", err)
 	}
 }
 

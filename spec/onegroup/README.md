@@ -20,7 +20,8 @@ certificate's OU. This module checks the issuer itself (`org/orgpki`):
   `RenewDue`; a rebind token's enrolment) carries the new groups.
 
 The put to the relay (`orgenrol` `putStatus`: on change, every
-`copyEvery`, and at once after a failed read of the requests, GroupMirror.tla
+`statusEvery`, a minute: a machine's access rules end `orgid.RulesLife`
+after the signing of the status it holds, and at once after a failed read of the requests, GroupMirror.tla
 `Reput`) and the relay's copy are GroupMirror.tla's. Abstracted: time and
 lifetimes (an expired certificate leaves the CRL and serves no session:
 `spec/enrol/Enrol.tla`); one organisation; the signatures (an order is in

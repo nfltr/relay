@@ -91,6 +91,60 @@ func TestAccessRulesFromTheSignedStatus(t *testing.T) {
 	}
 }
 
+// A status's rules admit for RulesLife from its signing, whatever its
+// CRL's life: a status the relay serves again is the one held (not
+// taken), an older one is refused, and without a newer one the rules end
+// (relay-server spec/GroupMirror.tla PeerRuleStaleBound; mutant
+// rules-crl-life).
+func TestAccessRulesEndWithTheStatusAge(t *testing.T) {
+	now := time.Now()
+	o := newTestOrg(t, now)
+	d := t.TempDir()
+	o.enrolDir(t, filepath.Join(d, "web"), "web", now, "web")
+	cli := o.enrolDir(t, filepath.Join(d, "cli"), "cli", now, "db")
+	web := load(t, filepath.Join(d, "web"))
+	chain := []*x509.Certificate{cli, o.iss}
+	svc := []string{"pg"}
+	allow := o.policy(t, Policy{Number: 1, Rules: []Rule{{Who: "group:db", Where: "group:web", Service: "pg"}}})
+	next := now.Add(crlLife)
+	at := now.Add(-time.Minute)
+	held := o.status(t, at, next, &allow)
+	if took, err := web.TakeStatus(held, now); !took || err != nil {
+		t.Fatalf("the honest status: %v %v", took, err)
+	}
+	end := at.Add(RulesLife)
+	if until, err := web.CheckClient(chain, svc, now); err != nil || !until.Equal(end) {
+		t.Fatalf("until %v, %v: want the status's signing + RulesLife (%v)", until, err, end)
+	}
+	// The same status again, and an older one, later: neither extends it.
+	later := end.Add(-time.Second)
+	if took, _ := web.TakeStatus(held, later); took {
+		t.Error("the status held taken again")
+	}
+	if took, err := web.TakeStatus(o.status(t, at.Add(-time.Minute), next, &allow), later); took || err == nil {
+		t.Errorf("an older status: took %v, %v", took, err)
+	}
+	if _, err := web.CheckClient(chain, svc, later); err != nil {
+		t.Fatalf("within RulesLife of the signing: %v", err)
+	}
+	if _, err := web.CheckClient(chain, svc, end); err == nil || !strings.Contains(err.Error(), "access rules lapsed") {
+		t.Fatalf("RulesLife after the signing, its CRL good for a day: %v, want the rules lapsed", err)
+	}
+	// A status signed more than RulesLife ago is not taken at all.
+	fresh := load(t, filepath.Join(d, "web"))
+	if took, err := fresh.TakeStatus(held, end); took || err == nil || !strings.Contains(err.Error(), "lapsed") {
+		t.Errorf("a status past RulesLife: took %v, %v", took, err)
+	}
+	// A later status of the same rules carries them on.
+	at2 := at.Add(5 * time.Minute)
+	if took, err := web.TakeStatus(o.status(t, at2, next, &allow), end); !took || err != nil {
+		t.Fatalf("a later status: %v %v", took, err)
+	}
+	if until, err := web.CheckClient(chain, svc, end); err != nil || !until.Equal(at2.Add(RulesLife)) {
+		t.Errorf("until %v, %v: want the later status's signing + RulesLife", until, err)
+	}
+}
+
 // A policy a root may sign names typed principals and places only.
 func TestPolicyValid(t *testing.T) {
 	ok := Policy{OrgID: "o-1", Number: 1, Rules: []Rule{{Who: "person:alice@acme.com", Where: "machine:h", Service: AnyService}}}
