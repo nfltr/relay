@@ -48,8 +48,9 @@ const (
 )
 
 // MaxGrantFor bounds a request's duration: a grant is elevated access for
-// a task, not a standing rule (nfltr access allow is that).
-const MaxGrantFor = 7 * 24 * time.Hour
+// a task, not a standing rule (nfltr access allow is that); serving
+// machines check it too (orgid requestOf).
+const MaxGrantFor = orgid.MaxGrantFor
 
 // GrantAct is an act on a grant (orgid.GrantAct: a serving machine that
 // holds the member log checks an approval itself).
@@ -98,6 +99,9 @@ type GrantEntry struct {
 	VOrg    string `json:"vorg,omitempty"`
 	VID     string `json:"vid,omitempty"`
 	Genesis string `json:"genesis,omitempty"`
+	// Req: a request's own SignedAct (JSON), carried with its approval
+	// so a serving machine binds the approval to it (orgid requestOf).
+	Req []byte `json:"req,omitempty"`
 }
 
 type grantReq struct {
@@ -278,7 +282,7 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 	who := orgid.PrincipalOf(orgid.Checked{Name: name, Person: person})
 	sum := sha256.Sum256(r.Body)
 	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife),
-		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:])}}
+		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]), Req: requestJSON(r)}}
 	for_ := time.Duration(a.ForS) * time.Second
 	switch {
 	case cert == nil:
@@ -297,6 +301,13 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 	}
 	grantLine(map[string]any{"ev": "req", "o": i.orgID, "id": a.ID, "who": who, "where": a.Where, "svc": a.Service, "d": a.ForS, "t": now.Unix()})
 	return GrantAnswer{Request: a.ID}, nil
+}
+
+// requestJSON is r, a request, as the issuer logs it to carry it with its
+// approval: its body, signature and certificate.
+func requestJSON(r GrantRequest) []byte {
+	b, _ := json.Marshal(GrantRequest{Body: r.Body, Sig: r.Sig, Cert: r.Cert})
+	return b
 }
 
 func validPlace(s string) bool {
@@ -375,7 +386,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 		return GrantAnswer{}, i.refuse(e, "an approver never answers their own request")
 	case req.VOrg == "" && (i.names[req.name] == nil || i.names[req.name].revoked):
 		return GrantAnswer{}, i.refuse(e, "the requester "+req.name+" is revoked")
-	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who && !(req.VOrg != "" && vendorGroup(a.Who)) || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service):
+	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service):
 		return GrantAnswer{}, i.refuse(e, "the approval names another request than the issuer holds")
 	case a.Act == GrantApprove:
 		if why := crossApprovalWhy(a, req); why != "" {
@@ -402,6 +413,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 			until = a.Until
 		}
 		var err error
+		r.Req = req.Req // the request it answers, as its requester signed it (orgid requestOf)
 		if approval, err = json.Marshal(r); err != nil {
 			return GrantAnswer{}, err
 		}
@@ -412,9 +424,6 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 	}
 	serial.SetBit(serial, 126, 1) // positive, 16 bytes: its hex is its log key
 	who := req.Who
-	if req.VOrg != "" && a.Who != "" { // a cross approval may name the vendor's group (crossApprovalWhy)
-		who = a.Who
-	}
 	g := orgid.Grant{Request: a.ID, Who: who, Where: req.Where, Service: req.Service, By: person, Approval: string(approval), VOrg: req.VOrg}
 	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
 		SerialNumber: serial, NotBefore: now, NotAfter: until, BasicConstraintsValid: true,

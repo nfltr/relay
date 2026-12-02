@@ -52,15 +52,17 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 	// machine states it (its certificate need not name one): unchecked
 	// here, shown to the approver, and checked by the serving machine
 	// against the vendor's log (crossgrant.pv BIND:xg.who).
+	// A Who of the vendor's group is the engineer's own ask (nfltr access
+	// request --group); the serving machine checks its key is in it.
 	who := orgid.PrincipalOf(orgid.Checked{Name: name, Person: person})
-	if p, ok := strings.CutPrefix(a.Who, orgid.KindPerson+":"); ok && p != "" && !strings.ContainsAny(p, " /\x00") {
+	if p, ok := strings.CutPrefix(a.Who, orgid.KindPerson+":"); ok && p != "" && !strings.ContainsAny(p, " /\x00") || vendorGroup(a.Who) {
 		who = a.Who
 	}
 	sum := sha256.Sum256(r.Body)
 	vid, verr := orgid.VendorOrgID([]byte(a.Genesis), a.VOrg)
 	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife),
 		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]),
-			VOrg: a.VOrg, VID: vid, Genesis: a.Genesis}}
+			VOrg: a.VOrg, VID: vid, Genesis: a.Genesis, Req: requestJSON(r)}}
 	open := 0
 	for _, q := range i.grants.reqs {
 		if q.VOrg != "" && q.answered == "" && now.Before(q.void) {
@@ -111,14 +113,14 @@ func crossApprovalWhy(a GrantAct, req *grantReq) string {
 		return "the approval's start is before its signing"
 	case a.Until.Sub(a.At) > orgid.MaxCrossGrantLife:
 		return fmt.Sprintf("the approval ends more than %s after its signing", orgid.MaxCrossGrantLife)
-	case a.Who != req.Who && !vendorGroup(a.Who) || a.Where != req.Where || a.Service != req.Service:
+	case a.Who != req.Who || a.Where != req.Where || a.Service != req.Service:
 		return "the approval names another request than the issuer holds"
 	}
 	return ""
 }
 
 // vendorGroup: who is group:<a group of the vendor's log> (nfltr access
-// approve --group): a cross approval may name it instead of the requester;
+// request --group): a cross request may ask for it instead of its person;
 // the serving machine checks the engineer's key is in it (orgid
 // BIND:xg.who).
 func vendorGroup(who string) bool {

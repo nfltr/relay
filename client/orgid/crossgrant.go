@@ -149,6 +149,11 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	case a.Rec != RecSessions: // BIND:xg.rec
 		return gr, time.Time{}, "rec", errors.New("the grant does not require every session recorded")
 	}
+	if who, err := requestOf(sa, a, leaf); err != nil {
+		return gr, time.Time{}, "request", err
+	} else if who == "" && a.Who != KindPerson+":"+id.Person || who != "" && who != a.Who {
+		return gr, time.Time{}, "who", fmt.Errorf("the approval names %s, not the Who its request asked for", a.Who)
+	}
 	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
 	f["cnext"], f["crev"] = unix(next), why == "revoked"
 	if err != nil {

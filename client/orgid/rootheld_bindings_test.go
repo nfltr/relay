@@ -125,6 +125,9 @@ var rootHeldVerifierBindings = map[string]func(t *testing.T){
 }
 
 func signAct(t testing.TB, a GrantAct, g *grantOrg) []byte {
+	if a.Digest == "" {
+		a.Digest = digestOf(testRequest(g.o.orgID, "", ""))
+	}
 	body, err := json.Marshal(a)
 	check(t, err)
 	sa, err := json.Marshal(SignedAct{Body: body, Sig: ed25519.Sign(g.anaKey, append([]byte(GrantActPrefix), body...)), Cert: g.ana.Raw})
