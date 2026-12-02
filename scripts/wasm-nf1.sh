@@ -40,7 +40,10 @@ rc=0
 ((raw <= WASM_NF1_MAX_BYTES)) || { echo "wasm-nf1: raw $raw over budget $WASM_NF1_MAX_BYTES" >&2; rc=1; }
 ((gz <= WASM_NF1_MAX_GZIP_BYTES)) || { echo "wasm-nf1: gzip $gz over budget $WASM_NF1_MAX_GZIP_BYTES" >&2; rc=1; }
 
-ran="$(GOOS= GOARCH= node "$(go env GOROOT)/lib/wasm/wasm_exec_node.js" "$out/nf1.wasm")" || { echo "wasm-nf1: the session failed under node" >&2; exit 1; }
+# GOMAXPROCS cleared: wasm_exec_node.js hands node's environment to the
+# program, and js/wasm has one thread (a caller's GOMAXPROCS above 1 ends
+# it at start: "newosproc: not implemented").
+ran="$(GOOS= GOARCH= GOMAXPROCS= node "$(go env GOROOT)/lib/wasm/wasm_exec_node.js" "$out/nf1.wasm")" || { echo "wasm-nf1: the session failed under node" >&2; exit 1; }
 [[ "$ran" == ok ]] || { echo "wasm-nf1: under node: $ran" >&2; exit 1; }
 if [[ -n "${WASM_OUT:-}" ]]; then mkdir -p "$WASM_OUT" && cp "$out/nf1.wasm" "$WASM_OUT/"; fi
 exit "$rc"
