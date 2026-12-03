@@ -209,6 +209,7 @@ xg-issuer-no-rate-limit | crossgrant.go | 	case open >= MaxCrossRequests: | 	cas
 xg-issuer-member-approval | crossgrant.go | 	case a.VOrg == "": | 	case false: | TestCrossGrantRefusals
 xg-issuer-other-vendor | crossgrant.go | 	case a.VOrg != req.VOrg: | 	case false: | TestCrossGrantRefusals
 xg-issuer-no-rec | crossgrant.go | 	case a.Rec != orgid.RecSessions: | 	case false: | TestCrossGrantRefusals
+xg-issuer-admin-approves | grant.go | 	case a.Act == GrantApprove && req.VOrg != "" && !pol.Approves(person, req.Where, req.Service): | 	case false: | TestAdminNotNamedDoesNotApproveAnotherOrganisationsRequest
 xg-issuer-no-life-cap | crossgrant.go | 	case a.Until.Sub(a.At) > orgid.MaxCrossGrantLife: | 	case false: | TestCrossGrantRefusals
 xg-issuer-any-who | crossgrant.go | 	case a.Who != req.Who || a.Where != req.Where || a.Service != req.Service: | 	case a.Where != req.Where || a.Service != req.Service: | TestCrossGrantApproveGroup
 xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | 	case a.Act == GrantApprove && (a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | TestCrossGrantApproveGroup

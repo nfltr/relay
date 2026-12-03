@@ -417,6 +417,12 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 		return GrantAnswer{}, i.refuse(e, "the act is not over the request the issuer holds")
 	case !(owner && a.Act == GrantDeny) && !anyService && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver)
 		return GrantAnswer{}, i.refuse(e, i.notApprover(name, person, req.Where, req.Service))
+	// CrossGrant.tla CustomerOnly (approver-any-service): a serving machine
+	// admits no admin's cross-organisation approval (client/orgid
+	// crossSigner), so the issuer signs none.
+	case a.Act == GrantApprove && req.VOrg != "" && !pol.Approves(person, req.Where, req.Service):
+		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("request %s is of another organisation (%s): only an approver the root named for %s/%s approves it, an admin's machine alone does not; on the root's machine run nfltr access approvers %s/%s %s, then approve again",
+			a.ID, req.VID, req.Where, req.Service, strings.TrimPrefix(req.Where, orgid.KindMachine+":"), req.Service, person))
 	case !owner && req.Who == orgid.KindPerson+":"+person: // Grant.tla self-approve
 		return GrantAnswer{}, i.refuse(e, "an approver never answers their own request")
 	case req.VOrg == "" && (i.names[req.name] == nil || i.names[req.name].revoked):
