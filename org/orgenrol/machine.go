@@ -4,6 +4,7 @@
 package orgenrol
 
 import (
+	"cmp"
 	"context"
 	"crypto"
 	"crypto/ed25519"
@@ -21,6 +22,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nfltr/relay/client/orgaudit"
 	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/orglog"
 	"github.com/nfltr/relay/org/internal/orgfiles"
@@ -383,6 +385,9 @@ type Keeper struct {
 	// serves nothing: it takes the CRL and the rules at each session's
 	// open instead.
 	RenewOnly bool
+	// shipEvery: the audit's posts are this far apart (zero:
+	// orgaudit.ShipEvery; tests shorten it).
+	shipEvery time.Duration
 }
 
 func (k Keeper) defaults() Keeper {
@@ -476,7 +481,9 @@ func (k Keeper) Run(ctx context.Context) {
 func (k Keeper) follow(ctx context.Context, follows *sync.WaitGroup, m *orgmachine.Machine, org string) {
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { followVendors(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
-	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })            // auditship.go
+	follows.Go(func() {
+		shipAudit(ctx, k.Mailbox, m, k.AnswerWait, cmp.Or(k.shipEvery, orgaudit.ShipEvery), k.Now, k.Logger)
+	}) // auditship.go
 	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })                  // memberlog.go
 	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, true, k.Logger) }) // checkpoint.go
 	follows.Go(func() {

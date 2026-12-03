@@ -6,7 +6,8 @@ package orgenrol
 // The keeper's half of the session audit: the lines of the
 // machine's audit log the issuer has not acknowledged go to it sealed
 // (orgpki.SealAudit) on the enrol drop box with the machine's signed
-// head, every orgaudit.ShipEvery while there are some, the head alone
+// head, in one post of what is pending, at most one post every
+// orgaudit.ShipEvery (a backlog over shipMax apart), the head alone
 // every orgaudit.BeatEvery. One process of the machine ships at a time
 // (shipLock); where it stands is shipFile. Each round first closes the
 // sessions of the machine's processes that ended without closing them
@@ -44,29 +45,37 @@ type shipped struct {
 	Offset int64  `json:"offset"`
 }
 
-// shipAudit ships m's audit lines until ctx ends.
-func shipAudit(ctx context.Context, mb Mailbox, m *orgmachine.Machine, wait time.Duration, now func() time.Time, logger *slog.Logger) {
+// shipAudit ships m's audit lines until ctx ends: a line written while
+// nothing was posted for every ships at once, the lines written within
+// every of a post (or of a failed one) go together in the next, so a
+// machine posts at most once every every however many sessions it serves
+// (a post a line, 10 a minute from one machine, filled the issuer's
+// answers mailbox: TestAuditShipsABurstInOnePost).
+func shipAudit(ctx context.Context, mb Mailbox, m *orgmachine.Machine, wait, every time.Duration, now func() time.Time, logger *slog.Logger) {
 	var beat time.Time // the last post the issuer answered
 	for ctx.Err() == nil {
 		if _, err := m.CloseLost(now()); err != nil {
 			logger.Warn("org: a gone process's open sessions were not closed (again next round)", "error", err)
 		}
+		wake := m.Audited() // this process wrote a line: ship it now
 		switch posted, more, err := shipOnce(ctx, mb, m, now().Sub(beat) >= orgaudit.BeatEvery, wait, now); {
 		case errors.Is(err, orgfiles.ErrLocked): // another process of the machine ships
 		case err != nil:
 			if ctx.Err() == nil {
 				logger.Warn("org: the session audit did not reach the issuer (again shortly; the machine keeps every line)", "error", err)
 			}
+			wake = nil // a failed post: again after every, not at the next line
 		case posted:
 			beat = now()
 			if more { // a backlog over shipMax: the next post now (TestKeeperShipsABacklogAndRotates)
 				continue
 			}
+			wake = nil // the lines within every of this post go in the next one
 		}
-		t := time.NewTimer(orgaudit.ShipEvery)
+		t := time.NewTimer(every)
 		select {
 		case <-ctx.Done():
-		case <-m.Audited(): // this process wrote a line: ship it now
+		case <-wake:
 		case <-t.C:
 		}
 		t.Stop()

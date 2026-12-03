@@ -14,6 +14,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"math/big"
 	"net/http"
 	"os"
@@ -228,6 +229,8 @@ func (c Service) Run(ctx context.Context) (err error) {
 	wake, stopWatch := watchDir(c.Dir, logger)
 	defer stopWatch()
 	var cursor uint64
+	posted := map[uint64]string{} // answered and not yet acknowledged: seq to spool file
+	failing := 0                  // the rounds in a row with an answer not posted
 	for ctx.Err() == nil {
 		s.pubs = -1
 		err := s.maintain(ctx, c.Now())
@@ -269,18 +272,37 @@ func (c Service) Run(ctx context.Context) (err error) {
 			}
 			continue
 		}
+		// Each request is answered once (posted: the answered past the
+		// cursor, with their spool files) and acknowledged in order: the
+		// cursor moves through the answered prefix only, so a request not
+		// answered is read again, as before. One whose answer the relay
+		// refuses for the answer's own sake is passed over, and those
+		// behind it are answered meanwhile (TestIssuerAnswersPastARefusedAnswer);
+		// a relay that takes no answer now (the mailbox full, a rate limit,
+		// unreachable) ends the round.
 		done := cursor
 		var spooled []string
+		var failed error
 		for _, e := range envs {
-			f, err := s.answer(ctx, e, c.Now())
-			if errors.Is(err, orgpki.ErrMoved) {
-				return err // unanswered and unacknowledged: the new machine answers it
+			f, ok := posted[e.Seq]
+			if !ok {
+				var err error
+				f, err = s.answer(ctx, e, c.Now())
+				if errors.Is(err, orgpki.ErrMoved) {
+					return err // unanswered and unacknowledged: the new machine answers it
+				}
+				if err != nil {
+					failed = cmp.Or(failed, err)
+					if answerRefused(err) {
+						continue
+					}
+					break
+				}
+				posted[e.Seq] = f
 			}
-			if err != nil {
-				logger.Warn("org issuer: answer not posted (the request is read again)", "error", err)
-				break
+			if failed == nil {
+				done, spooled = e.Seq, append(spooled, f)
 			}
-			done, spooled = e.Seq, append(spooled, f)
 		}
 		if done > cursor {
 			cursor = done
@@ -292,6 +314,28 @@ func (c Service) Run(ctx context.Context) (err error) {
 			}
 			for _, f := range spooled {
 				_ = os.Remove(f) // acknowledged: never read again
+			}
+			maps.DeleteFunc(posted, func(seq uint64, _ string) bool { return seq <= done })
+		}
+		// A failed post is tried again after a wait that doubles to a
+		// minute (the unanswered are read again at once otherwise: a full
+		// answers mailbox made that 6 posts a second for two days), and
+		// logged once until posts succeed again
+		// (TestIssuerBacksOffWhileTheAnswersAreFull). A notice still ends
+		// the wait: the round maintains first.
+		switch {
+		case failed == nil && failing > 0:
+			logger.Info("org issuer: answers posted again", "failed_rounds", failing)
+			failing = 0
+		case failed != nil && ctx.Err() == nil:
+			if failing == 0 {
+				logger.Warn("org issuer: answer not posted (the request is read again; tried again with a growing wait, logged once until answers are posted again)", "error", failed)
+			}
+			failing++
+			select {
+			case <-ctx.Done():
+			case <-wake:
+			case <-time.After(min(c.Wait/10<<min(failing-1, 10), 6*c.Wait)):
 			}
 		}
 	}
@@ -403,8 +447,28 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 	if err != nil {
 		return "", err
 	}
-	_, err = s.Mailbox.Append(ctx, orgpki.AnswersMailbox(s.org), data, mailboxclient.AppendOptions{IdempotencyKey: req.ID, ContentType: "application/json", TTL: answerTTL})
+	o := mailboxclient.AppendOptions{IdempotencyKey: req.ID, ContentType: "application/json", TTL: answerTTL}
+	// An audit's answer replaces the one before it of the same log (a
+	// machine ships a log's batches one after another, each after the
+	// last one's answer): the answers mailbox holds one envelope a log
+	// however often its machine posts, so the audit cannot fill it and
+	// keep enrolments and renewals unanswered
+	// (TestAuditFloodLeavesJoinAndRenewalAnswered).
+	var a orgpki.Answer
+	if req.Audit != nil && json.Unmarshal(data, &a) == nil && a.Audit != nil {
+		o.ReplaceKey = "audit-" + a.Audit.Log
+	}
+	_, err = s.Mailbox.Append(ctx, orgpki.AnswersMailbox(s.org), data, o)
 	return f, err
+}
+
+// answerRefused: the relay refused this answer itself (not valid, too
+// large), not every answer for now (the mailbox full, a rate limit, the
+// issuer's credential, a server error).
+func answerRefused(err error) bool {
+	e, ok := errors.AsType[*mailboxclient.Error](err)
+	return ok && (e.HTTPStatus == http.StatusBadRequest || e.HTTPStatus == http.StatusRequestEntityTooLarge) &&
+		e.Reason != mailboxclient.ReasonMailboxFull && e.Reason != mailboxclient.ReasonLimitExceeded
 }
 
 // spoolDir: answers decided and not yet acknowledged, in the issuer
