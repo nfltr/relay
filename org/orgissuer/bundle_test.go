@@ -32,7 +32,7 @@ var t0 = time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)
 
 // newOrgConfig makes an organisation in a config directory as nfltr org
 // init does (a file root's file stands in as bytes), with an answer in its
-// spool and the machine-key root and store beside it. It returns the
+// spool. It returns the
 // directory and the root's fingerprint.
 func newOrgConfig(t *testing.T) (string, string) {
 	t.Helper()
@@ -74,8 +74,6 @@ func newOrgConfig(t *testing.T) (string, string) {
 		filepath.Join(dir, LogFile):         append(bytes.Join(lines, []byte("\n")), '\n'),
 		filepath.Join(dir, "answers", "a1"): []byte(`{"id":"a1"}`),
 		filepath.Join(dir, "root-org.key"):  []byte("sealed root"),
-		filepath.Join(conf, a2aRootKeyFile): []byte("a2a root"),
-		filepath.Join(conf, a2aStoreFile):   []byte(`{"machines":[]}`),
 	}
 	for p, data := range files {
 		if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
@@ -340,48 +338,12 @@ func TestOrgMoveModelBindings(t *testing.T) {
 	}
 }
 
-// The machine-key root and store beside the issuer are not the
-// organisation's: a move neither carries them nor deletes them on the old
-// machine, where other services use them, and the new machine imports
-// no bundle that holds them (mutants a2a-root-moves, finish-deletes-a2a-root).
-func TestBundleCarriesNoA2ARoot(t *testing.T) {
-	old, pin := newOrgConfig(t)
-	conf, keyPath, rk := receiver(t)
-	sealed, err := Send(old, rk, t0)
-	if err != nil {
-		t.Fatal(err)
-	}
-	k, err := LoadReceiveKey(keyPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	members, err := openBundle(k, rk.Fingerprint(), sealed)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{a2aRootKeyFile, a2aStoreFile} {
-		if members[f] != nil {
-			t.Errorf("the bundle carries the machine-key file %s", f)
-		}
-	}
-	if _, err := Import(conf, keyPath, sealed, pin, t0); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := Finish(old); err != nil {
-		t.Fatal(err)
-	}
-	for _, f := range []string{a2aRootKeyFile, a2aStoreFile} {
-		if exists(filepath.Join(conf, f)) {
-			t.Errorf("the import wrote %s", f)
-		}
-		if !exists(filepath.Join(old, f)) {
-			t.Errorf("finish deleted the machine-key file %s on the old machine", f)
-		}
-	}
-	// A bundle that holds the machine-key root (an older nfltr's) is not imported.
+// The new machine imports no bundle with a member other than the
+// issuer's files.
+func TestBundleWithAnotherMemberRefused(t *testing.T) {
 	var buf bytes.Buffer
 	tw := tar.NewWriter(&buf)
-	for name, data := range map[string][]byte{"org/" + LogFile: []byte("{}\n"), "org/" + IssuerKeyFile: []byte("k"), a2aRootKeyFile: []byte("a2a root")} {
+	for name, data := range map[string][]byte{"org/" + LogFile: []byte("{}\n"), "org/" + IssuerKeyFile: []byte("k"), "stray.key": []byte("stray")} {
 		_ = tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: int64(len(data)), Typeflag: tar.TypeReg})
 		_, _ = tw.Write(data)
 	}
@@ -397,8 +359,8 @@ func TestBundleCarriesNoA2ARoot(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := openBundle(k2, rk2.Fingerprint(), bad); err == nil || !strings.Contains(err.Error(), a2aRootKeyFile) {
-		t.Fatalf("a bundle holding the machine-key root: %v, want refused naming it", err)
+	if _, err := openBundle(k2, rk2.Fingerprint(), bad); err == nil || !strings.Contains(err.Error(), "stray.key") {
+		t.Fatalf("a bundle holding stray.key: %v, want refused naming it", err)
 	}
 }
 
@@ -601,12 +563,5 @@ func TestReceiveKeepsTheMachinesMembership(t *testing.T) {
 		t.Fatalf("the tombstone set aside: %v", aside)
 	}
 }
-
-// The machine-key root and store beside the issuer's directory, which a
-// move must leave behind.
-const (
-	a2aRootKeyFile = "a2a-root.key"
-	a2aStoreFile   = "a2a-machines.json"
-)
 
 func exists(p string) bool { _, err := os.Stat(p); return err == nil }

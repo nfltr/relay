@@ -113,3 +113,6 @@ func TestEnrolIDModelBindings(t *testing.T) {
 		}
 	}
 }
+
+// mid is a machine id the tests enrol under.
+const mid = "m-aaaaaaaaaaaaaaaaaaaaaaaaaa"

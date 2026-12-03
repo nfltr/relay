@@ -6,7 +6,7 @@
    only (wire v2 has no 0-RTT flight).
 
    Trust anchor: the owner's root pairing key, never a relay. A machine's
-   key K_m = HKDF(root, machine id, generation) (nfltr a2akeys Derive), its
+   key K_m = HKDF(root, machine id, generation) (the caller's keyring), its
    key id <machine id>.<generation>; the machine id is the TENANTS machine
    id, the first label of every agent id the machine registers, so a caller
    derives the key id from the agent id it calls.
@@ -27,9 +27,9 @@
 
    Abstractions: the key id is mid(n, gen) and an agent id is its machine
    name; the code's key id is opaque and A2AE2EEKeyring.For(ref) maps an
-   agent ref to it (A2AE2EEKeyring; nfltr a2akeys rootKeyring.For keys a call
-   by the machine id the ref names, <machine id>-<service>, refusing a learned
-   machine the ref does not name).
+   agent ref to it (A2AE2EEKeyring, the caller's: keyed by the machine id
+   the ref names, <machine id>-<service>, refusing a machine the ref does
+   not name).
    A callee's own ref is the one the relay told it at connect (a2a.go
    Dial, agentwire.AgentRefKey; the callee check in newServerA2AE2EEState), so the model takes
    it from the attacker at every answer: the key id and the role are the

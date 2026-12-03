@@ -32,14 +32,6 @@ token-outlives-ttl | issuer.go | 	if !now.Before(t.expires) { | 	if false { | Te
 token-group-outside-policy | issuer.go | 	if policy := i.Groups(); !subset(groups, policy) { | 	if policy := i.Groups(); false && !subset(groups, policy) { | TestGroupOutsidePolicyRefused
 renew-forged | issuer.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) { | 	if _ = sum; rec == nil { | TestRotationOnlyByRecoveryKey
 audit-unchained | audit.go | 		if e.Prev != head { | 		if false { | TestAuditLogChain
-# The enrolment answer's K_m (spec/proverif/a2a_keytransfer.pv):
-seal-to-request-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token == "" || rec.token != tokenID { | 	if _, _ = rec, sum; false { | TestSealOnlyToCertifiedKey
-seal-other-key-id | machinekey.go | 	if err := machineKeyID(c, keyID); err != nil { | 	if err := error(nil); err != nil { | TestSealOnlyToCertifiedKey
-unsigned-key | machinekey.go | 	if ipub, ok := ic.PublicKey.(ed25519.PublicKey); !ok || !ed25519.Verify(ipub, machineKeyMessage(tokenID, cert, k), k.Sig) { | 	if false { | TestA2AKeyTransferModelBindings
-any-token | machinekey.go | 	return slices.Concat(machineKeyInfo(cert, k.KeyID), []byte("\x00"+tokenID+"\x00"), k.Sealed) | 	return slices.Concat(machineKeyInfo(cert, k.KeyID), []byte("\x00\x00"), k.Sealed) | TestA2AKeyTransferModelBindings
-# The move's answer's K_m (lane CERTGAPS; nfltr spec/proverif/a2a_keytransfer.pv Move):
-move-seal-any-request | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.key != orgid.KeyFingerprint(cr.PublicKey) || orgid.MachineID(c) != req.MachineID { | 	if _ = cr; rec == nil || rec.digest != hex.EncodeToString(sum[:]) { | TestSealMovedKeyOnlyForItsMove
-move-unsigned-key | machinekey.go | 	return "move." + hex.EncodeToString(sum[:]) | 	return "move." + hex.EncodeToString(sum[:0]) | TestMovedMachineOpensItsNewIDsKey
 hostcert-not-from-log | hostcert.go | 	case rec == nil || rec.digest != hex.EncodeToString(sum[:]): | 	case rec == nil && len(sum) > 0: | TestHostCertForAnotherNameRefused
 hostcert-revoked | hostcert.go | 	case i.names[rec.name].revoked: | 	case false: | TestHostCertRevokedOrExpiredRefused
 hostcert-any-signer | hostcert.go | 	if !checker.IsHostAuthority(c.SignatureKey, "") { | 	if false { | TestCheckHostCertRefusesOtherSignerOrKey
@@ -211,7 +203,6 @@ removal-not-listed | memberlog.go | 		case !ok: | 		case !ok && false: | TestLog
 # the first (log-move-keeps-old-cert: GroupIssuer.tla move-keeps-old-cert on the log path; the order path keeps the name).
 log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.groups): | 		case false: | TestLogMoveRenewsIntoItsGroups
 issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
-seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
 owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer
 reissue-revoked-by-log | memberlog.go | 	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2) | 	if n := i.names[j.Machine]; false && n != nil && n.revoked { | TestRedeemUnderARevokedNameRefused
 # Cross-organisation requests at the issuer (lane VENDORFLOW3; nfltr decision record vendor-access-2026-11-30).

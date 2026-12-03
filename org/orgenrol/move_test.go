@@ -119,7 +119,7 @@ func TestFleetRenewsWithTheMovedIssuer(t *testing.T) {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = Service{Mailbox: f.relay, Dir: dir, Logger: quiet(), Now: f.clk.Now, Wait: 50 * time.Millisecond, MachineKey: f.keys.make}.Run(ctx)
+		_ = Service{Mailbox: f.relay, Dir: dir, Logger: quiet(), Now: f.clk.Now, Wait: 50 * time.Millisecond}.Run(ctx)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	if err := <-joined; err != nil {

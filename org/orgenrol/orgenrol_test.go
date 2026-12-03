@@ -247,11 +247,9 @@ type fleet struct {
 	m      *orgmachine.Machine
 	ctx    context.Context
 	joined Joined
-	keys   *machineKeys
 	// machineOf, when set, is the issuer's account name resolution
 	// (Service.MachineOf).
 	machineOf func(ctx context.Context, name string) (string, error)
-	noA2A     bool // the issuer has no A2A root (no MachineKey)
 	// wait, when set, is the issuer's round (Service.Wait; 50ms when not).
 	wait time.Duration
 	// copy: the relay keeps a copy of the CRL (copyRelay, copy_test.go)
@@ -274,24 +272,6 @@ func (f *fleet) mailbox() Mailbox {
 	return mb
 }
 
-// machineKeys is the issuer's machine keys (the caller's shape: a
-// new id only).
-type machineKeys struct {
-	mu    sync.Mutex
-	made  map[string]bool
-	names map[string]string // machine id -> the name it was made under
-}
-
-func (k *machineKeys) make(id, name string, _ time.Time) (string, []byte, error) {
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if k.made[id] {
-		return "", nil, errors.New("issued before")
-	}
-	k.made[id], k.names[id] = true, name
-	return id + ".1", []byte("km of " + id), nil
-}
-
 func newFleet(t *testing.T) *fleet { return newFleetWith(t, nil) }
 
 // newFleetWith is newFleet with prep run before the machine joins.
@@ -302,19 +282,13 @@ func newFleetWith(t *testing.T, prep func(*fleet)) *fleet {
 	if prep != nil {
 		prep(f)
 	}
-	keys := &machineKeys{made: map[string]bool{}, names: map[string]string{}}
-	f.keys = keys
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
 	f.ctx = ctx
 	done := make(chan struct{})
-	mk := keys.make
-	if f.noA2A {
-		mk = nil
-	}
 	go func() {
 		defer close(done)
-		_ = Service{Mailbox: f.mailbox(), Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: cmp.Or(f.wait, 50*time.Millisecond), MachineKey: mk, MachineOf: f.machineOf}.Run(ctx)
+		_ = Service{Mailbox: f.mailbox(), Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: cmp.Or(f.wait, 50*time.Millisecond), MachineOf: f.machineOf}.Run(ctx)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	var err error
@@ -364,29 +338,10 @@ func eventually(t *testing.T, what string, cond func() bool) {
 	}
 }
 
-// A token enrols a machine through the relay; at 2/3 of its lifetime it
-// renews into a new key, the issuer's log holding the serial it renews.
-// The enrolment's answer carries the machine key sealed to its
-// certified key, and the machine opens it (orgpki SealMachineKey,
-// OpenMachineKey; a2a_keytransfer.pv's enrolment path).
-func TestJoinOpensTheSealedA2AKey(t *testing.T) {
-	f := newFleet(t)
-	if f.joined.KeyID != "m-web-1.1" || string(f.joined.MachineKey) != "km of m-web-1" {
-		t.Fatalf("machine key %q %q", f.joined.KeyID, f.joined.MachineKey)
-	}
-	// Under the enrolled name, so <name>.<service> reaches the machine.
-	f.keys.mu.Lock()
-	defer f.keys.mu.Unlock()
-	if got := f.keys.names["m-web-1"]; got != "web-1" {
-		t.Fatalf("machine key made under name %q, want web-1", got)
-	}
-}
-
 // The relay fails the first post of the enrolment's answer: the issuer
 // reads the request again and posts the answer it decided (its spool),
-// so the enrolment completes with the A2A key it sealed (mutant no-spool:
-// deciding again answers the token again, with no A2A key: one is sealed
-// for a machine id once).
+// so the enrolment completes, issued once (mutant no-spool: deciding
+// again issues the token again).
 func TestEnrolAnsweredOnceAcrossARetry(t *testing.T) {
 	var once sync.Once
 	f := newFleetWith(t, func(f *fleet) {
@@ -398,9 +353,13 @@ func TestEnrolAnsweredOnceAcrossARetry(t *testing.T) {
 			return err
 		}
 	})
-	if f.joined.KeyID != "m-web-1.1" {
-		t.Fatalf("machine key %q", f.joined.KeyID)
-	}
+	f.org.do(t, func(_ *orgpki.Issuer, s *orgissuer.Store) {
+		lines, err := s.Lines()
+		check(t, err)
+		if n := bytes.Count(bytes.Join(lines, nil), []byte(`"act":"issued"`)); n != 1 {
+			t.Fatalf("the token was issued %d times, want once", n)
+		}
+	})
 	eventually(t, "the spool emptied after the ack", func() bool {
 		left, _ := os.ReadDir(filepath.Join(f.org.dir, spoolDir))
 		return len(left) == 0
@@ -875,7 +834,7 @@ func TestReplayedTokenNamesTheCause(t *testing.T) {
 
 // A join whose answer comes after it gave up (the issuer answered late:
 // its lock held), run again with the token, joins with the key it kept,
-// taking the first answer, the sealed A2A key with it (Join.tla, mutant
+// taking the first answer (Join.tla, mutant
 // new-key-per-join); one whose answer the relay lost, run again, is
 // answered again for that key (mutant burn-name).
 func TestJoinRunAgainAfterALateOrLostAnswer(t *testing.T) {
@@ -921,9 +880,6 @@ func TestJoinRunAgainAfterALateOrLostAnswer(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(dir, JoinKeyFile)); !os.IsNotExist(err) {
 			t.Fatalf("%s: the join key is left after the join: %v", name, err)
-		}
-		if !lost && j.KeyID != "m-"+name+".1" {
-			t.Fatalf("%s: the first answer's A2A key not taken: %q", name, j.KeyID)
 		}
 	}
 }

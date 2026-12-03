@@ -29,13 +29,12 @@ import (
 func TestRestoreFromABackupBehindThePublishedCRL(t *testing.T) {
 	clk := &clock{t: time.Now().Truncate(time.Second)}
 	r, o := newRelay(), newOrg(t, clk.Now())
-	keys := &machineKeys{made: map[string]bool{}, names: map[string]string{}}
 	serve := func(ctx context.Context, dir string) func() {
 		ctx, cancel := context.WithCancel(ctx)
 		done := make(chan struct{})
 		go func() {
 			defer close(done)
-			_ = Service{Mailbox: r, Dir: dir, Logger: quiet(), Now: clk.Now, Wait: 50 * time.Millisecond, MachineKey: keys.make}.Run(ctx)
+			_ = Service{Mailbox: r, Dir: dir, Logger: quiet(), Now: clk.Now, Wait: 50 * time.Millisecond}.Run(ctx)
 		}()
 		return func() { cancel(); <-done }
 	}

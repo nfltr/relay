@@ -177,7 +177,7 @@ Issue(r) ==
     /\ UNCHANGED <<root, revoked, other, replayed, keys, jkey, active, jroot, result, tries, lost, relabeled, jcert>>
 
 \* The join reads the answer to its run's request, or to the first run's
-\* (kept with the key: it carries the sealed A2A key): a certificate for
+\* (kept with the key): a certificate for
 \* its key that chains to the root it took joins; a refusal, or a
 \* certificate for another key, ends it refused.
 Install(a) ==

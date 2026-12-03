@@ -39,7 +39,7 @@ and pin.
 | Noise NNpsk0 as specified | Noise Protocol Framework rev. 34, `github.com/flynn/noise` |
 | the HMAC input encoding `label 0 txn 0 keys` is injective | the labels are prefix-free; the keys after the second 0 have fixed length (`a2a_e2ee.go` `a2aE2EEPairingTag`) |
 | a call's frames reach the other end in order, unless the relay misbehaves | gRPC stream per agent, relay-core sessions (relied on by v2's counters only) |
-| the root pairing key and machine keys never pass through a relay | nfltr `a2akeys`: files made on a root holder, copied out of band |
+| the root pairing key and machine keys never pass through a relay | the caller's keyring (`WithA2AE2EEKeyring`) or pairing key file, copied out of band |
 
 ## Models
 
@@ -971,8 +971,7 @@ makes a single-use receive key and shows its public half; the owner types
 it on the old machine (out of band, as a pairing link). The old
 machine seals the bundle (the issuer key, the log's issuer certificate
 and the fence naming the receive key; not the root, which stays with its
-owner; not the machine-key root beside it, which stays where its users
-run) to it with `crypto/hpke` and sends it through the
+owner) to it with `crypto/hpke` and sends it through the
 relay. The new machine opens it and imports it when the fence names its
 own receive key and the issuer certificate chains to the root it pinned.
 The attacker owns the relay and an organisation of its own, and seals

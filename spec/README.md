@@ -588,7 +588,7 @@ callee's answers).
 | The relay may drop, delay, duplicate, reorder and replay any frame and forge resumed and unknown; it cannot forge a sealed frame or a retry (tags, AEAD, the pairing key) | `spec/proverif/a2a_machine.pv` queries 13-18 |
 | A restarted callee has no sessions (they live in memory only) but its replay record (a directory that survives the restart) | `a2aSessions` in `Agent`, `WithA2AE2EEReplayDir` |
 | A record the callee synced survives its restart and a power loss (`File.Sync`, `F_FULLFSYNC` on macOS) | `a2aReplayRecord.write` |
-| A keyring answers `Valid`/`For` for a revoked machine with a refusal from the revoke on | nfltr `internal/application/a2akeys` |
+| A keyring answers `Valid`/`For` for a revoked machine with a refusal from the revoke on | the `A2AE2EEKeyring` the caller supplies (`WithA2AE2EEKeyring`) |
 | The two ends' clocks differ by less than `a2aRetryBound` (else a retry is refused: the call fails, it never runs twice) | `a2aSessions.retry` |
 | The callee does not evict a session within `a2aRetryBound` of its last call (it holds `a2aSessionMax` = 1024 per agent) | `evictA2ASession` |
 
