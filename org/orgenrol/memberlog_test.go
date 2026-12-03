@@ -476,3 +476,37 @@ func TestCheckpointWarning(t *testing.T) {
 		t.Fatalf("at 5 days: %q", w)
 	}
 }
+
+// A renew-only keeper (orgenrol.Keeper.RenewOnly: an admin machine whose
+// nfltr up serves nothing, its daemon's) still renews the member log's
+// checkpoint, or every machine of the organisation would admit no one 7
+// days on.
+func TestRenewOnlyKeeperOfAnAdminRenewsTheCheckpoint(t *testing.T) {
+	f := newLogFleet(t)
+	dir := filepath.Join(t.TempDir(), "adm")
+	j, err := JoinByCode(f.ctx, f.relay, dir, f.org.pins, f.org.id, f.code(t, "db"), "adm-1", hang, f.clk.Now)
+	check(t, err)
+	m, err := orgmachine.Open(dir)
+	check(t, err)
+	key, err := orglog.EncodeKey(j.Cert.PublicKey)
+	check(t, err)
+	f.append(t, f.log, orglog.OpDelegate, orglog.Delegate{Key: key, Person: "owner@example.com", Machine: "adm-1"})
+	eventually(t, "the machine takes the delegation", func() bool {
+		l, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
+		if err != nil || l == nil || len(l.State().Admins) == 0 {
+			return false
+		}
+		_, err = m.TakeGossip(l.Lines(), nil, nil)
+		return err == nil
+	})
+	at, _, ok := m.Verifier().CheckpointTime()
+	if !ok {
+		t.Fatal("the machine holds no checkpoint")
+	}
+	f.clk.Add(orglog.CheckpointRenew)
+	keep(t, f.ctx, Keeper{Mailbox: f.relay, Machine: m, Logger: quiet(), Now: f.clk.Now, AnswerWait: hang, RenewOnly: true})
+	eventually(t, "the renew-only keeper renews the checkpoint", func() bool {
+		got, _, _ := m.Verifier().CheckpointTime()
+		return got.After(at)
+	})
+}
