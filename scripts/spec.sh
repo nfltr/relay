@@ -1004,7 +1004,7 @@ AUDIT_ORG_TESTS='TestAuditReachesTheIssuer TestAuditFollowsTheMove TestAuditNotT
 auditrun() {
 	for m in AuditLog MoveAudit; do
 		for e in $(grep -oE 'E\.ev = "[a-z]+"' "spec/Trace$m.tla" | grep -ohE '"[a-z]+"' | sort -u); do
-			grep -rqF -- "$e" --include='*.go' client/orgaudit org/internal/audittrace org/orgenrol org/orgissuer || { echo "spec/Trace$m.tla: event $e is recorded nowhere"; return 1; }
+			grep -rqF --include='*.go' -- "$e" client/orgaudit org/internal/audittrace org/orgenrol org/orgissuer || { echo "spec/Trace$m.tla: event $e is recorded nowhere"; return 1; }
 		done
 	done
 	for f in spec/testdata/accept-auditlog-*.ndjson spec/testdata/reject-auditlog-*.ndjson spec/testdata/accept-moveaudit-*.ndjson spec/testdata/reject-moveaudit-*.ndjson; do
