@@ -1,7 +1,7 @@
 #!/bin/sh
 # check-spec-traces-shards.sh (make check-meta): spec-traces-1 and
 # spec-traces-2 together run spec-traces' steps, each once: the 15 steps
-# spec-traces ran before the split (lane ROUNDFAST). A step added to a shard
+# spec-traces ran before the split. A step added to a shard
 # is added here too.
 set -eu
 cd "$(dirname "$0")/.."

@@ -100,7 +100,7 @@ func TestPersonlessApproverIsToldWhatToRun(t *testing.T) {
 	}
 }
 
-// Lane VENDORFIX (found on v2.1.105: the root's machine approved a
+// Found on nfltr v2.1.105 (the root's machine approved a
 // vendor's request, the issuer answered "approved", and the serving
 // machine refused the grant): an admin approves any member's request, but
 // a request of another organisation only when the root named its person

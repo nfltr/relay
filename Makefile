@@ -189,7 +189,7 @@ spec:
 	./scripts/spec.sh check
 spec-mutants:
 	./scripts/spec.sh mutants
-# spec-traces runs as two shards, one CI job each (lane ROUNDFAST: the round
+# spec-traces runs as two shards, one CI job each (the round
 # waited on one long job); check-meta checks that together they are
 # spec-traces' steps, each once (scripts/check-spec-traces-shards.sh).
 # Balanced by measured time on the VM (c8359c7: shard 1 2028 s, shard 2
