@@ -184,12 +184,16 @@ stress-race:
 # session tests' A2ASession traces, about 10 s; in make ci); spec-dgtraces
 # another (client/dgram's DatagramAssoc traces; in make ci); spec-bptraces
 # another (client/p2p's browser direct path BrowserPeer traces; in make ci).
-.PHONY: spec spec-mutants spec-traces spec-cltraces spec-astraces spec-dgtraces spec-ptraces spec-stoptraces spec-tetraces spec-bptraces spec-cctraces spec-proverif spec-bindings
+.PHONY: spec spec-mutants spec-traces spec-traces-1 spec-traces-2 spec-cltraces spec-astraces spec-dgtraces spec-ptraces spec-stoptraces spec-tetraces spec-bptraces spec-cctraces spec-proverif spec-bindings
 spec:
 	./scripts/spec.sh check
 spec-mutants:
 	./scripts/spec.sh mutants
-spec-traces:
+# spec-traces runs as two shards, one CI job each (lane ROUNDFAST: the round
+# waited on one long job); check-meta checks that together they are
+# spec-traces' steps, each once (scripts/check-spec-traces-shards.sh).
+spec-traces: spec-traces-1 spec-traces-2
+spec-traces-1:
 	./scripts/spec.sh traces
 	./scripts/spec-appenrol.sh traces
 	./scripts/spec-enrol.sh replicas
@@ -198,6 +202,7 @@ spec-traces:
 	./scripts/spec-enrol.sh traces
 	./scripts/spec-orgmove.sh live
 	./scripts/spec-orgmove.sh traces
+spec-traces-2:
 	./scripts/spec-people.sh traces
 	PROVERIF_FULL=1 ./spec/proverif/run.sh
 	./scripts/spec-grant.sh traces
@@ -427,6 +432,7 @@ check-spec-drift:
 # push's, never first the train's.
 .PHONY: check-meta
 check-meta:
+	@./scripts/check-spec-traces-shards.sh
 	@./scripts/check-spec-drift.sh maps
 	@[ -z "$(META_RANGE)" ] || ./scripts/check-spec-drift.sh "$(META_RANGE)"
 
