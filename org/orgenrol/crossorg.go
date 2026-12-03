@@ -55,6 +55,13 @@ func TrustOrg(ctx context.Context, mb Mailbox, orgID string, wait time.Duration,
 	return ver, nil
 }
 
+// crossPoll is one long-poll of another organisation's answers to this
+// one. Short: the issuer makes that mailbox with its first answer, and
+// until it exists the relay serves the read in this machine's own
+// account, where nothing arrives (it tells a caller nothing of an
+// organisation's mailboxes that an unknown id would not).
+const crossPoll = time.Second
+
 // SendCrossGrant is SendGrant of this machine's request to orgID, another
 // organisation, as a machine of organisation vendorID (orgid.VendorOrgID
 // of its member log): the request goes on orgID's enrol drop box, the one
@@ -62,7 +69,7 @@ func TrustOrg(ctx context.Context, mb Mailbox, orgID string, wait time.Duration,
 // orgpki.VendorAnswersMailbox(orgID, vendorID), the one this
 // organisation's account reads.
 func SendCrossGrant(ctx context.Context, mb Mailbox, orgID, vendorID string, g orgpki.GrantRequest, wait time.Duration) (orgpki.GrantAnswer, error) {
-	a, err := exchangeIn(ctx, mb, orgID, orgpki.VendorAnswersMailbox(orgID, vendorID), orgpki.Request{ID: randomID(), Grant: &g}, wait)
+	a, err := exchangeIn(ctx, mb, orgID, orgpki.VendorAnswersMailbox(orgID, vendorID), crossPoll, orgpki.Request{ID: randomID(), Grant: &g}, wait)
 	if err != nil {
 		return orgpki.GrantAnswer{}, err
 	}

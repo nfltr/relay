@@ -110,3 +110,5 @@ signin-stale-no-newer | issuer.go | 				a.Log = &r // a join entry's: signed on 
 xorg-shared-answers | issuer.go | 		box = orgpki.VendorAnswersMailbox(s.org, vid) | 		_ = vid | TestCrossRequestIsAnsweredInTheVendorsOwnMailbox
 xorg-grant-not-sent | issuer.go | 	if g := a.Grant; g != nil && g.VID != "" && g.Cert != nil { | 	if g := a.Grant; false && g != nil { | TestCrossGrantReachesTheVendorByItsAnswers
 xorg-vendor-reads-log | crossorg.go | 	ver.Foreign() | 	if _, _, err := ReadLogCheckpoint(ctx, mb, orgID, ver.Root().PublicKey, wait); err != nil { return nil, err } | TestCrossGrantReachesTheVendorByItsAnswers
+xorg-stamp-ignored | issuer.go | 	case vid != stamp: | 	case false: | TestStampedRequestIsItsAccountsOrganisations
+xorg-foreign-any-request | issuer.go | 	case vid == "": | 	case false: | TestStampedRequestIsItsAccountsOrganisations
