@@ -495,6 +495,12 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 		a.Refused = refuse
 		return json.Marshal(a)
 	}
+	if req.KeyOffer != nil { // a passkey offered to the root: handed on, nothing checked or kept (the root checks its MAC)
+		if a.KeyOffer = req.KeyOffer; !req.KeyOffer.Valid() {
+			a.KeyOffer, a.Refused = nil, "not a passkey offer"
+		}
+		return json.Marshal(a)
+	}
 	err := s.with(func(iss *orgpki.Issuer, st *orgissuer.Store) error {
 		var der []byte
 		var err error

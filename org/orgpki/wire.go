@@ -4,6 +4,10 @@
 package orgpki
 
 import (
+	"crypto/hmac"
+	"crypto/sha256"
+	"encoding/hex"
+	"strings"
 	"time"
 
 	"github.com/nfltr/relay/client/orgid"
@@ -77,6 +81,57 @@ type Request struct {
 	// carry (memberlog.go; lane CHECKPOINT): the root's or an admin's
 	// machine's (ID: random).
 	Checkpoint *CheckpointPost `json:"checkpoint,omitempty"`
+	// KeyOffer is a passkey offered for enrolment as an approver key
+	// (ID: the one the enrol link's secret gives, which the root's
+	// machine waits on). The issuer hands it on in its answer.
+	KeyOffer *KeyOffer `json:"key_offer,omitempty"`
+}
+
+// KeyOffer is a passkey its page offers the root for enrolment as an
+// approver key (orglog.OpApproverKey; nfltr docs/design/phone-approve.md
+// "Enrol"): Key (P-256 SPKI, base64), the WebAuthn RP id and origin it
+// was made on, and MAC, the page's HMAC-SHA256 over them under the enrol
+// link's one-time secret. The relay and the issuer carry it and vouch for
+// nothing: the root's machine checks the MAC and signs the log entry.
+type KeyOffer struct {
+	Key    string `json:"key"`
+	RPID   string `json:"rp_id"`
+	Origin string `json:"origin"`
+	MAC    []byte `json:"mac"`
+}
+
+// Valid reports whether o has the shape of an offer: bounded fields and
+// a SHA-256 MAC.
+func (o KeyOffer) Valid() bool {
+	return o.Key != "" && len(o.Key) <= 256 && o.RPID != "" && len(o.RPID) <= 253 && o.Origin != "" && len(o.Origin) <= 512 && len(o.MAC) == 32 &&
+		!strings.ContainsRune(o.Key+o.RPID+o.Origin, 0)
+}
+
+// KeyOfferID is the request id an enrol link's secret gives: what the
+// page posts its offer under and the root's machine waits on. It tells
+// nothing of the secret (SHA-256).
+func KeyOfferID(secret []byte) string {
+	sum := sha256.Sum256(append([]byte("nfltr-approver-enrol-id-v1\x00"), secret...))
+	return "offer-" + hex.EncodeToString(sum[:16])
+}
+
+// SignedBy reports whether o's MAC is the one the holder of secret makes
+// over its key, RP id and origin (KeyOfferMAC): the page that was given
+// the enrol link made this offer, and nobody changed it on the way.
+func (o KeyOffer) SignedBy(secret []byte) bool {
+	return o.Valid() && hmac.Equal(o.MAC, KeyOfferMAC(secret, o.Key, o.RPID, o.Origin))
+}
+
+// KeyOfferMAC is HMAC-SHA256 (RFC 2104) under secret over
+// "nfltr-approver-enrol-v1", key, rpID and origin, each ended by a zero
+// byte (none holds one: Valid).
+func KeyOfferMAC(secret []byte, key, rpID, origin string) []byte {
+	m := hmac.New(sha256.New, secret)
+	for _, f := range []string{"nfltr-approver-enrol-v1", key, rpID, origin} {
+		m.Write([]byte(f))
+		m.Write([]byte{0})
+	}
+	return m.Sum(nil)
 }
 
 // Answer is the issuer's answer to request ID: the certificate and the
@@ -121,6 +176,8 @@ type Answer struct {
 	// carries (an enrolment's: the machine's checkpoint file; lane
 	// CHECKPOINT).
 	Checkpoint []byte `json:"checkpoint,omitempty"`
+	// KeyOffer is the passkey offer a key-offer request made, unchanged.
+	KeyOffer *KeyOffer `json:"key_offer,omitempty"`
 }
 
 // RootMessage is the organisation's current root and its recovery, and

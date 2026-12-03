@@ -6,6 +6,7 @@ package orgenrol
 import (
 	"context"
 	"crypto/x509"
+	"errors"
 	"fmt"
 	"time"
 
@@ -76,4 +77,27 @@ func SendPeople(ctx context.Context, mb Mailbox, orgID string, p orgpki.PeopleRe
 		return orgpki.Removal{}, err
 	}
 	return *a.Removal, nil
+}
+
+// OfferKey posts a passkey offered for enrolment as an approver key on
+// orgID's enrol drop box under id (the one the enrol link's secret gives)
+// and waits up to wait for the issuer to hand it on, or ErrIssuerRefused
+// (nfltr docs/design/phone-approve.md "Enrol").
+func OfferKey(ctx context.Context, mb Mailbox, orgID, id string, o orgpki.KeyOffer, wait time.Duration) error {
+	_, err := exchange(ctx, mb, orgID, orgpki.Request{ID: id, KeyOffer: &o}, wait)
+	return err
+}
+
+// AwaitKeyOffer waits up to wait for the passkey offered under id: on
+// the root's machine (nfltr access approvers --enrol). The relay or the
+// issuer may have changed it: the caller checks its MAC.
+func AwaitKeyOffer(ctx context.Context, mb Mailbox, orgID, id string, wait time.Duration) (orgpki.KeyOffer, error) {
+	a, err := answerOf(ctx, mb, orgID, []string{id}, wait)
+	if err != nil {
+		return orgpki.KeyOffer{}, err
+	}
+	if a.KeyOffer == nil {
+		return orgpki.KeyOffer{}, errors.New("the answer carries no passkey offer")
+	}
+	return *a.KeyOffer, nil
 }
