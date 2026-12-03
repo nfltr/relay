@@ -187,6 +187,11 @@ type service struct {
 	// failingSince: the first of the current run of failed maintain
 	// rounds (zero while they succeed; maintained).
 	failingSince time.Time
+	// signFailingSince: the first of the current run of failed status
+	// signatures (zero while they succeed); signWarned: its warning is
+	// logged (signFailed).
+	signFailingSince time.Time
+	signWarned       bool
 }
 
 // rootEvery: the root is published again this often (its message would
@@ -806,6 +811,7 @@ func (s *service) putStatus(ctx context.Context, now time.Time, force bool) {
 		st, err = iss.SignedStatus(now)
 		return err
 	})
+	s.signFailed(now, err)
 	key := statusContent(st.Body)
 	if err != nil || (!force && bytes.Equal(key, s.copyStatus) && now.Sub(s.copyStatusAt) < statusEvery) {
 		return
@@ -820,6 +826,28 @@ func (s *service) putStatus(ctx context.Context, now time.Time, force bool) {
 	}
 	if err != nil && ctx.Err() == nil {
 		s.Logger.Warn("org issuer: the relay's copy of the organisation status not kept (tried again within "+statusEvery.String()+")", "error", err)
+	}
+}
+
+// signWarn: a run of failed status signatures this long is logged as a
+// warning: members keep only the status the issuer last signed, so their
+// access rules lapse unless it signs again.
+const signWarn = 2 * time.Minute
+
+// signFailed tracks putStatus's runs of failed signatures (err non-nil):
+// one warning once a run lasts signWarn, one line when it ends.
+func (s *service) signFailed(now time.Time, err error) {
+	switch {
+	case err == nil:
+		if s.signWarned {
+			s.Logger.Info("org issuer: signs the organisation status again", "failing_since", s.signFailingSince)
+		}
+		s.signFailingSince, s.signWarned = time.Time{}, false
+	case s.signFailingSince.IsZero():
+		s.signFailingSince = now
+	case !s.signWarned && now.Sub(s.signFailingSince) >= signWarn:
+		s.signWarned = true
+		s.Logger.Warn("org issuer: the organisation status not signed for "+signWarn.String()+" (members' access rules lapse unless it signs again)", "failing_since", s.signFailingSince, "error", err)
 	}
 }
 
