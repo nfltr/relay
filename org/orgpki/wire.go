@@ -29,7 +29,20 @@ import (
 //     root is the recovery key's certificate of the new primary.
 func EnrolMailbox(orgID string) string   { return "org." + orgID + ".enrol" }
 func AnswersMailbox(orgID string) string { return "org." + orgID + ".answers" }
-func RootMailbox(orgID string) string    { return "org." + orgID + ".root" }
+
+// VendorAnswersMailbox is where orgID's issuer answers the requests of
+// another organisation, vendorID (its o-... id): a broadcast of its own
+// for each one, which the relay gives to that organisation's account and
+// to orgID's members only, so no vendor reads another's answers
+// (relay-server spec/Reach.tla XMemberOp; AnswersMailbox stays the
+// members'). It carries the answer to each request and, once an approver
+// signed, the grant and the issuer's certificate (Answer.Cert, Issuer):
+// the vendor's machine reads its grant here, never in the organisation's
+// status.
+func VendorAnswersMailbox(orgID, vendorID string) string {
+	return AnswersMailbox(orgID) + "." + vendorID
+}
+func RootMailbox(orgID string) string { return "org." + orgID + ".root" }
 
 // MemberLogMailbox is where the issuer publishes the member log's chain
 // (LogMessage; lane RH3, root-held membership section 3).

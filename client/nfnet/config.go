@@ -44,7 +44,10 @@ type Config struct {
 	// needed first by the session's TLS): set, Dial is in organisation mode
 	// as with Org, and its error fails the dial (CodeAuth), never a plain
 	// session. Dial only (Listen refuses it); never with Org. The caller
-	// memoises it (sync.OnceValues).
+	// memoises it (sync.OnceValues). A machine that holds another
+	// organisation's grants (orgid.Identity.TakeCrossOrg) gives Org
+	// instead: its open names that organisation (pb.TCPData.Org), which
+	// only an identity read before the open can say.
 	LoadOrg func() (*orgid.Identity, error)
 	// RelayTLS verifies the relay (roots, a pin: relaytrust.WithPin); its
 	// ServerName defaults to the relay's host. nil: the system roots.

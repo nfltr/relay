@@ -157,6 +157,20 @@ func crossWhere(t Target) string {
 	return orgServerName(t)
 }
 
+// crossOrgOf is the organisation id an open of t carries (pb.TCPData.Org):
+// the customer's whose grant this machine holds for the machine and
+// service t names (orgid.Identity.CrossFor), so the relay resolves the
+// name in that organisation's account; "" for every other dial, which
+// stays in this machine's own account (relay-server spec/Reach.tla
+// CrossDialNamesOrg: a bare name is never another account's).
+func crossOrgOf(org *orgid.Identity, t Target) string {
+	where := crossWhere(t)
+	if org == nil || where == "" {
+		return ""
+	}
+	return org.CrossFor(where, t.Service, time.Now())
+}
+
 // crossTLS is orgTLS of a session to machine where of the customer's
 // organisation corg, on the cross-organisation grant this machine holds
 // for it (orgid.Identity.CrossFor; nfltr vendor access): the server

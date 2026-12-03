@@ -85,6 +85,9 @@ type Verifier struct {
 	// approver signed names, until each one's latest end: only these are
 	// taken from a client's head exchange (TakeVendor).
 	wanted map[string]time.Time
+	// foreign: v is another organisation's, as a vendor's machine holds
+	// its customer's (Foreign): it holds no member log.
+	foreign bool
 }
 
 // NewVerifier pins an organisation from its root's and recovery's
@@ -535,13 +538,16 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 			return Checked{}, "chain", fmt.Errorf("URI SAN %s is outside the organisation %s", u, v.orgID)
 		}
 	}
-	logged, why, err := v.logAdmits(leaf)
-	if err != nil {
-		return Checked{}, why, err
-	}
-	cpUntil, err := v.fresh(now)
-	if err != nil {
-		return Checked{}, "checkpoint", err
+	var logged *orglog.Machine
+	var cpUntil time.Time
+	if !v.foreign { // another organisation's machine: its log is not this machine's to read (Foreign)
+		var why string
+		if logged, why, err = v.logAdmits(leaf); err != nil {
+			return Checked{}, why, err
+		}
+		if cpUntil, err = v.fresh(now); err != nil {
+			return Checked{}, "checkpoint", err
+		}
 	}
 	person, app := PersonOf(leaf), AppOf(leaf)
 	if logged != nil { // the log's word: name and groups agree, the person is the entry's
@@ -567,7 +573,7 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 		return Checked{}, "revoked", fmt.Errorf("%s is revoked", leaf.Subject.CommonName)
 	}
 	until := crl.next
-	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick)
+	if !v.foreign && cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick)
 		until = cpUntil
 	}
 	for _, c := range chains[0] { // the leaf, its issuer, the root: a stolen issuer key signs a leaf past its own NotAfter (OrgHosted.tla DelegationBound)

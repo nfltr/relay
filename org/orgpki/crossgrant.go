@@ -90,7 +90,7 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 		return GrantAnswer{}, err
 	}
 	grantLine(map[string]any{"ev": "req", "o": i.orgID, "id": a.ID, "who": who, "where": a.Where, "svc": a.Service, "d": a.ForS, "t": now.Unix(), "vorg": a.VOrg})
-	return GrantAnswer{Request: a.ID}, nil
+	return GrantAnswer{Request: a.ID, VID: vid}, nil
 }
 
 // crossApprovalWhy is why an approval a of req is refused for its kind:

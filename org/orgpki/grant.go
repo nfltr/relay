@@ -253,6 +253,11 @@ type GrantAnswer struct {
 	Request string    `json:"request"`
 	Serial  string    `json:"serial,omitempty"`
 	Until   time.Time `json:"until,omitzero"`
+	// VID and Cert are of another organisation's request: the id of the
+	// organisation that asked (its answers go to VendorAnswersMailbox) and,
+	// for an approval, the grant signed (DER).
+	VID  string `json:"vid,omitempty"`
+	Cert []byte `json:"cert,omitempty"`
 }
 
 // ApplyGrant applies a signed grant act (Grant.tla Request, Sign, Deny,
@@ -488,7 +493,11 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 	}
 	grantLine(map[string]any{"ev": "sign", "o": i.orgID, "id": a.ID, "sn": e.Grant.Serial, "who": req.Who, "where": req.Where, "svc": req.Service,
 		"by": person, "ap": ap, "any": anyService, "until": until.Unix(), "t": now.Unix()})
-	return GrantAnswer{Request: a.ID, Serial: e.Grant.Serial, Until: until}, nil
+	ans := GrantAnswer{Request: a.ID, Serial: e.Grant.Serial, Until: until}
+	if req.VOrg != "" {
+		ans.VID, ans.Cert = req.VID, der
+	}
+	return ans, nil
 }
 
 // grantRevoke revokes grant a.ID (its serial): by an approver of its

@@ -14,13 +14,16 @@ import (
 	"github.com/nfltr/relay/org/orgpki"
 )
 
-// TrustOrg is Trust of another organisation by its id alone (a vendor's
-// engineer reaching a customer's machine on a cross-organisation grant;
-// nfltr docs/decisions/vendor-access-2026-11-30.md): the id is the hash of
-// the organisation's root key (orgpki.OrgID), so the root the relay holds
+// TrustOrg is another organisation by its id alone (a vendor's engineer
+// reaching a customer's machine on a cross-organisation grant; nfltr
+// docs/decisions/vendor-access-2026-11-30.md): the id is the hash of the
+// organisation's root key (orgpki.OrgID), so the root the relay holds
 // for it is taken only when it hashes to orgID, as an SSH host key is on
 // first use (RFC 4251 4.1). A rotated root is refused: its key no longer
-// hashes to the id.
+// hashes to the id. The verifier is made from the root and the issuer's
+// CRL, the two things the relay gives an account that is not the
+// organisation's, and never reads its member log (orgid.Verifier.Foreign;
+// relay-server docs/decisions/cross-account-org-reach-2026-12-03.md).
 func TrustOrg(ctx context.Context, mb Mailbox, orgID string, wait time.Duration, now func() time.Time) (*orgid.Verifier, error) {
 	data, err := latest(ctx, member(mb), orgpki.RootMailbox(orgID), min(pollWait, wait))
 	if err == nil && data == nil {
@@ -44,5 +47,59 @@ func TrustOrg(ctx context.Context, mb Mailbox, orgID string, wait time.Duration,
 	if id, err := orgpki.OrgID(root.PublicKey); err != nil || id != orgID {
 		return nil, fmt.Errorf("the relay's root for organisation %s is not the key that id names (a rotated root is not followed across organisations yet)", orgID)
 	}
-	return Trust(ctx, mb, orgID, Pins{Root: orgid.Fingerprint(root), Recovery: orgid.Fingerprint(rec)}, wait, now)
+	ver, _, _, _, err := trust(ctx, mb, orgID, Pins{Root: orgid.Fingerprint(root), Recovery: orgid.Fingerprint(rec)}, time.Time{}, wait, now)
+	if err != nil {
+		return nil, err
+	}
+	ver.Foreign()
+	return ver, nil
+}
+
+// SendCrossGrant is SendGrant of this machine's request to orgID, another
+// organisation, as a machine of organisation vendorID (orgid.VendorOrgID
+// of its member log): the request goes on orgID's enrol drop box, the one
+// mailbox of it another account appends to, and its answer is read in
+// orgpki.VendorAnswersMailbox(orgID, vendorID), the one this
+// organisation's account reads.
+func SendCrossGrant(ctx context.Context, mb Mailbox, orgID, vendorID string, g orgpki.GrantRequest, wait time.Duration) (orgpki.GrantAnswer, error) {
+	a, err := exchangeIn(ctx, mb, orgID, orgpki.VendorAnswersMailbox(orgID, vendorID), orgpki.Request{ID: randomID(), Grant: &g}, wait)
+	if err != nil {
+		return orgpki.GrantAnswer{}, err
+	}
+	if a.Grant == nil {
+		return orgpki.GrantAnswer{}, fmt.Errorf("the issuer's answer names no grant act")
+	}
+	return *a.Grant, nil
+}
+
+// CrossGrants are the grants orgID's issuer signed for organisation
+// vendorID's requests and holds in its answers to it
+// (orgpki.VendorAnswersMailbox), with the issuer certificate beside the
+// newest: what orgid.Identity.TakeCrossOrg takes (it checks both under
+// orgID's root). None yet is no error. The organisation's status, which
+// lists every vendor's grants and its people, is not read.
+func CrossGrants(ctx context.Context, mb Mailbox, orgID, vendorID string) (issuer *x509.Certificate, grants []*x509.Certificate, err error) {
+	var cursor uint64
+	for {
+		envs, _, err := member(mb).Pull(ctx, orgpki.VendorAnswersMailbox(orgID, vendorID), cursor, 0, 0)
+		if err != nil {
+			return nil, nil, fmt.Errorf("organisation %s's answers to organisation %s: %w", orgID, vendorID, err)
+		}
+		if len(envs) == 0 {
+			return issuer, grants, nil
+		}
+		for _, e := range envs {
+			cursor = e.Seq
+			var a orgpki.Answer
+			if json.Unmarshal(e.Payload, &a) != nil || a.Cert == nil {
+				continue
+			}
+			g, gerr := x509.ParseCertificate(a.Cert)
+			iss, ierr := x509.ParseCertificate(a.Issuer)
+			if gerr != nil || ierr != nil {
+				continue
+			}
+			issuer, grants = iss, append(grants, g)
+		}
+	}
 }

@@ -8,20 +8,34 @@ package orgid
 // grant the customer's issuer signed for its key. A session to the
 // customer's machine checks that machine under the customer's root (its
 // verifier, which the caller made from the relay's copy of the customer's
-// root, pinned by the customer's organisation id, and its CRL and member
-// log: org/orgenrol Trust), and presents its own chain, the grant and the
+// root, pinned by the customer's organisation id, and its CRL, never its
+// member log: org/orgenrol TrustOrg, Foreign), and presents its own chain, the grant and the
 // customer's issuer: the four certificates CheckCrossGrant reads.
 
 import (
 	"bytes"
 	"crypto/tls"
 	"crypto/x509"
-	"encoding/json"
 	"fmt"
 	"maps"
 	"slices"
 	"time"
 )
+
+// Foreign makes v the verifier of another organisation, as a vendor's
+// machine holds its customer's: a server is that organisation's machine
+// when its certificate chains through an unrevoked issuer to the root the
+// organisation id names, bears the name dialled and is on no fresh CRL.
+// The member log is not asked: it lists every machine and person of the
+// customer, and the relay gives it to no other account (relay-server
+// docs/decisions/cross-account-org-reach-2026-12-03.md, choice 3). What
+// the log adds inside an organisation, a stolen issuer key's unlogged
+// certificate refused, the vendor does not have of its customer.
+func (v *Verifier) Foreign() {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.foreign = true
+}
 
 type crossOrg struct {
 	ver    *Verifier
@@ -30,37 +44,32 @@ type crossOrg struct {
 }
 
 // TakeCrossOrg holds org, a customer's organisation: ver its verifier
-// (org/orgenrol Trust under the root org's id pins) and status its
-// issuer's signed status, which the caller checked under ver's root
-// (relay org orgpki), whose grants for this machine's key its sessions to
-// org's machines present.
-func (m *Identity) TakeCrossOrg(org string, ver *Verifier, status []byte) error {
-	var sm struct {
-		Body []byte `json:"body"`
+// (org/orgenrol TrustOrg, under the root org's id names), issuer its
+// issuer's certificate and grants the grants that issuer signed for this
+// machine's key, as its answers to this machine's organisation carry them
+// (org/orgenrol CrossGrants): a session to org's machines presents them.
+// An issuer ver's root did not certify is refused, a grant that issuer
+// did not sign is dropped.
+func (m *Identity) TakeCrossOrg(org string, ver *Verifier, issuer *x509.Certificate, grants []*x509.Certificate) error {
+	if org == m.orgID || ver == nil || ver.orgID != org {
+		return fmt.Errorf("org: the verifier is not organisation %s's, another than this machine's", org)
 	}
-	var st struct {
-		OrgID  string `json:"org_id"`
-		Issuer []byte `json:"issuer"`
+	if issuer == nil {
+		return fmt.Errorf("org: no issuer of organisation %s", org)
 	}
-	if err := json.Unmarshal(status, &sm); err != nil {
-		return err
-	}
-	if err := json.Unmarshal(sm.Body, &st); err != nil {
-		return err
-	}
-	if st.OrgID != org || org == m.orgID {
-		return fmt.Errorf("org: the status is organisation %q's, not %s's", st.OrgID, org)
-	}
-	iss, err := x509.ParseCertificate(st.Issuer)
+	ver.mu.Lock()
+	_, err := ver.verify(issuer, nil, "", time.Now())
+	ver.mu.Unlock()
 	if err != nil {
-		return fmt.Errorf("org: the status's issuer: %w", err)
+		return fmt.Errorf("org: organisation %s's issuer: %w", org, err)
 	}
+	grants = slices.DeleteFunc(slices.Clone(grants), func(g *x509.Certificate) bool { return g.CheckSignatureFrom(issuer) != nil })
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.cross == nil {
 		m.cross = map[string]crossOrg{}
 	}
-	m.cross[org] = crossOrg{ver: ver, issuer: iss, grants: grantsIn(status)}
+	m.cross[org] = crossOrg{ver: ver, issuer: issuer, grants: grants}
 	return nil
 }
 
