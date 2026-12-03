@@ -5,113 +5,33 @@ package nfnet
 
 import (
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
 	"github.com/nfltr/relay/client/capaddr"
 	"github.com/nfltr/relay/client/nf1"
-	"github.com/nfltr/relay/proto/wire/agentservices"
 )
 
-// nfltrCat is nfltr's parse of a cat verb's one target at nfltr 4134b83ad,
-// copied verbatim (connectcli.CatTarget, transportcli.ParseNF1, then
-// transportcli.ParseTarget, cliutil.IsValidAgentName and IsValidPortStr):
-// the reference ParseTarget must match until nfltr calls ParseTarget
-// (lane P2PSDK5). agent is the relay's agent name ("pg@db" for a group).
-func nfltrCat(target string) (agentName, remote string, isNF1 bool, err error) {
-	args := []string{target}
-	if len(args) != 1 || (!strings.ContainsAny(args[0], "/@") && !strings.HasPrefix(args[0], "nf1")) {
-		return "", "", false, errors.New("want one target: <agent>/<service>, <machine>.<agent>/<service>, <ref>/<service>, <service>@<group> or an nf1... address")
-	}
-	if strings.HasPrefix(target, capaddr.Prefix) && !strings.ContainsAny(target, "/@") {
-		_, err = capaddr.Parse(target)
-		return "", "", true, err
-	}
-	agentName = args[0]
-	if svc, group, ok := strings.Cut(agentName, "@"); ok {
-		switch {
-		case !agentservices.ValidName(svc):
-			return "", "", false, fmt.Errorf("invalid service %q in %q (lowercase letters, digits and dashes, starting with a letter)", svc, agentName)
-		case !agentservices.ValidLabel(group):
-			return "", "", false, fmt.Errorf("invalid group %q in %q (an organisation group: lowercase letters, digits and dashes)", group, agentName)
-		case len(args) > 1:
-			return "", "", false, fmt.Errorf("%s names a service: give no port", agentName)
-		}
-		return agentName, svc, false, nil
-	}
-	if a, svc, ok := strings.Cut(agentName, "/"); ok {
-		switch {
-		case !agentservices.ValidName(svc):
-			return "", "", false, fmt.Errorf("invalid service %q in %q (lowercase letters, digits and dashes, starting with a letter)", svc, agentName)
-		case len(args) > 1:
-			return "", "", false, fmt.Errorf("%s names a service: give no port", agentName)
-		}
-		agentName, remote = a, svc
-	} else {
-		return "", "", false, errors.New("agent name and port required") // len(args) < 2
-	}
-	if !nfltrValidAgentName(agentName) {
-		return "", "", false, fmt.Errorf("invalid agent name %q (use alphanumeric, dash, underscore)", agentName)
-	}
-	return agentName, remote, false, nil
-}
-
-func nfltrValidAgentName(s string) bool {
-	if s == "" || len(s) > 255 {
-		return false
-	}
-	for _, c := range s {
-		if (c < 'a' || c > 'z') && (c < 'A' || c > 'Z') &&
-			(c < '0' || c > '9') && c != '-' && c != '_' && c != '.' && c != ':' {
-			return false
-		}
-	}
-	return true
-}
-
-// wire is t as nfltr's parse names it: the relay's agent name and the
-// service.
-func (t Target) wire() (agent, remote string) {
-	switch t.Kind {
-	case GroupTarget:
-		return t.Service + "@" + t.Group, t.Service
-	case MachineTarget:
-		return t.Machine + "." + t.Agent, t.Service
-	}
-	return t.Agent, t.Service
-}
-
-// checkParity is the differential: ParseTarget accepts what nfltr's parse
-// accepts, with the same parts, but for one deliberate refusal (a text
-// holding an address in another form, which nfltr would send to the relay
-// as an agent's name); every refusal is an *Error CodeUsage; an accepted
-// target reads back from String.
-func checkParity(t *testing.T, s string) {
+// checkTarget: every refusal is an *Error CodeUsage, an accepted target
+// is a NameTarget or AddressTarget, and a NameTarget reads back from
+// String.
+func checkTarget(t *testing.T, s string) {
 	t.Helper()
 	got, err := ParseTarget(s)
-	agent, remote, isNF1, rerr := nfltrCat(s)
 	switch {
 	case err != nil && CodeOf(err) != CodeUsage:
 		t.Fatalf("ParseTarget(%q): %v is not CodeUsage (%d)", s, err, CodeOf(err))
-	case err != nil && rerr == nil && !holdsAddress(s):
-		t.Fatalf("ParseTarget(%q) refused what nfltr accepts: %v", s, err)
-	case err == nil && rerr != nil:
-		t.Fatalf("ParseTarget(%q) = %+v, nfltr refuses: %v", s, got, rerr)
 	case err != nil:
 		return
-	case isNF1 != (got.Kind == AddressTarget):
-		t.Fatalf("ParseTarget(%q) kind %d, nfltr nf1=%v", s, got.Kind, isNF1)
 	case got.Kind == AddressTarget:
 		if got.Address.String() != s {
 			t.Fatalf("ParseTarget(%q) address %q", s, got.Address)
 		}
 		return
+	case got.Kind != NameTarget:
+		t.Fatalf("ParseTarget(%q) kind %d", s, got.Kind)
 	}
-	if a, r := got.wire(); a != agent || r != remote {
-		t.Fatalf("ParseTarget(%q) = %q %q, nfltr %q %q", s, a, r, agent, remote)
-	}
-	if back, err := ParseTarget(got.String()); err != nil || back != got {
+	if back, err := ParseTarget(got.String()); err != nil || back != got || got.String() != s {
 		t.Fatalf("ParseTarget(%q).String() = %q reads back %+v, %v", s, got.String(), back, err)
 	}
 }
@@ -133,49 +53,33 @@ func typo(addr string) string {
 	return addr[:len(addr)-1] + last
 }
 
-// TestParseTarget: the four forms, each case of nfltr's parser tests that
-// a cat target can take (TestCatTarget, TestTCPConnectTarget,
-// TestNF1Target), with nfltr's own parse as the reference.
+// TestParseTarget: <machine>/<service> and an nf1 address, nothing else.
 func TestParseTarget(t *testing.T) {
 	addr := mintAddress(t, "relay.test:8443")
 	for _, tc := range []struct {
 		s    string
 		want Target // zero: refused
 	}{
-		// connectcli TestCatTarget
-		{"home/db", Target{Kind: AgentTarget, Agent: "home", Service: "db"}},
-		{"web-1.db/pg", Target{Kind: MachineTarget, Machine: "web-1", Agent: "db", Service: "pg"}},
-		{"pg@db", Target{Kind: GroupTarget, Service: "pg", Group: "db"}},
+		{"home/db", Target{Kind: NameTarget, Where: "home", Service: "db"}},
+		{"web-1/web-2", Target{Kind: NameTarget, Where: "web-1", Service: "web-2"}},
+		{"m7f3a91c2/pg", Target{Kind: NameTarget, Where: "m7f3a91c2", Service: "pg"}},
+		{"nf1-box/db", Target{Kind: NameTarget, Where: "nf1-box", Service: "db"}},
 		{"", Target{}},
 		{"home", Target{}},
-		// transportcli TestTCPConnectTarget (one-argument cases; the
-		// <agent> <port> form is not a cat target)
-		{"alice.home/web-2", Target{Kind: MachineTarget, Machine: "alice", Agent: "home", Service: "web-2"}},
 		{"my-db", Target{}},
 		{"home/5432", Target{}},
 		{"home/", Target{}},
 		{"/db", Target{}},
 		{"home/db/x", Target{}},
 		{"home/DB", Target{}},
+		{"Home/db", Target{}},
 		{"ho me/db", Target{}},
 		{"home/../db", Target{}},
-		{"pg@", Target{}},
-		{"@db", Target{}},
-		{"PG@db", Target{}},
-		{"pg@DB", Target{}},
-		{"pg@db/x", Target{}},
-		{"pg@d_b", Target{}},
-		// refs and agent names nfltr accepts
-		{"m7f3a91c2-db/pg", Target{Kind: AgentTarget, Agent: "m7f3a91c2-db", Service: "pg"}},
-		{"Home_1:x/db", Target{Kind: AgentTarget, Agent: "Home_1:x", Service: "db"}},
-		{"a.b.c/db", Target{Kind: MachineTarget, Machine: "a", Agent: "b.c", Service: "db"}},
-		{"nf1-box/db", Target{Kind: AgentTarget, Agent: "nf1-box", Service: "db"}},
+		{"-home/db", Target{}},
+		{"home_1/db", Target{}},
 		{"nf1", Target{}},
 		{"nf1x", Target{}},
-		// connectcli TestNF1Target
 		{typo(addr), Target{}},
-		// an address names one service (the one divergence from nfltr,
-		// which reads these as an agent named by the address's text)
 		{addr + "/db", Target{}},
 		{"x." + addr + "/db", Target{}},
 		{typo(addr) + "/db", Target{}},
@@ -189,13 +93,28 @@ func TestParseTarget(t *testing.T) {
 		} else if err != nil || got != tc.want {
 			t.Errorf("ParseTarget(%q) = %+v, %v; want %+v", tc.s, got, err, tc.want)
 		}
-		checkParity(t, tc.s)
+		checkTarget(t, tc.s)
 	}
 	got, err := ParseTarget(addr)
 	if err != nil || got.Kind != AddressTarget || got.Address.String() != addr || got.Address.Relay != "relay.test:8443" {
 		t.Fatalf("ParseTarget(nf1...) = %+v, %v", got, err)
 	}
-	checkParity(t, addr)
+	checkTarget(t, addr)
+}
+
+// TestParseTargetRefusesOldForms: <agent>/<service> with an agent name
+// beyond a label, <machine>.<agent>/<service>, <ref>/<service> and
+// <service>@<group> are usage errors naming the current forms.
+func TestParseTargetRefusesOldForms(t *testing.T) {
+	for _, s := range []string{
+		"web-1.db/pg", "alice.home/web-2", "a.b.c/db", "Home_1:x/db", "m7f3a91c2-db:x/pg",
+		"pg@db", "pg@db/x", "db/pg@x", "PG@db",
+	} {
+		_, err := ParseTarget(s)
+		if e, ok := errors.AsType[*Error](err); !ok || e.Code != CodeUsage || !strings.Contains(e.Message, "<machine>/<service>") || !strings.Contains(e.Message, "nf1") {
+			t.Errorf("ParseTarget(%q) = %v, want a usage error naming <machine>/<service> and nf1", s, err)
+		}
+	}
 }
 
 // TestTargetNeverPrintsTheSecret: an address's text is in neither

@@ -30,7 +30,7 @@ func TestOrgDialWithNoMemberLogNamesTheFix(t *testing.T) {
 	}
 	o.allowDB(ids[0], "web")
 	raw, done := orgServer(t, ids[0], agent.MachineALPN("web", "pg"))
-	err := echo(orgClient(raw, "web/pg", ids[1], done))
+	err := echo(orgClient(raw, webPG, ids[1], done))
 	if err == nil || !strings.Contains(err.Error(), orgid.StartLogCommand) {
 		t.Fatalf("dial with no member log: %v; want %q named", err, orgid.StartLogCommand)
 	}

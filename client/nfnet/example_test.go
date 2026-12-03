@@ -17,8 +17,8 @@ import (
 
 // An echo service and its client, the smallest program of both halves:
 //
-//	echo serve               # prints the target to dial, e.g. echo/echo
-//	echo laptop.echo/echo    # from another machine of the account
+//	echo serve               # on machine laptop
+//	echo laptop/echo         # from another machine of the account
 func Example_echo() {
 	cfg := nfnet.Config{
 		Relay: "nfltr.xyz:443", AgentRelay: "grpc.nfltr.xyz:443",
@@ -58,10 +58,11 @@ func Example_echo() {
 	_, _ = io.Copy(os.Stdout, c)
 }
 
-// ParseTarget reads the target forms offline; anything else is a usage
+// ParseTarget reads a target offline: <machine>/<service>, resolved by
+// the relay at the open, or an nf1 address; anything else is a usage
 // error.
 func ExampleParseTarget() {
-	for _, s := range []string{"web/http", "laptop.chat/chat", "db@backend", "web"} {
+	for _, s := range []string{"laptop/chat", "web/http", "laptop.chat/chat", "db@backend", "web"} {
 		t, err := nfnet.ParseTarget(s)
 		if err != nil {
 			fmt.Printf("%-16s %v\n", s, nfnet.CodeOf(err))
@@ -70,9 +71,10 @@ func ExampleParseTarget() {
 		fmt.Printf("%-16s kind %d: %s\n", s, t.Kind, t)
 	}
 	// Output:
-	// web/http         kind 1: web/http
-	// laptop.chat/chat kind 2: laptop.chat/chat
-	// db@backend       kind 3: db@backend
+	// laptop/chat      kind 5: laptop/chat
+	// web/http         kind 5: web/http
+	// laptop.chat/chat usage
+	// db@backend       usage
 	// web              usage
 }
 

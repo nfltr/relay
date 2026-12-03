@@ -22,9 +22,9 @@ import (
 // to end encrypted by its certificates and only machines of group friends
 // may connect; otherwise it is a plain session of the account.
 //
-//	chat serve                 # prints: dial me as chat/chat
-//	chat laptop.chat/chat      # from another machine of the account
-//	chat chat@friends          # any machine of group friends serving chat
+//	chat serve                 # on machine laptop
+//	chat laptop/chat           # from another machine of the account
+//	chat friends/chat          # any machine of group friends serving chat
 func Example_chat() {
 	cfg := nfnet.Config{
 		Relay: "nfltr.xyz:443", AgentRelay: "grpc.nfltr.xyz:443",
@@ -50,7 +50,7 @@ func Example_chat() {
 	} else {
 		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		defer cancel()
-		conn, err := nfnet.Dial(ctx, cfg, os.Args[1]) // laptop.chat/chat, chat@friends, nf1...
+		conn, err := nfnet.Dial(ctx, cfg, os.Args[1]) // laptop/chat, friends/chat, nf1...
 		check(err)
 		c = conn
 	}

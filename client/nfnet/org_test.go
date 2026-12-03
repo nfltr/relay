@@ -38,12 +38,11 @@ func orgServer(t *testing.T, srv *orgid.Identity, protos ...string) (net.Conn, c
 	return b, done
 }
 
-// orgClient is a Conn of org's TLS client to target on raw.
-func orgClient(raw net.Conn, target string, org *orgid.Identity, done <-chan struct{}) *Conn {
-	t, err := ParseTarget(target)
-	if err != nil {
-		panic(err)
-	}
+// webPG is agent web's pg, a machine dial.
+var webPG = Target{Kind: AgentTarget, Agent: "web", Service: "pg"}
+
+// orgClient is a Conn of org's TLS client to t on raw.
+func orgClient(raw net.Conn, t Target, org *orgid.Identity, done <-chan struct{}) *Conn {
 	c := &Conn{target: t}
 	c.useOrgTLS(raw, t, org, done)
 	return c
@@ -66,22 +65,22 @@ func TestOrgClientNamesMachineAndCutsOnRevoke(t *testing.T) {
 	o := newTestOrg(t)
 	web, eve, cli := o.machine(t, "web", "web"), o.machine(t, "eve", "web"), o.machine(t, "cli", "db")
 	raw, done := orgServer(t, eve, agent.MachineALPN("web", "pg"))
-	if err := echo(orgClient(raw, "web/pg", cli, done)); err == nil {
+	if err := echo(orgClient(raw, webPG, cli, done)); err == nil {
 		t.Error("the client took eve for web")
 	}
 	raw, done = orgServer(t, web, agent.MachineALPN("web", "pg"))
-	c := orgClient(raw, "web/pg", cli, done)
+	c := orgClient(raw, webPG, cli, done)
 	if err := echo(c); err != nil {
 		t.Fatalf("cli to web: %v", err)
 	}
 	// Another relay machine's agent (<machine>.<agent>): the machine part
 	// is checked.
 	raw, done = orgServer(t, eve, agent.MachineALPN("access", "pg"))
-	if err := echo(orgClient(raw, "web.access/pg", cli, done)); err == nil {
+	if err := echo(orgClient(raw, Target{Kind: MachineTarget, Machine: "web", Agent: "access", Service: "pg"}, cli, done)); err == nil {
 		t.Error("the client took eve for web.access")
 	}
 	raw, done = orgServer(t, web, agent.MachineALPN("access", "pg"))
-	if err := echo(orgClient(raw, "web.access/pg", cli, done)); err != nil {
+	if err := echo(orgClient(raw, Target{Kind: MachineTarget, Machine: "web", Agent: "access", Service: "pg"}, cli, done)); err != nil {
 		t.Errorf("cli to web.access: %v", err)
 	}
 	o.revoke("web")
@@ -101,7 +100,7 @@ func orgPair(t *testing.T) (*Conn, *tls.Conn, net.Conn) {
 	c, s := tcpPair(t)
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
-	return orgClient(c, "web/pg", cli, done), tls.Server(s, serverTLS(web, agent.MachineALPN("web", "pg"))), s
+	return orgClient(c, webPG, cli, done), tls.Server(s, serverTLS(web, agent.MachineALPN("web", "pg"))), s
 }
 
 // A session the relay cuts between two TLS records (the session ends, no
@@ -179,17 +178,16 @@ func tcpPair(t *testing.T) (net.Conn, net.Conn) {
 }
 
 func TestOrgServerName(t *testing.T) {
-	for target, want := range map[string]string{
-		"web-1/pg":         "web-1",
-		"ops-vm.access/pg": "ops-vm",
-		"m-abc-access/pg":  "m-abc-access",
+	for _, tc := range []struct {
+		t    Target
+		want string
+	}{
+		{webPG, "web"},
+		{Target{Kind: MachineTarget, Machine: "ops-vm", Agent: "access", Service: "pg"}, "ops-vm"},
+		{Target{Kind: AgentTarget, Agent: "m-abc-access", Service: "pg"}, "m-abc-access"},
 	} {
-		tg, err := ParseTarget(target)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := orgServerName(tg); got != want {
-			t.Errorf("orgServerName(%q) = %q, want %q", target, got, want)
+		if got := orgServerName(tc.t); got != tc.want {
+			t.Errorf("orgServerName(%v) = %q, want %q", tc.t, got, tc.want)
 		}
 	}
 }
