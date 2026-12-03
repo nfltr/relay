@@ -395,6 +395,11 @@ type Keeper struct {
 	// WakeEvery bounds the wait for the renewal: the keeper reads the
 	// clock again at least this often (zero: a minute).
 	WakeEvery time.Duration
+	// RenewOnly runs the renewal alone: no follows (CRL, vendors, root,
+	// member log, checkpoint, audit), so no traffic between renewals. For
+	// a machine that serves nothing: it takes the CRL and the rules at
+	// each session's open instead.
+	RenewOnly bool
 }
 
 func (k Keeper) defaults() Keeper {
@@ -468,6 +473,14 @@ func (k Keeper) Run(ctx context.Context) {
 	m, org := k.Machine, k.Machine.OrgID()
 	var follows sync.WaitGroup
 	defer follows.Wait() // nothing of Run writes the machine's directory once it returned (TestKeeperRunJoinsItsFollows)
+	if !k.RenewOnly {
+		k.follow(ctx, &follows, m, org)
+	}
+	k.renewLoop(ctx)
+}
+
+// follow starts Run's follows in follows.
+func (k Keeper) follow(ctx context.Context, follows *sync.WaitGroup, m *orgmachine.Machine, org string) {
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { followVendors(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })      // auditship.go
@@ -486,6 +499,11 @@ func (k Keeper) Run(ctx context.Context) {
 			return err
 		}, nil, k.Logger)
 	})
+}
+
+// renewLoop renews m when RenewDue says until ctx ends.
+func (k Keeper) renewLoop(ctx context.Context) {
+	m := k.Machine
 	retry := k.RetryWait
 	refusedMove := "" // a move the issuer refused: renewals keep the old id
 	for ctx.Err() == nil {

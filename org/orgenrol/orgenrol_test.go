@@ -1271,3 +1271,48 @@ func TestKeeperRenewsAfterAnIssuerOutagePastExpiry(t *testing.T) {
 		t.Fatalf("the renewed certificate ends %s, before now %s", cur.NotAfter, f.clk.Now())
 	}
 }
+
+// countingMailbox counts the calls a keeper makes to its mailbox.
+type countingMailbox struct {
+	Mailbox
+	calls atomic.Int32
+}
+
+func (c *countingMailbox) Append(ctx context.Context, box string, p []byte, o mailboxclient.AppendOptions) (mailboxclient.Appended, error) {
+	c.calls.Add(1)
+	return c.Mailbox.Append(ctx, box, p, o)
+}
+
+func (c *countingMailbox) Pull(ctx context.Context, box string, after uint64, max int, wait time.Duration) ([]mailboxclient.Envelope, string, error) {
+	c.calls.Add(1)
+	return c.Mailbox.Pull(ctx, box, after, max, wait)
+}
+
+func (c *countingMailbox) Ack(ctx context.Context, box string, through uint64) error {
+	c.calls.Add(1)
+	return c.Mailbox.Ack(ctx, box, through)
+}
+
+// A RenewOnly keeper (a machine that serves nothing: nfltr forward, an
+// nfltr up of connect: mappings) renews when RenewDue says and touches the
+// mailbox at no other time: no follows, no traffic between renewals.
+func TestKeeperRenewOnlyIsSilentBetweenRenewals(t *testing.T) {
+	f := newFleet(t)
+	before := serial(f.m)
+	mb := &countingMailbox{Mailbox: f.mailbox()}
+	k := f.keeper()
+	k.Mailbox, k.WakeEvery, k.RenewOnly = mb, 10*time.Millisecond, true
+	keep(t, f.ctx, k)
+	time.Sleep(500 * time.Millisecond) // five FollowEvery: a follow would have read
+	if n := mb.calls.Load(); n != 0 {
+		t.Fatalf("a renew-only keeper used the mailbox %d times before its renewal was due", n)
+	}
+	f.clk.Add(17 * time.Hour) // past half life: due
+	eventually(t, "renewed when due", func() bool { return serial(f.m) != before })
+	time.Sleep(100 * time.Millisecond) // the renewal's exchange ends
+	mb.calls.Store(0)
+	time.Sleep(500 * time.Millisecond)
+	if n := mb.calls.Load(); n != 0 {
+		t.Fatalf("a renew-only keeper used the mailbox %d times after its renewal", n)
+	}
+}
