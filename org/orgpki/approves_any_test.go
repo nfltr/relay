@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/orglog"
 )
 
@@ -96,5 +97,47 @@ func TestPersonlessApproverIsToldWhatToRun(t *testing.T) {
 	_, err := o.act(t, &o.crm, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest}, at)
 	if !errors.Is(err, ErrRefused) || strings.Contains(err.Error(), `""`) || !strings.Contains(err.Error(), "nfltr org init") {
 		t.Fatalf("crm (no person) approves: %v, want refused naming nfltr org init", err)
+	}
+}
+
+// Lane VENDORFIX (found on v2.1.105: the root's machine approved a
+// vendor's request, the issuer answered "approved", and the serving
+// machine refused the grant): an admin approves any member's request, but
+// a request of another organisation only when the root named its person
+// for the service, which is all a serving machine admits
+// (client/orgid crossSigner, CrossGrant.tla CustomerOnly, mutant
+// approver-any-service). The issuer refuses the admin's approval and says
+// what to run; once named, the same machine's approval signs the grant.
+func TestAdminNotNamedDoesNotApproveAnotherOrganisationsRequest(t *testing.T) {
+	o := newLogOrg(t)
+	vendor := newGrantOrg(t)
+	eng := vendor.member(t, "eng-mac", "dan@vendor.example", "web")
+	at := t0.Add(time.Minute)
+	desk, deskKey, err := o.redeem(t, o.code(t, o.owner, "db"), "desk")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.must(t, o.root, orglog.OpDelegate, orglog.Delegate{Key: encKey(t, desk.PublicKey), Person: o.owner, Machine: "desk"}) // nfltr org init: the owner's own machine is an admin
+	r, _, err := grantAct(t, o.iss, GrantAct{Act: GrantAsk, ID: "xreq-0001", Where: "machine:crm", Service: "web", ForS: 3600,
+		VOrg: vendor.vlog.org, Genesis: string(vendor.vlog.log.Lines()[0])}, eng.key, eng.cert, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(r.Body)
+	approval := GrantAct{Act: GrantApprove, ID: "xreq-0001", Digest: hex.EncodeToString(sum[:]), Who: "person:dan@vendor.example", Where: "machine:crm", Service: "web",
+		VOrg: vendor.vlog.org, At: at, NB: at, Until: at.Add(30 * time.Minute), Rec: orgid.RecSessions}
+	_, _, err = grantAct(t, o.iss, approval, deskKey, desk, at)
+	if want := "nfltr access approvers crm/web " + o.owner; !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), want) {
+		t.Fatalf("an admin's approval of another organisation's request: %v, want refused naming %q", err, want)
+	}
+	sp, err := SignPolicy(o.root, orgid.Policy{OrgID: o.iss.OrgID(), Number: 1, Approvers: []orgid.Approver{{Where: "machine:crm", Service: "web", People: []string{o.owner}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := o.iss.TakePolicy(sp, at); err != nil {
+		t.Fatal(err)
+	}
+	if _, g, err := grantAct(t, o.iss, approval, deskKey, desk, at); err != nil || g.Serial == "" {
+		t.Fatalf("the named approver's approval of the same request: %+v %v", g, err)
 	}
 }
