@@ -54,6 +54,13 @@ func TestCrossDialCarriesTheOrganisationOfTheHeldGrant(t *testing.T) {
 			if open.GetOrg() != c.want {
 				t.Errorf("open of %s carries organisation %q, want %q", c.t, open.GetOrg(), c.want)
 			}
+			// A session into another account is relayed only (the relay
+			// gives another account neither the direct paths' control
+			// session nor a re-attach, so its cut stream is its end at
+			// once); every other session keeps the mode asked.
+			if got := sessionDirect(eng, c.t, DirectOn); (got == DirectOff) != (c.want != "") {
+				t.Errorf("session to %s: direct mode %v, organisation %q", c.t, got, c.want)
+			}
 		case <-time.After(5 * time.Second):
 			t.Fatalf("no open of %s reached the relay", c.t)
 		}

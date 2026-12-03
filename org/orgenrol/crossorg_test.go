@@ -230,3 +230,31 @@ func (r *refuses) Pull(ctx context.Context, box string, after uint64, max int, w
 	}
 	return r.Mailbox.Pull(ctx, box, after, max, wait)
 }
+
+// A denial of another organisation's request reaches that organisation in
+// its own answers (CrossDenied), and no other's: before, the issuer told
+// the vendor nothing, and its request stayed open in its eyes until it
+// expired.
+func TestCrossDenialReachesTheVendor(t *testing.T) {
+	f := newFleet(t)
+	v := newVendorOrg(t, f.clk.Now())
+	deny := orgpki.Request{ID: "deny-1", Grant: &orgpki.GrantRequest{Body: []byte(`{"act":"deny"}`)}}
+	decided, err := json.Marshal(orgpki.Answer{ID: deny.ID, Grant: &orgpki.GrantAnswer{Request: "xreq-0002", VID: v.id, Denied: true}})
+	check(t, err)
+	sum := sha256.Sum256([]byte(deny.ID))
+	check(t, orgfiles.Write(filepath.Join(f.org.dir, spoolDir, hex.EncodeToString(sum[:])), decided, 0o600))
+	payload, err := json.Marshal(deny)
+	check(t, err)
+	s := &service{Service: Service{Mailbox: f.relay, Dir: f.org.dir}, org: f.org.id}
+	_, err = s.answer(f.ctx, mailboxclient.Envelope{Payload: payload}, f.clk.Now())
+	check(t, err)
+	if got, err := CrossDenied(f.ctx, f.relay, f.org.id, v.id); err != nil || len(got) != 1 || got[0] != "xreq-0002" {
+		t.Fatalf("the vendor's denied requests: %v, %v; want xreq-0002", got, err)
+	}
+	if got, err := CrossDenied(f.ctx, f.relay, f.org.id, "o-another"); err != nil || len(got) != 0 {
+		t.Errorf("another organisation reads denials %v (%v)", got, err)
+	}
+	if _, grants, err := CrossGrants(f.ctx, f.relay, f.org.id, v.id); err != nil || len(grants) != 0 {
+		t.Errorf("a denial is read as %d grants (%v)", len(grants), err)
+	}
+}

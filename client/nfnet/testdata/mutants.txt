@@ -24,3 +24,4 @@ loadorg-fail-plain | dial.go | 	org, err := loadOrg() | 	org, err := loadOrg(); 
 xorg-open-no-org | org.go | 	return org.CrossFor(where, t.Service, time.Now()) | 	return "" | TestCrossDialCarriesTheOrganisationOfTheHeldGrant
 xorg-open-any-service | org.go | 	return org.CrossFor(where, t.Service, time.Now()) | 	return org.CrossFor(where, "pg", time.Now()) | TestCrossDialCarriesTheOrganisationOfTheHeldGrant
 xorg-open-agent-org | org.go | 	if named := t.Kind == NameTarget; !named { | 	if false { | TestCrossDialCarriesTheOrganisationOfTheHeldGrant
+xorg-cross-framed | org.go | 	if crossOrgOf(org, t) != "" { | 	if false { | TestCrossDialCarriesTheOrganisationOfTheHeldGrant

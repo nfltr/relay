@@ -254,3 +254,25 @@ func TestCrossRequestIDNeverNamesAGrant(t *testing.T) {
 		wantRefused(t, err, "the request id is not a new one")
 	}
 }
+
+// A denial of another organisation's request names that organisation in
+// its answer, so the issuer's service tells it (orgenrol: before, the
+// vendor was told nothing and its request stayed open in its eyes); a
+// member's denied request names none.
+func TestCrossDenialNamesTheVendor(t *testing.T) {
+	c := newCrossOrg(t)
+	at := t0.Add(time.Minute)
+	if _, err := c.crossAsk(t, "xreq-0001", at); err != nil {
+		t.Fatal(err)
+	}
+	r := c.request(t, "xreq-0001", at)
+	ans, err := c.crossAct(t, &c.alice, GrantAct{Act: GrantDeny, ID: r.ID, Digest: r.Digest}, at.Add(time.Minute))
+	if err != nil || ans.Request != r.ID || ans.VID != c.vendor.iss.OrgID() || !ans.Denied || ans.Cert != nil {
+		t.Fatalf("the denial's answer: %+v, %v; want the vendor's organisation, denied, no grant", ans, err)
+	}
+	o := newGrantOrg(t)
+	d := o.ask(t, "req-00000009", time.Hour, at)
+	if ans, err := o.act(t, &o.alice, GrantAct{Act: GrantDeny, ID: d.ID, Digest: d.Digest}, at); err != nil || ans.VID != "" || !ans.Denied {
+		t.Fatalf("a member's denied request: %+v, %v", ans, err)
+	}
+}

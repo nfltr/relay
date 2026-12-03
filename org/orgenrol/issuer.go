@@ -425,6 +425,17 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 		_, err = s.Mailbox.Append(ctx, orgpki.VendorAnswersMailbox(s.org, g.VID), grant, mailboxclient.AppendOptions{IdempotencyKey: "grant." + g.Serial, ContentType: "application/json", TTL: g.Until.Sub(now)})
 		return f, err
 	}
+	if g := a.Grant; g != nil && g.VID != "" && g.Denied {
+		// An approver denied another organisation's request: that
+		// organisation is told in its answers (CrossDenied), for as long
+		// as an answer is kept.
+		denial, err := json.Marshal(orgpki.Answer{ID: g.Request, Grant: &orgpki.GrantAnswer{Request: g.Request, Denied: true}})
+		if err != nil {
+			return f, err
+		}
+		_, err = s.Mailbox.Append(ctx, orgpki.VendorAnswersMailbox(s.org, g.VID), denial, mailboxclient.AppendOptions{IdempotencyKey: "deny." + g.Request, ContentType: "application/json", TTL: answerTTL})
+		return f, err
+	}
 	return f, nil
 }
 
