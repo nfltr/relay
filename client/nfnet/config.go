@@ -25,8 +25,9 @@ type Config struct {
 	// connects there, and direct paths ask its QUIC port (the same number)
 	// for this machine's public address; "": Relay.
 	AgentRelay string
-	// Agent is Listen's agent name (a DNS label): its sessions' targets
-	// are <agent>/<service>. Required by Listen, unused by Dial.
+	// Agent is Listen's agent name (a DNS label): its Addr is
+	// <agent>/<service>; a client dials the machine, <machine>/<service>.
+	// Required by Listen, unused by Dial.
 	Agent string
 	// Token authenticates to the relay; ClientCert instead presents an
 	// account machine certificate, read per handshake (a renewal swaps it).

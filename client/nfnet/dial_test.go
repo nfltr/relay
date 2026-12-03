@@ -423,10 +423,10 @@ func TestConfigRefusesKeyAndCert(t *testing.T) {
 func TestDialerUsage(t *testing.T) {
 	d := dialer(t, Config{Relay: "127.0.0.1:1", Plaintext: true})
 	for _, tc := range []struct {
-		target string
+		target Target
 		o      DialOptions
-	}{{"pg@db", DialOptions{}}, {"web/echo", DialOptions{Direct: DirectOn}}} {
-		if _, err := d.Dial(context.Background(), tc.target, tc.o); CodeOf(err) != CodeUsage {
+	}{{Target{Kind: GroupTarget, Service: "pg", Group: "db"}, DialOptions{}}, {web("echo"), DialOptions{Direct: DirectOn}}} {
+		if _, err := d.DialTarget(context.Background(), tc.target, tc.o); CodeOf(err) != CodeUsage {
 			t.Errorf("%s %+v: %v, want usage", tc.target, tc.o, err)
 		}
 	}

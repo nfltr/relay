@@ -29,15 +29,15 @@ var dialBindings = map[string]func(t *testing.T){
 		o := newTestOrg(t)
 		web, cli := o.machine(t, "web", "web"), o.machine(t, "cli", "db")
 		raw, done := orgServer(t, web, agent.MachineALPN("web", "pg"))
-		if err := echo(orgClient(raw, "web/pg", cli, done)); err != nil {
+		if err := echo(orgClient(raw, webPG, cli, done)); err != nil {
 			t.Fatalf("web/pg: %v", err)
 		}
 		raw, done = orgServer(t, web, agent.MachineALPN("web", "vault"))
-		if err := echo(orgClient(raw, "web/pg", cli, done)); err == nil {
+		if err := echo(orgClient(raw, webPG, cli, done)); err == nil {
 			t.Error("web/pg reached web's vault")
 		}
 		raw, done = orgServer(t, web)
-		if err := echo(orgClient(raw, "web/pg", cli, done)); err == nil {
+		if err := echo(orgClient(raw, webPG, cli, done)); err == nil {
 			t.Error("web/pg reached a server that negotiated no service")
 		}
 	},
@@ -51,17 +51,17 @@ var dialBindings = map[string]func(t *testing.T){
 		cli := o.machine(t, "cli", "db")
 		for _, srv := range []string{"web-1", "web-2"} {
 			raw, done := orgServer(t, ms[srv], agent.GroupALPN("pg", "db"))
-			if err := echo(orgClient(raw, "pg@db", cli, done)); err != nil {
+			if err := echo(orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)); err != nil {
 				t.Errorf("pg@db to %s: %v", srv, err)
 			}
 		}
 		raw, done := orgServer(t, ms["eve"], agent.GroupALPN("pg", "db"))
-		c := orgClient(raw, "pg@db", cli, done)
+		c := orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)
 		if err := echo(c); err == nil || c.refusedPeer() != "eve" {
 			t.Errorf("pg@db to eve, outside db: %v, refused %q; want refused, naming eve", err, c.refusedPeer())
 		}
 		raw, done = orgServer(t, ms["web-1"], agent.GroupALPN("vault", "db"))
-		if err := echo(orgClient(raw, "pg@db", cli, done)); err == nil {
+		if err := echo(orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)); err == nil {
 			t.Error("pg@db reached a server negotiating vault@db")
 		}
 	},

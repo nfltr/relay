@@ -245,11 +245,8 @@ func (d *Dialer) orgDirect(org *orgid.Identity) (*agent.DirectClient, error) {
 				if _, svc, ok := strings.Cut(name, "/"); ok { // an open by name's (directName)
 					return d.openAnswered(ctx, &pb.TCPData{Name: name, TargetAddr: svc, E2Ee: true, Exclude: exclude})
 				}
-				t, err := ParseTarget(name)
-				if err != nil {
-					return nil, err
-				}
-				return d.openAnswered(ctx, &pb.TCPData{AgentId: name, TargetAddr: t.Service, E2Ee: true, Exclude: exclude})
+				svc, _, _ := strings.Cut(name, "@") // a group dial's, <service>@<group>
+				return d.openAnswered(ctx, &pb.TCPData{AgentId: name, TargetAddr: svc, E2Ee: true, Exclude: exclude})
 			},
 			QADTLS:     func(string) *tls.Config { return d.relayTLS(d.cfg.Relay) },
 			OwnQAD:     d.ownQAD(),

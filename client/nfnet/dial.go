@@ -181,7 +181,7 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 	case d.cfg.Relay == "":
 		return nil, usage("Config.Relay is empty: only an nf1 address names its own relay")
 	case t.Kind == GroupTarget && org == nil:
-		return nil, usage(fmt.Sprintf("service names (%s) need this machine in an organisation (Config.Org) and no Plain; or dial one machine: <machine>.<agent>/%s", t, t.Service))
+		return nil, usage(fmt.Sprintf("service names (%s) need this machine in an organisation (Config.Org) and no Plain; or dial one machine: <machine>/%s", t, t.Service))
 	case o.Direct != DirectOff && org == nil:
 		return nil, usage("a direct path needs organisation mode (Config.Org, not Plain) or an nf1 address")
 	}

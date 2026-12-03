@@ -8,9 +8,9 @@ import (
 	"testing"
 )
 
-// FuzzParseTarget: ParseTarget matches nfltr's parse (checkParity, its
-// one refusal aside), never panics, reads back its String, and never
-// echoes what may be an address's text.
+// FuzzParseTarget: ParseTarget never panics, refuses with CodeUsage,
+// reads back its String (checkTarget), and never echoes what may be an
+// address's text.
 func FuzzParseTarget(f *testing.F) {
 	addr := mintAddress(f, "relay.test:8443")
 	for _, s := range []string{
@@ -20,7 +20,7 @@ func FuzzParseTarget(f *testing.F) {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, s string) {
-		checkParity(t, s)
+		checkTarget(t, s)
 		got, err := ParseTarget(s)
 		out := got.String()
 		if err != nil {
