@@ -107,7 +107,7 @@ func cert(t *testing.T) tls.Certificate {
 
 // Reset is an abort, never a clean end: the peer reads an error, not
 // io.EOF, even when Close follows it (peerlink.Join closes both sides at
-// the end); lane TCPRESET, spec/proverif/README.md e2ee_tcp queries 15-16.
+// the end), spec/proverif/README.md e2ee_tcp queries 15-16.
 func TestResetIsNotCloseNotify(t *testing.T) {
 	for _, resetterIsServer := range []bool{false, true} {
 		resetter, peer, _ := pair(t, resetterIsServer)
@@ -135,7 +135,7 @@ func (r *receiptRaw) CloseWriteSyncReceived(received func()) error {
 	return nil
 }
 
-// TestCloseWriteSyncReceivedPassesTheReceipt (lane ENDACKTRUTH): a Conn
+// TestCloseWriteSyncReceivedPassesTheReceipt: a Conn
 // over a transport with CloseWriteSyncReceived passes it on, so a
 // peerlink.Join onto the Conn ends its hold at the next hop's receipt, not
 // at the far end's acknowledgement (link spec/HopHold.tla, mutant

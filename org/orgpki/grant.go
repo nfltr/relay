@@ -3,8 +3,7 @@
 
 package orgpki
 
-// Grants at the issuer (nfltr docs/decisions/service-access-2026-11-25.md
-// "Grants"; spec/grant/Grant.tla Request, Sign, Deny, Revoke, Publish;
+// Grants at the issuer (spec/grant/Grant.tla Request, Sign, Deny, Revoke, Publish;
 // spec/proverif/svc_access.pv query 2, BIND:svc.apprall, BIND:svc.apprpol):
 // a member machine asks for one service for a duration (nfltr access
 // request), an approver the root's policy names for that service approves
@@ -187,8 +186,7 @@ func (g *grants) revokeOf(who string) {
 }
 
 // revokeApprovedBy revokes every grant person approved (a removed
-// approver: People.tla NoGrantOfRemoved, mutant removal-keeps-approvals;
-// nfltr docs/decisions/people-layer-2026-11-25.md "Leaver").
+// approver: People.tla NoGrantOfRemoved, mutant removal-keeps-approvals).
 func (g *grants) revokeApprovedBy(person string) {
 	g.init()
 	for sn, r := range g.issued {
@@ -353,11 +351,11 @@ func validPlace(s string) bool {
 }
 
 // approverOf is who answers by cert's machine (a member's, or nil: the
-// root): its person in the member log the issuer sequences (since lane RH3
+// root): its person in the member log the issuer sequences (now
 // the log, not the certificate, says whose a machine is: one enrolled
 // before people is the owner's there), and whether its key approves any
 // service (orgid.ApprovesAny: an admin's, the owner's own machine among
-// them; lane ADMINANY2).
+// them).
 // Without a log, the certificate's person. Callers hold mu.
 func (i *Issuer) approverOf(person string, cert *x509.Certificate) (string, bool) {
 	if cert == nil || !i.held() {

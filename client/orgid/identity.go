@@ -30,7 +30,7 @@ const (
 	CRLFile      = "crl.der"      // the issuer's newest CRL
 	IssuersFile  = "issuers.crl"  // the root's CRL of issuers, once one is published (Verifier.TakeIssuerCRL)
 	// CheckpointFile: the newest checkpoint of the member log taken
-	// (Verifier.TakeCheckpoint, lane CHECKPOINT).
+	// (Verifier.TakeCheckpoint).
 	CheckpointFile = "checkpoint"
 	StatusFile     = "status.json" // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
 	LogFile        = "log.jsonl"   // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
@@ -334,7 +334,7 @@ func (m *Identity) Verifier() *Verifier { return m.ver }
 
 // Pair is dir's CertFile and KeyFile, replaced (org/orgmachine) and read as
 // one pair: a writer stopped at any step leaves a pair (client/pairfile,
-// spec/pair/MachinePair.tla, lane CERTATOMIC).
+// spec/pair/MachinePair.tla).
 func Pair(dir string) pairfile.Pair {
 	return pairfile.Pair{Key: filepath.Join(dir, KeyFile), Cert: filepath.Join(dir, CertFile), Match: func(chain, key []byte) error {
 		_, err := tls.X509KeyPair(chain, key)

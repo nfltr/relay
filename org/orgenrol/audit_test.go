@@ -350,7 +350,7 @@ func shippedWithin(t *testing.T, f *fleet, local string, d time.Duration) {
 // 30 s a post; mutant audit-backlog-waits). Two posts, so the bound below
 // ShipEvery holds on a loaded machine under -race: the backlog of
 // TestKeeperShipsABacklogAndRotates took 18 s there at background
-// priority, over hang (lane R85PREP).
+// priority, over hang.
 func TestKeeperShipsABacklogPostAfterPost(t *testing.T) {
 	f := newFleet(t)
 	n, local, _ := backlog(t, f, shipMax+shipMax/2)

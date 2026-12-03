@@ -4,8 +4,7 @@
 // Package nf1 is the transport of a capability address (nf1..., package
 // capaddr): the serving side (Listener, which an agent's service table runs
 // for a service served under an address) and the client (Dial, Handshake).
-// The wire, after the relay's session answer (nfltr
-// docs/decisions/nf1-rendezvous-2026-11-13.md section 3):
+// The wire, after the relay's session answer:
 //
 //  1. server -> client: the rendezvous answer frame "nf1a" | u16 len |
 //     spki | u16 len | rec | u16 len | hints; the client requires
@@ -19,17 +18,16 @@
 //  4. server -> client inside TLS: one byte, Admitted. Then the service.
 //
 // A listener WithDirect signs the hints HintDirect: its sessions may move
-// to a direct path, the client's first byte after the answer then picking
-// a session (a TLS record), a control exchange or a re-attach (client/agent
-// direct_nf1.go; nfltr docs/decisions/nf1-direct-2026-11-14.md,
-// direct-once-2026-11-22.md). Such a session is framed inside its TLS
-// (relay spec/proverif/direct_once.pv epoch 0): its client offers ALPN
-// ALPNFramed and requires it negotiated, so the kind is in the TLS
-// transcript, never a byte the relay can change (BIND:once.plain). "d1"
-// was the hint of the layering before (pathswitch under the session's
-// TLS): an answer that signs it takes no direct path here, and a "d1"
-// client sees none in a "d2" answer, so an older end and a newer one meet
-// relayed (2026-11-22).
+// to a direct path, the client's first byte after the answer then picking a
+// session (a TLS record), a control exchange or a re-attach (client/agent
+// direct_nf1.go). Such a
+// session is framed inside its TLS (relay spec/proverif/direct_once.pv
+// epoch 0): its client offers ALPN ALPNFramed and requires it negotiated,
+// so the kind is in the TLS transcript, never a byte the relay can change
+// (BIND:once.plain). "d1" was the hint of the layering before (pathswitch
+// under the session's TLS): an answer that signs it takes no direct path
+// here, and a "d1" client sees none in a "d2" answer, so an older end and a
+// newer one meet relayed (2026-11-22).
 package nf1
 
 import (
@@ -51,19 +49,19 @@ import (
 )
 
 // HintDirect is the rendezvous hints of a listener that takes direct
-// paths (nfltr docs/decisions/nf1-direct-2026-11-14.md H1): the record
+// paths: the record
 // signs it, so a client frames its session for them only when this
 // listener said so (cap_address.pv mutant hint-unbound).
 const HintDirect = "d2"
 
 // HintDatagram is the rendezvous hints' flag of a datagram service (kind
-// udp; nfltr docs/decisions/nf1-udp-2026-11-14.md section 3): the record
+// udp): the record
 // signs it, so a relay cannot make a stream client speak to a datagram
 // service or the reverse (BIND:cap.kind).
 const HintDatagram = "u1"
 
 // HintAnonymous is the rendezvous hints' flag of a listener served with
-// no account (nfltr docs/decisions/nf1-anon-2026-11-16.md section 2): its
+// no account: its
 // relay carries signalling only, so a client sends no byte of the service
 // until the session is on a direct path and never re-attaches it relayed
 // (ErrDirectRequired otherwise). Signed by the record: a relay that strips
@@ -71,10 +69,9 @@ const HintDatagram = "u1"
 const HintAnonymous = "a1"
 
 // HintBrowser is the rendezvous hints' flag of a listener whose agent
-// takes browser visitors' data channels (nfltr
-// docs/decisions/browser-peer-2026-11-16.md section 5): the record signs
-// it, so a page tries the direct path only when the agent said so; after
-// the answer the page's first byte picks a control session (client/agent
+// takes browser visitors' data channels: the record signs it, so a page
+// tries the direct path only when the agent said so; after the answer
+// the page's first byte picks a control session (client/agent
 // direct_nf1.go).
 const HintBrowser = "b1"
 

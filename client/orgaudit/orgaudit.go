@@ -2,9 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package orgaudit is the per-session audit record of an organisation's
-// serving agent and the one check every reader runs (nfltr
-// docs/decisions/service-access-2026-11-25.md "SA5: the record, its check,
-// the names"; spec/proverif/svc_access.pv query 7, BIND:svc.auditsig).
+// serving agent and the one check every reader runs
+// (spec/proverif/svc_access.pv query 7, BIND:svc.auditsig).
 //
 // A record is metadata only: who (the client certificate's name, person,
 // groups), which service, what admitted it, when it opened and closed, the

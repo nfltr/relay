@@ -13,7 +13,7 @@ import (
 	"github.com/nfltr/link/pathswitch"
 )
 
-// TestDirectStopsWaitOneGrace (lane SENDCUT, nfltr-send
+// TestDirectStopsWaitOneGrace (nfltr-send
 // docs/reliability.md cut-receiver-*-direct): a stopping agent runs
 // directServer.stop three times (its primary's drain, its cycle's end,
 // ServiceTable.Close). A session whose peer was killed never answers the
@@ -46,7 +46,7 @@ func TestDirectStopsWaitOneGrace(t *testing.T) {
 	_ = dead.Close()
 }
 
-// TestDirectTargetResetResetsTheSession (lane SENDCUT): nfnet's
+// TestDirectTargetResetResetsTheSession: nfnet's
 // Listener.Close resets its accepted Conns, then stops the agent. A
 // session whose direct peer was killed did not hear of that reset: Join's
 // copy toward the peer waited on the peer's window and never read the
@@ -79,7 +79,7 @@ func TestDirectTargetResetResetsTheSession(t *testing.T) {
 	_ = dead.Close()
 }
 
-// TestDirectStopRefusesLateSessions (lane STOPGAP, spec/AgentStop.tla
+// TestDirectStopRefusesLateSessions (spec/AgentStop.tla
 // late-unreset): a session registered once a stop's drain ended was put
 // in the table after the stop took its sessions, so no stop reset it; it
 // could move to its direct path and live on at its peer, past the

@@ -20,7 +20,7 @@ type gatedRaw struct {
 
 func (r *gatedRaw) CloseWriteSync() error { <-r.gate; return nil }
 
-// TestTraceEndAfterOutOfScopeY (lane TLSENDTRACE): X syncs its end, Y's
+// TestTraceEndAfterOutOfScopeY: X syncs its end, Y's
 // transport acknowledges none (a direct path's), so Y's first step drops
 // the trace file; X's End after it records nothing. Under -tags
 // relaytrace it wrote to the closed file and panicked ("file already

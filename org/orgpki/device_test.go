@@ -3,8 +3,7 @@
 
 package orgpki
 
-// An app's device enrolled for a person by an admin code (nfltr
-// docs/decisions/app-device-identity-2026-11-16.md; spec/appenrol/AppEnrol.tla,
+// An app's device enrolled for a person by an admin code (spec/appenrol/AppEnrol.tla,
 // spec/proverif/app_enrol.pv): the token names the person and the app,
 // the certificate carries them, a renewal keeps them, and revoking a
 // person or an app revokes every name of it and refuses its enrolments.

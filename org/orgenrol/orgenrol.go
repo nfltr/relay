@@ -120,7 +120,7 @@ func randomID() string {
 // broadcast (the root, the CRL, the answers), and whoever reads it, the
 // issuer too, reads it as a member. The relay makes a shared mailbox a
 // broadcast or a drop box at its first declared touch, for good
-// (relay-server spec/Reach.tla KindOf): a holder's pull of a broadcast not
+// (the relay server's Reach spec KindOf): a holder's pull of a broadcast not
 // made yet made it a drop box no member reads (the issuer's read-back of
 // the root on a fresh relay, relay org v0.1.3 to v0.1.6:
 // spec/orgmove/OrgHolds.tla RootReadable). A Mailbox that declares nothing

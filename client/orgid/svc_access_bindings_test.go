@@ -3,8 +3,7 @@
 
 package orgid
 
-// The signed policy's bindings of spec/proverif/svc_access.pv (lane SA3,
-// nfltr docs/decisions/service-access-2026-11-25.md "2. Policy"): a rule
+// The signed policy's bindings of spec/proverif/svc_access.pv: a rule
 // admits only under the root's key and for the client's certified
 // principal (BIND:svc.rulesig, query 4; mutants rule-unsigned,
 // group-from-client), and an approver counts only as the root's policy

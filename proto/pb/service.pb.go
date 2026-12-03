@@ -980,7 +980,7 @@ type TCPData struct {
 	// agent_id or target_addr and asks e2ee and answer; the relay routes it
 	// to the one live agent whose service declaration carries the rid
 	// (agentservices ";nf1="), and refuses anything else as an unknown rid
-	// (nfltr docs/decisions/nf1-rendezvous-2026-11-13.md).
+	//.
 	Nf1Rid []byte `protobuf:"bytes,14,opt,name=nf1_rid,json=nf1Rid,proto3" json:"nf1_rid,omitempty"`
 	// name, on a client's open, is its target as the user typed it,
 	// "<where>/<service>" (nfltr's dial name), with agent_id empty and

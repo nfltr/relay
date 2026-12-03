@@ -1,6 +1,6 @@
 ---------------------------- MODULE MachinePair ----------------------------
-(* A machine's key and certificate replaced as one pair (lane CERTATOMIC,  *)
-(* spec/pair/README.md): the organisation identity (org/machine/           *)
+(* A machine's key and certificate replaced as one pair                    *)
+(* (spec/pair/README.md): the organisation identity (org/machine/          *)
 (* machine.key + machine.pem) and the relay credential (machine.key +      *)
 (* machine.json), each a key file and a certificate file. A writer holds   *)
 (* the pair's lock (released when it dies), rolls a crashed predecessor's  *)

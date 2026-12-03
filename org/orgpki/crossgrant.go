@@ -3,8 +3,7 @@
 
 package orgpki
 
-// Cross-organisation requests at the issuer (nfltr
-// docs/decisions/vendor-access-2026-11-30.md, phase 2 step 3): a machine
+// Cross-organisation requests at the issuer: a machine
 // of another organisation (a vendor's engineer) asks for one service of
 // this organisation. The issuer cannot check the requester (its key is in
 // the vendor's log, which only a serving machine holds): it takes the

@@ -168,7 +168,7 @@ var serviceBindings = map[string]func(t *testing.T){
 		}
 	},
 	// The relay resolves <where>/<service> at the open and routes it to an
-	// agent of its choice (lane CATOPEN3): the machine form names the
+	// agent of its choice: the machine form names the
 	// machine the user typed, never the agent, so the agent serves it for
 	// its own machine's name whatever its agent's name (pp1, as cat serve
 	// --agent pp1 runs it), and refuses another machine's name.

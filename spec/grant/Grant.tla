@@ -1,9 +1,7 @@
 ---------------------------- MODULE Grant ----------------------------
-\* Time-limited, approved access to one service (spec/grant/README.md;
-\* nfltr docs/decisions/service-access-2026-11-25.md). Built in lane SA4;
-\* the issuer as the member log's sequencer, never its authority, in lane
-\* RH3 (nfltr docs/decisions/root-held-membership-2026-11-28.md, section 3:
-\* "grant issuance: gone"; README "Code map").
+\* Time-limited, approved access to one service (spec/grant/README.md).
+\* The issuer is the member log's sequencer, never its authority (README
+\* "Code map").
 \*
 \* A principal (a person's device or a machine) asks for a service for a
 \* duration; an approver signs that request with its own machine key (the
@@ -11,7 +9,7 @@
 \* agent admits a session only on such an approval by one of the
 \* service's approvers in its own copy of the member log (the root's
 \* `approvers` entry) or by one who approves any service (an admin the
-\* root delegated, the owner's own machine among them: lane ADMINANY2), not the requester, for the approval's principal and
+\* root delegated, the owner's own machine among them), not the requester, for the approval's principal and
 \* service, before its until, while the request is not on the issuer's
 \* revocation list and that list is fresh (younger than CrlLife: RFC 5280
 \* nextUpdate). The issuer signs nothing that admits: it carries the

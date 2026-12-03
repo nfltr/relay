@@ -1,8 +1,7 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   orgdash.pv: the organisation in the dashboard (nfltr
-   docs/decisions/org-dashboard-2026-11-21.md; the state machine is
+   orgdash.pv: the organisation in the dashboard (the state machine is
    spec/orgmove/OrgDash.tla). spec/proverif/README.md.
 
    The attacker owns the relay and the dashboard: it carries the issuer's

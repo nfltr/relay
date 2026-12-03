@@ -3,9 +3,8 @@
 
 package orgpki
 
-// An organisation made before the member log (lane RH3) moves to one in a
-// single root-signed batch (lane RH6; owner decision 2026-11-30, nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 15): the
+// An organisation made before the member log moves to one in a
+// single root-signed batch: the
 // root's genesis, the owner and every person of a live machine, and a
 // machine-add of every live name of the issuer's roster with the key of
 // its newest leaf. nfltr org init signs it on the root's machine.
@@ -24,7 +23,7 @@ import (
 
 // RosterMachine is a live name of the issuer's roster: not revoked, its
 // newest leaf unexpired. Key is that leaf's key (orglog.EncodeKey), ""
-// when an issuer before lane RH6 signed it (it recorded no key): the
+// when an earlier issuer signed it (it recorded no key): the
 // machine renews within MachineLife, and its renewal records one.
 type RosterMachine struct {
 	Machine string
@@ -108,5 +107,5 @@ func RosterLog(root crypto.Signer, orgID, name string, recovery [2]crypto.Public
 }
 
 // ErrKeyUnknown: a live machine's newest leaf records no key (an issuer
-// before lane RH6 signed it); it renews within MachineLife.
+// signed it earlier); it renews within MachineLife.
 var ErrKeyUnknown = errors.New("the issuer knows no key of these machines yet (their certificates are older than this nfltr's issuer; each renews within " + MachineLife.String() + " while it runs)")

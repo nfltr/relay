@@ -10,13 +10,13 @@
    the head's, and what the side did with a datagram, delivered or
    dropped, must be the model's), the agent sending a target's reply
    (ReplyA), and each side's idle close (ExpireC, ExpireA); on the
-   direct path (lane DGRAMTRACE, client/agent's tests that move direct)
+   direct path (client/agent's tests that move direct)
    the agent's attach (BindA), the client's check of its token (BindC),
    each side taking a frame off the direct connection (RecvDgA, RecvDgC:
    delivered or dropped, the model's), the carrier a datagram or a reply
    took (direct, the stream, or spilled to it), and an end finding its
    direct path gone (PathLoss: the first end's is the model's, the other
-   end's changes nothing). The association's end (lane TRACEGAPS): a
+   end's changes nothing). The association's end: a
    side's own end (Cut: the client's Close or idle end, the agent's stop),
    the agent's revocation (Revoke: Server.Close, CloseWith), a side
    reading the stream's end (NoticeC, NoticeA) and the agent's cleanup

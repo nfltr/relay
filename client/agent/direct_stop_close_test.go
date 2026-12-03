@@ -23,7 +23,7 @@ func (f tunnelRelay) ConnectTCP(s grpc.BidiStreamingServer[pb.TCPData, pb.TCPDat
 	return nil
 }
 
-// TestStopResetsDirectSessionsBeforeClose (lane UDPFIX, nfltr NAT lab
+// TestStopResetsDirectSessionsBeforeClose (nfltr NAT lab
 // nf1-udp-revoke-TERM): an agent without a drain returns from its stop at
 // once, so its process may exit right after Close; a session on a direct
 // path (a udp association's, its datagrams on QUIC datagrams) must have

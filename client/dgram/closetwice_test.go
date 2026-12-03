@@ -12,8 +12,8 @@ import (
 	"testing"
 )
 
-// TestCloseTwice: what a second Close returns, as each Close's doc says
-// (lane RELAYAPI): nil for a Client, Server, Flow and Forwarder;
+// TestCloseTwice: what a second Close returns, as each Close's doc says:
+// nil for a Client, Server, Flow and Forwarder;
 // net.ErrClosed for a Conn, as net.Conn's. Closes race from two
 // goroutines (go test -race).
 func TestCloseTwice(t *testing.T) {

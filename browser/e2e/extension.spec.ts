@@ -1,8 +1,7 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// The extension against a relay core and agents (nfltr
-// docs/decisions/browser-peer-2026-11-16.md, lane BP4): the fragment read
+// The extension against a relay core and agents: the fragment read
 // once and cleared, session bytes end to end, each close code of the relay
 // path mapped to the CLI's class and exit, retries only where no byte was
 // sent, a relay restart mid-session reopened without re-sending, the direct

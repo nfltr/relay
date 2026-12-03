@@ -4,13 +4,12 @@
 package rpcclient
 
 // A2A E2EE sessions (spec/proverif/a2a_machine.pv "Sessions",
-// spec/A2ASession.tla; nfltr docs/decisions/a2a-machine-identity-2026-11-07.md
-// "Session reuse"): a keyed wire v2 handshake leaves both ends a session
-// secret; a later call between the same caller and callee skips the
-// handshake. Its resume names the session and a call number never used on
-// it before, authenticated by the secret; the call's keys are derived from
-// the secret, its txn, its call number and the direction, so no key (and so
-// no nonce) is ever used by two calls.
+// spec/A2ASession.tla): a keyed wire v2 handshake leaves both ends a session
+// secret; a later call between the same caller and callee skips the handshake.
+// Its resume names the session and a call number never used on it before,
+// authenticated by the secret; the call's keys are derived from the secret,
+// its txn, its call number and the direction, so no key (and so no nonce) is
+// ever used by two calls.
 
 import (
 	"bytes"

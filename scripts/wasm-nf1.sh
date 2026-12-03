@@ -8,7 +8,6 @@
 # both hashes equal. Fails when the build links the relay dial (gRPC, the data
 # plane, QUIC, link), when it is over budget (raw and gzip -9 -n bytes), or
 # when it does not run one session under node. Prints its sha256 and sizes.
-# nfltr docs/decisions/browser-peer-2026-11-16.md, lane BP1.
 #   WASM_NF1_MAX_BYTES, WASM_NF1_MAX_GZIP_BYTES: the budgets (Makefile).
 #   WASM_OUT: a directory to keep nf1.wasm in (default: none kept).
 set -euo pipefail

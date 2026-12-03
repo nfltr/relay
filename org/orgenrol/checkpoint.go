@@ -3,9 +3,7 @@
 
 package orgenrol
 
-// The member log's checkpoint at an admin machine (lane CHECKPOINT; nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 14;
-// spec/rootheld/MemberLog.tla Renew): the keeper of a machine whose key
+// The member log's checkpoint at an admin machine (spec/rootheld/MemberLog.tla Renew): the keeper of a machine whose key
 // is an admin in its log signs a new checkpoint once the one it holds is
 // orglog.CheckpointRenew (3 days) old, and has the issuer carry it; every
 // keeper warns once the checkpoint it holds is orglog.CheckpointWarn (5

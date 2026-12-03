@@ -14,8 +14,8 @@ import (
 	"github.com/nfltr/relay/proto/wire/dataplane"
 )
 
-// A group dial names a service by organisation group, <service>@<group>
-// (nfltr docs/decisions/service-discovery-2026-11-12.md section 3): the
+// A group dial names a service by organisation group, <service>@<group>:
+// the
 // relay picks one online instance per open, the client checks the server
 // is a machine of the group serving the service (its certificate's OU, the
 // negotiated ALPN), never which machine. Organisation mode only.

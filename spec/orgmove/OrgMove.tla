@@ -50,7 +50,7 @@ CONSTANTS
     MaxLostH,    \* hosts lost (disk gone)
     MaxCrash,    \* recipient crashes before import
     MaxRevive,   \* restores of a backup copy (0: none)
-    OfferAny,    \* the relay offers a restore any published CRL not below the copy's (lane SECFIX2, S8)
+    OfferAny,    \* the relay offers a restore any published CRL not below the copy's
     Mutant
 
 Hosts == 1..NH
@@ -363,7 +363,7 @@ RevokedStaysRevoked == vseen \subseteq vrev
 \* at the restore (RestoreNotBehindFleet).
 IssuerNotBehindFleet == \A h \in Hosts : Serving(h) => CrlNum(LogOf(h)) >= vnum
 
-\* OfferAny (lane SECFIX2, review S8): a restore resumes at or above the
+\* OfferAny: a restore resumes at or above the
 \* Number the fleet holds when it runs (f, recorded in the restore line),
 \* whatever older CRL the relay offers (mutant restore-older-crl).
 \* Residual (not claimed): a CRL the lost issuer signed that the relay

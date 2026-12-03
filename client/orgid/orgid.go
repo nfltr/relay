@@ -1,16 +1,15 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package orgid is the read side of an organisation's own certificate
-// authority for its machines (nfltr docs/decisions/org-enrolment-2026-11-09.md;
-// models spec/proverif/e2ee_tcp.pv and spec/proverif/enrol.pv,
-// spec/enrol/Enrol.tla): the checks every client and service runs on an
-// organisation peer (Verifier: the chain to the organisation's root, the
-// issuer's name constraints, NotAfter, the machine name, the groups and
-// the issuer's CRL), this machine's enrolment as `nfltr org join` wrote it
-// (Load: an Identity, which serves both halves of an organisation session:
-// agent.Org and agent.DirectMachine), and following the issuer's CRL
-// through the relay (Follow).
+// Package orgid is the read side of an organisation's own certificate authority
+// for its machines (models spec/proverif/e2ee_tcp.pv and
+// spec/proverif/enrol.pv, spec/enrol/Enrol.tla): the checks every client and
+// service runs on an organisation peer (Verifier: the chain to the
+// organisation's root, the issuer's name constraints, NotAfter, the machine
+// name, the groups and the issuer's CRL), this machine's enrolment as `nfltr
+// org join` wrote it (Load: an Identity, which serves both halves of an
+// organisation session: agent.Org and agent.DirectMachine), and following the
+// issuer's CRL through the relay (Follow).
 //
 // It issues nothing: making roots, issuers and machine certificates,
 // enrolment, renewal and the issuer stay in relay org (nfltr runs them). A
@@ -42,7 +41,7 @@ const (
 )
 
 // StartLogCommand moves an organisation made before the member log (lane
-// RH3) to one, on the root's machine (lane RH6): ErrNoMemberLog names it.
+// RH3) to one, on the root's machine: ErrNoMemberLog names it.
 const StartLogCommand = "nfltr org init"
 
 // ErrNoMemberLog: this machine holds no member log of its organisation,
@@ -85,10 +84,10 @@ func OrgIDOfRoot(c *x509.Certificate) (string, error) {
 
 var shortRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[a-z]([a-z0-9-]{0,61}[a-z0-9])?$`) })
 
-// ValidShortName reports whether s is an organisation's short name (nfltr
-// docs/decisions/service-access-2026-11-25.md D2): one lowercase DNS label
-// starting with a letter, at most 63 bytes, not "o-" (the id's prefix).
-// org/orgpki keeps a copy of this rule (its tagged client may predate it).
+// ValidShortName reports whether s is an organisation's short name: one
+// lowercase DNS label starting with a letter, at most 63 bytes, not "o-"
+// (the id's prefix). org/orgpki keeps a copy of this rule (its tagged
+// client may predate it).
 func ValidShortName(s string) bool {
 	return shortRE().MatchString(s) && !strings.HasPrefix(s, "o-")
 }
@@ -110,8 +109,7 @@ func ShortName(root *x509.Certificate) string {
 func MachineID(c *x509.Certificate) string { return uriID(c, machineURIPath) }
 
 // AppOf is the app a device certificate was enrolled for (its URI SAN
-// nfltr://<org id>.internal/app/<id>), or "" (nfltr
-// docs/decisions/app-device-identity-2026-11-16.md).
+// nfltr://<org id>.internal/app/<id>), or "".
 func AppOf(c *x509.Certificate) string { return uriID(c, appURIPath) }
 
 // PersonOf is the person a device certificate names (its one rfc822Name

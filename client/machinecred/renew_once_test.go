@@ -17,7 +17,7 @@ import (
 )
 
 // Handshakes that find the certificate expired at once renew it once: the
-// others take that renewal (lane CERTGAPS, from CERTPROOF: a second renewal
+// others take that renewal (from CERTPROOF: a second renewal
 // got 409 renew_too_early and logged that the relay does not answer).
 func TestExpiredCertificateRenewsOnceForConcurrentHandshakes(t *testing.T) {
 	var key *ecdsa.PrivateKey

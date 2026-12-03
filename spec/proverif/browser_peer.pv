@@ -2,7 +2,7 @@
    SPDX-License-Identifier: Apache-2.0
 
    browser_peer.pv: an nf1 address opened in a browser (a design, no code
-   yet; nfltr docs/decisions/browser-peer-2026-11-16.md, lane BROWSERPEER).
+   yet).
    spec/proverif/README.md "browser_peer.pv".
 
    The visitor holds A1 = (R, rid1, pin1, sec1) in the fragment of the
@@ -42,7 +42,7 @@
      signal-before-admit  the agent sends its SDP before the control
                           session is admitted
 
-   Bindings (README "Bindings"; rows land with the code lane, listed
+   Bindings (README "Bindings"; rows land with the code, listed
    pending in client/internal/modelbind):
      BIND:browser.bundle  the extension's code hash equals the release's
      BIND:browser.dc.nf1  a data channel's bytes flow only after its own nf1 handshake

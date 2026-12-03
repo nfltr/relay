@@ -1,12 +1,12 @@
 # relay v1 API review: proto, client, org
 
-Lane RELAYAPI, 2026-11-20, on relay main `0424e43` (proto v0.21.5,
+2026-11-20, on relay main `0424e43` (proto v0.21.5,
 client v0.23.12, org v0.1.17 the latest tags). The next layer up from
 link's review (github.com/nfltr/link `docs/v1-api-review.md`, lanes
 LINKAPI and LINKV013), by the same method: every exported identifier of
 the three modules, with the questions
 
-- does a consumer need it (relay-core, relay-server, nfltr, send, pipe,
+- does a consumer need it (relay-core, the relay server, nfltr, send, pipe,
   orch at their mains; a sibling relay module counts, the identifier's
   own module does not),
 - is it named well and do its docs name only what exists,
@@ -20,10 +20,10 @@ Outcome: 14 exports unexported and 4 deleted (none had a consumer), 48
 doc references to names that do not exist fixed and guarded in each
 module, a second Close documented and guarded for the datagram API,
 `make check-api` added (records below), 0 wire changes. No consumer
-changes: relay-core, relay-server, send and pipe (`go vet ./...`) and
+changes: relay-core, the relay server, send and pipe (`go vet ./...`) and
 nfltr (`go vet` of its 32 packages that import relay) pass against the
 branch with `replace` directives. One large deletion was proposed here
-and made by lane P2PDEL: `client/p2p`'s file transfer, chat and call
+and made: `client/p2p`'s file transfer, chat and call
 surface (155 functions no consumer reached, with its TLA+ spec and
 ProVerif model; below).
 
@@ -35,7 +35,7 @@ ProVerif model; below).
   relay package-level name, method or field it is (so a method called
   on a value of a relay type counts; an implicit use through an
   interface does not, see "Kept"). Consumers at their mains: relay-core
-  `4bee3c6`, relay-server `6cf06e3`, nfltr `57786a6`, send `7b6c86a`,
+  `4bee3c6`, the relay server `6cf06e3`, nfltr `57786a6`, send `7b6c86a`,
   pipe `e39832e`, orch `ef07310` (orch pins client v0.23.4, the others
   v0.23.12). Each relay module's
   uses of its siblings count; uses inside the identifier's own package
@@ -53,8 +53,8 @@ ProVerif model; below).
 | client | 1169 | 643 | 136 | 390 |
 | org | 344 | 183 | 74 | 87 |
 
-The tables and tools are in the lane's evidence
-(`~/nfltr-evidence/relayapi-2026-11-20/`: `uses/class.tsv`, one row per
+The tables and tools are in the review's evidence
+(`uses/class.tsv`, one row per
 name with its class and in-module users; `deadall.txt`; the scanner
 `main.go`).
 
@@ -63,7 +63,7 @@ name with its class and in-module users; `deadall.txt`; the scanner
 | check | result |
 |---|---|
 | `proto/pb/service.proto` (the agent wire) against every proto tag (45, `buf breaking`, WIRE_JSON) and every version of `pkg/pb/service.proto` in nfltr's history before the split | no field deleted without its number and name reserved, no number reused, no type change. Messages and RPCs that went (`FleetInvoke`, `FulfillArtifact`, `PeerInfo`, `RelayTunnel`, `RelayTCPTunnel`) took their fields with them; the `ophid` fields were renamed to `agent_id` at the same numbers (2026-03, JSON names only: the agent wire is binary) |
-| the v1 protos (`proto/nfltr/**`) against every tag that has them | `nfltr/blob/v1` deleted (lane BLOBDEL, with its service: a relay without blobs serves no such RPC); `ErrorReason` 4, 5, 15, 24, 25 deleted and reserved by number and name; `SenderKind` 1 renamed `SENDER_KIND_API_KEY` to `SENDER_KIND_MACHINE` (lane L4S3, the API key cut: stored envelopes keep the number, the proto comment says so; its JSON name changed) |
+| the v1 protos (`proto/nfltr/**`) against every tag that has them | `nfltr/blob/v1` deleted (with its service: a relay without blobs serves no such RPC); `ErrorReason` 4, 5, 15, 24, 25 deleted and reserved by number and name; `SenderKind` 1 renamed `SENDER_KIND_API_KEY` to `SENDER_KIND_MACHINE` (the API key cut: stored envelopes keep the number, the proto comment says so; its JSON name changed) |
 | enum values documented | `buf lint` COMMENTS clean for the v1 protos. `pb`: `Move`'s four values are documented in the enum's table comment, 29 fields by trailing comments; `buf`'s COMMENTS rules want leading ones (style only, not changed) |
 | wire bytes | unchanged in this lane |
 
@@ -107,7 +107,7 @@ Proposed, not changed (each needs its owner's decision; none blocks a
 v1 tag that keeps them):
 
 1. **`client/p2p`'s CLI transfer, chat and call surface**: deleted
-   (lane P2PDEL). nfltr deleted `nfltr p2p` (`91d974491`, 2026-11-13);
+. nfltr deleted `nfltr p2p` (`91d974491`, 2026-11-13);
    since then no consumer reached `Connect`, `SendFile`/`ReceiveFile`,
    `SendDir`/`ReceiveDir`, `Chat`, `CallServer`, `E2E`, `SignalConn`,
    `RelayMux`, `RelayConn`, `OpenDataPath`, `GatherCandidates`,
@@ -126,7 +126,7 @@ v1 tag that keeps them):
    machine certificates; delete with relay-core's SNI E2EE path's
    decision.
 4. `machinecert.Client.Rotate`, `RotationProof`: the client half of
-   relay-server's key rotation, which no nfltr command calls: wire a
+   the relay server's key rotation, which no nfltr command calls: wire a
    `nfltr machine` command or delete both halves.
 5. `nf1.HandshakeDatagram`: unreached (the datagram dial goes through
    `nfnet`); delete or use.
@@ -146,11 +146,10 @@ Kept although no consumer at the mains uses them, each for a stated
 reason:
 
 - The SDK's documented entry points: `agent.Listen` (package doc,
-  `ExampleListen`), `nfnet.Dial` (`ExampleDial`, nfltr
-  `docs/decisions/p2p-sdk-2026-11-14.md`), `orgid.DefaultDir`,
+  `ExampleListen`), `nfnet.Dial` (`ExampleDial`), `orgid.DefaultDir`,
   `capaddr.Format` (Parse's inverse).
 - Names added since client v0.23.12, shipped in client v0.23.13
-  (CERTPAIR, CERTATOMIC: `machinecert.Pair`, `LoadPair`, `SavePair`,
+  (`machinecert.Pair`, `LoadPair`, `SavePair`,
   `orgid.Pair`, `ReadPair`, `CRLCopy`, `mailboxclient.Client.OrgCRL`,
   `PutOrgCRL`, `OrgCRLPath`, `tlsend.Conn.CloseWriteSyncReceived`,
   package `pairfile`).
@@ -185,7 +184,7 @@ client's. The app device identity surface (`orgpki.Issuer.AddSignInRule`,
 `RemoveSignInRule`, `SignInRules`, `RevokeApp`, `RevokePerson`,
 `RenewIssuer`, `NewSignInRequest`, `ValidDomain`,
 `orgenrol.JoinSignIn`) has no consumer yet: its nfltr commands are
-pending (nfltr `docs/decisions/app-device-identity-2026-11-16.md`);
+pending;
 kept. `orgpki.Entry`'s fields are the audit log's JSON: kept.
 
 ## Guards added
@@ -200,16 +199,15 @@ kept. `orgpki.Entry`'s fields are the audit log's JSON: kept.
 
 `api/proto-v0.21.6.txt`, `api/client-v0.23.13.txt`,
 `api/org-v0.1.18.txt` list every change since those tags (promote r30;
-re-recorded by lane R31PREP on the r31 stack: this lane's, P2PDEL's,
-LOGINREDS' `orgenrol.Pins.MachineID` and `orgpki.EnrolRequest` fields,
-PINSCOPE's `relaytrust.Transport` and `CloseIdleConnections` in place of
+re-recorded on the r31 stack: this review's changes, the p2p deletion, the
+`orgenrol.Pins.MachineID` and `orgpki.EnrolRequest` fields,
+`relaytrust.Transport` and `CloseIdleConnections` in place of
 `Install`, `relayoutage.ShareClient` a func, `machinecred.Credential.Run`
-returning its join). BLOBDEL's deletions and CERTPAIR's and CERTATOMIC's
-additions shipped in r30's proto v0.21.6 and client v0.23.13. Both proto and
+returning its join). The blob deletions and the certificate pair additions shipped in r30's proto v0.21.6 and client v0.23.13. Both proto and
 client remove names, so their next releases are minors: **proto
 v0.22.0, client v0.24.0, org v0.2.0**. No consumer at its main uses a
-removed name; orch's `go vet` against relay main fails independent of
-this lane (it pins relay-core v0.16.3, which names `dataplane.Conn`, gone
+removed name; the maintainers' `go vet` against relay main fails independent of
+this review (it pins relay-core v0.16.3, which names `dataplane.Conn`, gone
 since the data connections were retired).
 
 ## What "v1 compatible" will mean for relay

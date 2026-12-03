@@ -47,7 +47,7 @@ const (
 	KeyFile      = orgid.KeyFile       // its key (PKCS#8 PEM), 0600
 	CRLFile      = orgid.CRLFile       // the issuer's newest CRL
 	IssuersFile  = orgid.IssuersFile   // the root's CRL of issuers, once one is published
-	LogFile      = orgid.LogFile       // the organisation's member log (lane RH2: written by lane RH3's join)
+	LogFile      = orgid.LogFile       // the organisation's member log (written by the join)
 	StatusFile   = orgid.StatusFile    // the issuer's newest signed status: the access rules (TakeStatus)
 	KRLFile      = "revoked-hosts.krl" // its OpenSSH KRL (orgpki.HostKRL), 0644: ssh's RevokedHostKeys
 )
@@ -196,7 +196,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if newIssuers {
 		m.issuers = issuers
 	}
-	newCp := false // after the log and the CRL of issuers: what it names must be held (lane CHECKPOINT)
+	newCp := false // after the log and the CRL of issuers: what it names must be held
 	if cp != nil && !bytes.Equal(cp, m.ver.Checkpoint()) {
 		newCp, _ = m.ver.TakeCheckpoint(cp, now) // refused: only not taken
 	}
@@ -270,8 +270,7 @@ func (m *Machine) signal() {
 // held: a rotation (Enrol.tla TakeRoot). The CRLs under the old root go
 // with it, so the CRL is taken again (the new issuer's), and so do its
 // access rules: the rules end with their root (orgid.Rules), and the kept
-// status.json goes, so no later process takes them again (lane SECFIX,
-// review S5; GroupMirror.tla PeerRotate). It signals Changed: sessions
+// status.json goes, so no later process takes them again (GroupMirror.tla PeerRotate). It signals Changed: sessions
 // under the old root are checked again and cut.
 func (m *Machine) takeRoot(der []byte) (bool, error) {
 	m.mu.Lock()
@@ -436,10 +435,10 @@ func (m *Machine) Dir() string { return m.dir }
 // certificate or of its SSH host certificate, whichever ends first (the
 // host certificate's orgpki.HostLife is shorter; a renewal brings both),
 // up to 10 % of it later (spread by the serial, so a fleet does not renew
-// at once; lane SEAMLESS), or now when the certificate is not under the
+// at once), or now when the certificate is not under the
 // root it trusts (after a rotation; Enrol.tla Request, Due;
 // spec/enrol/CertRide.tla Ask), or listed in the CRL it holds (a move
-// order revoked it: the renewal brings its new groups, relay-server
+// order revoked it: the renewal brings its new groups, the relay server
 // spec/GroupMirror.tla Pickup; mutant no-renew-when-moved).
 func (m *Machine) RenewDue(now time.Time) time.Time {
 	m.mu.Lock()
@@ -530,7 +529,7 @@ func (m *Machine) LockRenewal() (unlock func(), err error) {
 var ErrNotForKey = errors.New("the certificate is not for the key this machine made for the request")
 
 // ErrNotNewer: Install refused the certificate held, or one that ends
-// before it: under a member log a renewal keeps its key (lane RH3), so an
+// before it: under a member log a renewal keeps its key, so an
 // old answer the relay hands back under a new request's id is told by its
 // serial and end, not by its key (Enrol.tla MachineHoldsItsKey).
 var ErrNotNewer = errors.New("the certificate is the one this machine holds, or ends before it: an old answer")
@@ -595,7 +594,7 @@ func (m *Machine) Install(certDER, issuerDER, hostCert []byte, key ed25519.Priva
 
 // writeIdentity replaces the key and the certificate chain with the host
 // certificate as one pair (orgid.Pair: write-ahead, so a writer stopped at
-// any step leaves a pair; spec/pair/MachinePair.tla, lane CERTATOMIC).
+// any step leaves a pair; spec/pair/MachinePair.tla).
 // Callers hold renew.lock.
 func writeIdentity(dir string, certDER, issuerDER, hostCert []byte, key ed25519.PrivateKey) error {
 	pk, err := x509.MarshalPKCS8PrivateKey(key)
@@ -616,8 +615,8 @@ type Enrolment struct {
 	Issuers                           []byte // DER: the root's CRL of issuers (nil: none published)
 	HostCert                          []byte // SSH wire form
 	Key                               ed25519.PrivateKey
-	Log                               [][]byte // the member log the issuer answered with (LogFile; lane RH3); nil: none
-	Checkpoint                        []byte   // the checkpoint the issuer answered with (orgid.CheckpointFile; lane CHECKPOINT); nil: none
+	Log                               [][]byte // the member log the issuer answered with (LogFile); nil: none
+	Checkpoint                        []byte   // the checkpoint the issuer answered with (orgid.CheckpointFile); nil: none
 }
 
 // WriteFiles writes a new enrolment into dir (made 0700), the certificate
@@ -824,7 +823,7 @@ func (m *Machine) Hold(until time.Time, changed <-chan struct{}, check func(now 
 }
 
 // Gossip is m's member-log head and CRL of issuers (orggossip.ExchangeHeads,
-// a session's head exchange: lane RH2).
+// a session's head exchange).
 func (m *Machine) Gossip() orggossip.Gossip {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -835,7 +834,7 @@ func (m *Machine) Gossip() orggossip.Gossip {
 func (m *Machine) GossipLines(head string, n uint64) [][]byte { return m.ver.GossipLines(head, n) }
 
 // HoldsLog: this machine holds a member log (LogFile): a renewal keeps
-// its key, the one the log admits (lane RH3).
+// its key, the one the log admits.
 func (m *Machine) HoldsLog() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()

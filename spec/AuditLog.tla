@@ -1,6 +1,5 @@
 ---------------------------- MODULE AuditLog ----------------------------
-\* A machine's session audit log (relay org/orgmachine audit.go; nfltr
-\* docs/decisions/service-access-2026-11-25.md "SA5", "SA5 gaps"): every
+\* A machine's session audit log (relay org/orgmachine audit.go): every
 \* process of the machine appends a session's open and close lines to one
 \* file under one lock; the keeper ships the lines and the issuer
 \* acknowledges a prefix. Two gaps closed here:
@@ -18,15 +17,15 @@
 \*       (recovery reads it).
 \* A process may crash between any two steps (Crash), also while it holds
 \* the lock (flock is released with the process).
-\* A refusal (an organisation client the machine refused, lane ONEREVOKE)
+\* A refusal (an organisation client the machine refused)
 \* is one "refused" line under the lock: it opens no session, so nothing
 \* closes it, recovery and rotation pass it (mutant refused-as-open: the
 \* refusal written as a session's open).
-\* Lane REFUSALREC: a client refused again within a minute of its line is
+\* A client refused again within a minute of its line is
 \* folded (Fold) and, when the minute is up, told by one more line (Flush),
 \* also if it never comes back: every refusal is told (RefusalsTold,
 \* EveryRefusalTold; mutants drop-refusal, count-waits-next).
-\* Lane CATSPEED: an organisation session's open no longer waits for its
+\* An organisation session's open no longer waits for its
 \* owner file's listing nor serializes its open line with the target's
 \* dial. The owner file lists a session id ahead of any session (Intent,
 \* no lock: the file is the process's own; a spare a later admitted
@@ -38,7 +37,7 @@
 \* open line is in the file).
 \* An open line the process cannot write (FailOpen: a full disk, no key) is
 \* the session's refusal before its first byte: only a session whose open
-\* line is in the log is served (finding F1, lane VENDORFLOW2; mutant
+\* line is in the log is served (finding F1; mutant
 \* serve-after-failed-write, the code before: served anyway). The code
 \* writes the open line in the handshake, before the target's dial (an
 \* exec service's program never starts unrecorded): one of the two orders
@@ -135,7 +134,7 @@ Admit(p, s) ==
 
 \* ... and, under one hold of the log's lock, its open line (written
 \* durably: the write then an fsync, or on Linux one write to the log
-\* opened O_DSYNC; lane CATOPEN3) ...
+\* opened O_DSYNC) ...
 OpenLine(p, s) ==
     /\ st[p] = "up" /\ lock = None /\ ses[s] = "admitted" /\ who[s] = p
     /\ Write([k |-> "open", s |-> s, lost |-> FALSE])
@@ -214,7 +213,7 @@ Refuse(p, n) ==
     /\ refs' = refs + 1 /\ told' = told + n /\ held' = [held EXCEPT ![p] = @ - (n - 1)]
     /\ UNCHANGED <<gone, base, acked, st, of, owner, ses, tgt, who, lock, rots>>
 
-\* Lane REFUSALREC: a client refused again within RefusedEvery of its
+\* A client refused again within RefusedEvery of its
 \* line is folded: counted, no line (a retry loop does not grow the log;
 \* drop-refusal: neither, the refusal silent) ...
 Fold(p) ==
@@ -301,7 +300,7 @@ ServedIsDurable == \A s \in Sess :
     (tgt[s] = "served" \/ ses[s] \in {"open", "closing", "done"}) => Idx("open", s) # {}
 
 \* Every refusal is told by a line, or still folded in its live process,
-\* or went with a killed one (lane REFUSALREC; mutant drop-refusal).
+\* or went with a killed one (mutant drop-refusal).
 RECURSIVE Sum(_)
 Sum(S) == IF S = {} THEN 0 ELSE LET p == CHOOSE p \in S : TRUE IN held[p] + Sum(S \ {p})
 RefusalsTold == refs = told + gone + Sum(Procs)

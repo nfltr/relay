@@ -395,8 +395,7 @@ var peopleBindings = map[string]func(t *testing.T){
 	},
 	// An act names the log's head after the roster's last change: the
 	// relay's replay of an applied act, after another act, and an act
-	// naming a head the log never had are refused (mutant act-no-head;
-	// lane SECFIX, review S7).
+	// naming a head the log never had are refused (mutant act-no-head).
 	"people.head": func(t *testing.T) {
 		s := newSignInOrg(t, "ana@example.com")
 		s.join(t, "dan@example.com")
@@ -511,8 +510,7 @@ func mustSign(t *testing.T, k ed25519.PrivateKey, body []byte) []byte {
 	return ed25519.Sign(k, append([]byte(peoplePrefix), body...))
 }
 
-// The people in the signed status (nfltr docs/decisions/people-layer-2026-11-25.md,
-// lane PEOPLE3; relay-server spec/PersonEnrol.tla ApplyStatus): the roster with each role and removal, a person
+// The people in the signed status (the relay server's PersonEnrol spec ApplyStatus): the roster with each role and removal, a person
 // removed whom an owner's code enrolled (not in the roster) included, and
 // each member's person; the relay revokes a removed person's machines from
 // it and the dashboard shows it.
@@ -547,7 +545,7 @@ func TestSignedStatusCarriesPeople(t *testing.T) {
 		t.Fatalf("people %+v, want %+v", got, want)
 	}
 	// An open invite and a person's unused code are in the status (the
-	// People dashboard's Invited list and "waiting to join", lane PEOPLE6);
+	// People dashboard's Invited list and "waiting to join");
 	// a redeemed invite is not.
 	s.ownerInvite(t, "lee@example.com", RoleAdmin)
 	if _, err := s.iss.MakeDeviceToken("ana-phone", []string{"web"}, "", Device{Person: "ana@example.com", App: "send"}, time.Hour, s.now); err != nil {

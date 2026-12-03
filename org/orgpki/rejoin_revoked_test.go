@@ -13,7 +13,7 @@ import (
 
 // A code's redeem under a name the issuer revoked is refused, and answered,
 // before its entry is appended (Enrol.tla reissue-revoked: a revoked name
-// is never certified again; lane ADMINANY2). Before, the issuer certified
+// is never certified again). Before, the issuer certified
 // the key, then HostCert refused the revoked name: the service answered
 // nothing and read the request again in a loop, and the CRL would have
 // listed the new serial with the name's others.

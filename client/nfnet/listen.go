@@ -43,12 +43,12 @@ type ListenOptions struct {
 	// ClientCert) it is served anonymously: direct paths only (Direct
 	// required), its sessions failing CodeDirectRequired where none forms.
 	Address *nf1.Listener
-	// RelayCap is the Address's daily cap on the bytes its relay carries
-	// for sessions not opened with this account (bytes a UTC day; nil: the
-	// relay's default, nf1.relay_cap): declared as the agent's label
-	// nfltr.nf1.relay_cap.<service>, which the relay reads (relay-core nf1cap;
-	// nfltr docs/decisions/nf1-relay-cap-2026-11-25.md). Past it the relay
-	// refuses and cuts those sessions (CodeRefused at their client).
+	// RelayCap is the Address's daily cap on the bytes its relay carries for
+	// sessions not opened with this account (bytes a UTC day; nil: the relay's
+	// default, nf1.relay_cap): declared as the agent's label
+	// nfltr.nf1.relay_cap.<service>, which the relay reads (relay-core
+	// nf1cap). Past it the relay refuses and cuts those sessions (CodeRefused
+	// at their client).
 	RelayCap *int64
 	// Plain serves a plain service though Config.Org is set.
 	Plain bool
@@ -189,7 +189,7 @@ func listenService(cfg Config, service string, o ListenOptions) (agent.Service, 
 		s.E2EE, s.NF1, s.Direct = agentservices.E2EEOn, o.Address, o.Direct
 		if cfg.Token == "" && cfg.ClientCert == nil {
 			// no credential: served anonymously, its relay carrying
-			// signalling only (nfltr docs/decisions/nf1-anon-2026-11-16.md)
+			// signalling only
 			if o.Direct == DirectOff {
 				return s, usage("Listen: an address served with no account (no Token or ClientCert) takes direct paths only: Direct on (datagram services: not yet)")
 			}

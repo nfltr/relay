@@ -66,7 +66,7 @@ func TestRestoreThenMoveResumesAboveThePublishedCRL(t *testing.T) {
 
 // This machine's own member CRL (orgid.Dir's crl.der) outvotes an older
 // CRL the relay hands the restore (OrgMove.tla OfferAny, mutant
-// restore-older-crl there; lane SECFIX2, review S8); one of another
+// restore-older-crl there); one of another
 // issuer is not taken.
 func TestRestoreTakesThisMachinesNewerMemberCRL(t *testing.T) {
 	copyConf, _ := newOrgConfig(t)

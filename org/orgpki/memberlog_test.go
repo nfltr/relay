@@ -3,7 +3,7 @@
 
 package orgpki
 
-// The issuer as the member log's sequencer (memberlog.go; lane RH3;
+// The issuer as the member log's sequencer (memberlog.go;
 // spec/onegroup/GroupIssuer.tla, spec/people/People.tla).
 
 import (
@@ -118,7 +118,7 @@ func (o *logOrg) admitted(t *testing.T, c *x509.Certificate, at time.Time) error
 	if err != nil {
 		t.Fatal(err)
 	}
-	(&verLog{log: l}).checkpoint(t, o.ver, o.root) // lane CHECKPOINT
+	(&verLog{log: l}).checkpoint(t, o.ver, o.root)
 	o.takeCRL(t, at)
 	_, err = o.ver.Check(c, o.iss.Cert(), orgid.Peer{}, at)
 	return err

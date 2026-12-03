@@ -97,7 +97,7 @@ func WithA2AE2EEKeyring(kr A2AE2EEKeyring) DialOption {
 // (made 0700 if missing): as callee it writes each call number it takes on
 // a session there, synced, before the call starts, so a call a relay
 // replays or retries after a restart of this agent is refused, not run
-// again (nfltr docs/decisions/a2a-at-most-once-restart-2026-11-09.md). Without it
+// again. Without it
 // the agent offers no sessions as callee: every call to it handshakes. The
 // directory must survive the agent's restart (not a temporary one); the
 // agent's processes may share it. Dial fails when dir cannot be made or

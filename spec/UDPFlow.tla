@@ -1,8 +1,7 @@
 ------------------------------ MODULE UDPFlow ------------------------------
 (* Raw UDP tunnels (design only, no code yet): the lifecycle of one
-   client mapping's flows and the agent's flows of one udp service. The
-   design is nfltr's docs/decisions/udp-tunnels-2026-11-08.md; this module
-   is its checked state machine (spec/README.md "UDPFlow.tla").
+   client mapping's flows and the agent's flows of one udp service. This module
+   is the design's checked state machine (spec/README.md "UDPFlow.tla").
 
    The client listens on one local UDP socket. Each source address the
    application sends from is a flow: the client opens one link session to

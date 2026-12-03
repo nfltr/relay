@@ -3,20 +3,19 @@
 
 package agent
 
-// Direct paths for capability-address (nf1) sessions (nfltr
-// docs/decisions/nf1-direct-2026-11-14.md, direct-once-2026-11-22.md):
-// the organisation's direct paths (direct.go, direct_server.go,
-// direct_client.go) with an nf1 identity, the path layer over per-epoch
-// channels (relay spec/proverif/direct_once.pv). A listener that takes
-// them says so in its signed hints (nf1.HintDirect); after its answer
-// frame the client's first byte picks the stream's kind: a TLS record (a
-// session: plain, or framed for direct paths by the TLS's ALPN, pathswitch
-// inside it), nf1MarkControl (a control exchange inside the address's
-// pinned, admitted TLS) or nf1MarkAttach (a relayed re-attach: a fresh TLS
-// to the pinned key, the OPEN inside it). The direct QUIC connection shows
-// the address's certificate, which the client pins as the relayed TLS
-// (BIND:nf1direct.pin); the tokens are the organisation's, keyed by the
-// address session's exporter and bound to each epoch's channel.
+// Direct paths for capability-address (nf1) sessions: the organisation's direct paths (direct.go,
+// direct_server.go, direct_client.go) with an nf1 identity, the path layer
+// over per-epoch channels (relay spec/proverif/direct_once.pv). A listener
+// that takes them says so in its signed hints (nf1.HintDirect); after its
+// answer frame the client's first byte picks the stream's kind: a TLS
+// record (a session: plain, or framed for direct paths by the TLS's ALPN,
+// pathswitch inside it), nf1MarkControl (a control exchange inside the
+// address's pinned, admitted TLS) or nf1MarkAttach (a relayed re-attach: a
+// fresh TLS to the pinned key, the OPEN inside it). The direct QUIC
+// connection shows the address's certificate, which the client pins as the
+// relayed TLS (BIND:nf1direct.pin); the tokens are the organisation's,
+// keyed by the address session's exporter and bound to each epoch's
+// channel.
 
 import (
 	"context"
@@ -202,7 +201,7 @@ func serveNF1Session(ctx context.Context, s, ps net.Conn, p sessionPlan, logger 
 }
 
 // serveNF1Anon serves a framed session of an address served with no
-// account (nfltr docs/decisions/nf1-anon-2026-11-16.md section 2), tc its
+// account, tc its
 // admitted TLS: the service's target is dialled only once the session is
 // on a direct path, so no byte of the service crosses the relay; none
 // within nf1AnonDirectBound ends the session with
@@ -359,8 +358,8 @@ type detachTap struct {
 // CloseWrite and Reset are the session's (psConn's), as pathStream's:
 // tlsend's CloseWrite ends the stream after the close_notify, its Reset
 // aborts it. Hidden behind net.Conn, tlsend's Reset of an anonymous
-// session was psConn's clean Close (lane ENDTRACE, as nf1.AnswerConn's in
-// lane PIPERESET; TestSessionWrappersPassTheEndOn). No CloseWriteSync: a
+// session was psConn's clean Close (as nf1.AnswerConn's;
+// TestSessionWrappersPassTheEndOn). No CloseWriteSync: a
 // direct path's conn acknowledges no end (tlsend Close's exemption).
 func (t *detachTap) CloseWrite() error { return pathStream{Conn: t.Conn}.CloseWrite() }
 func (t *detachTap) Reset() error      { return pathStream{Conn: t.Conn}.Reset() }
@@ -518,8 +517,7 @@ type NF1Route struct {
 // nf1AnonDirectBound is how long a session to an address served with no
 // account waits for its direct path: a control exchange and its punch
 // (directControlBound), the pair's backoff and one more, below the relay's
-// 2 min for a relayed leg of such a session (nfltr
-// docs/decisions/nf1-anon-2026-11-16.md section 2).
+// 2 min for a relayed leg of such a session.
 const nf1AnonDirectBound = 2*directControlBound + 20*time.Second + 5*time.Second // 20 s: directBackoff[0]
 
 // RunNF1 is Run for a session to a capability address (its first stream

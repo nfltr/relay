@@ -4,8 +4,7 @@
 package agent
 
 // PCP (RFC 6887) MAP of the direct socket's UDP port, asked before
-// NAT-PMP on the gateway's same port 5351 (nfltr
-// docs/decisions/hardnat-2026-11-25.md; spec/PortMap.tla Mapped,
+// NAT-PMP on the gateway's same port 5351 (spec/PortMap.tla Mapped,
 // NotMapped). A NAT-PMP-only gateway answers a PCP request with version 0
 // (RFC 6887 appendix A): errPCPVersion, and the caller asks NAT-PMP.
 

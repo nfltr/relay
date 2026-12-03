@@ -73,7 +73,7 @@ check-semgrep:
 	./scripts/check-semgrep.sh
 
 # check-hadolint: hadolint (pinned image, docker) on every tracked Dockerfile
-# with .hadolint.yaml, as nfltr's and hosted's make ci (lane SHIFTLEFT).
+# with .hadolint.yaml, as the other repositories' make ci.
 check-hadolint:
 	./scripts/check-hadolint.sh
 
@@ -110,8 +110,7 @@ hooks:
 
 # wasm-nf1: the nf1 handshake built for js/wasm (client/nf1/internal/jsclient)
 # reproducibly, its sha256 printed, run once under node; fails over budget or
-# when it links the relay dial (scripts/wasm-nf1.sh; nfltr
-# docs/decisions/browser-peer-2026-11-16.md, lane BP1). The budgets are the
+# when it links the relay dial (scripts/wasm-nf1.sh). The budgets are the
 # size measured at go1.27.4 + 5 % (8106361 raw, 2164581 gzip -9 -n). WASM_OUT=<dir>
 # keeps nf1.wasm.
 WASM_NF1_MAX_BYTES ?= 8511679
@@ -120,7 +119,7 @@ WASM_NF1_MAX_GZIP_BYTES ?= 2272810
 wasm-nf1:
 	@WASM_NF1_MAX_BYTES=$(WASM_NF1_MAX_BYTES) WASM_NF1_MAX_GZIP_BYTES=$(WASM_NF1_MAX_GZIP_BYTES) ./scripts/wasm-nf1.sh
 
-# browser-bundle: the nf1 browser extension (browser/, lane BP4) built
+# browser-bundle: the nf1 browser extension (browser/) built
 # reproducibly into browser/dist (BROWSER_OUT): twice, equal SHA256SUMS
 # listings (the code pin, BIND:browser.bundle), nf1.wasm under the
 # wasm-nf1 budgets; BROWSER_SUMS=<release SHA256SUMS> also checks the build
@@ -179,7 +178,7 @@ stress-race:
 # traces the tests record under -tags relaytrace against them, and the
 # issuer's app enrolment, certificate (spec-enrol-traces) and organisation
 # move (spec-orgmove-traces) traces, nightly (CI_NIGHTLY relay=spec-traces;
-# spec-enrol-traces stayed red unscheduled after lane SEAMLESS);
+# spec-enrol-traces stayed red unscheduled after the grace became 90 days);
 # spec-cltraces is its per-push slice (the stuck-handler test's CallLifecycle
 # traces, about 10 s; in make ci); spec-astraces another (the A2A E2EE
 # session tests' A2ASession traces, about 10 s; in make ci); spec-dgtraces
@@ -423,7 +422,7 @@ check-spec-drift:
 	./scripts/check-spec-drift.sh ci
 
 # check-meta: what scripts/pre-push runs on every push of main, a tag or a
-# land/* branch, at the pushed commit (lane SHIFTLEFT2): spec drift over
+# land/* branch, at the pushed commit: spec drift over
 # META_RANGE=A..B (empty: only the code maps), so a drift finding is a
 # push's, never first the train's.
 .PHONY: check-meta

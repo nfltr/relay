@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// TestRelayChangedClosesConnsWhoseAddressIsGone (lane NETCHANGE): on a
+// TestRelayChangedClosesConnsWhoseAddressIsGone: on a
 // network change the Dialer closes its relay connections whose local
 // address the host no longer has (their liveness would notice seconds
 // later), keeps those whose address stays, and forgets closed ones.

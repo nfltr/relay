@@ -41,7 +41,7 @@ type Service struct {
 	// Queue, the association itself, for the application to serve with
 	// dgram.Serve). E2EE, Org, Group, NF1 and Direct as a tcp
 	// service's: on a direct path its datagrams ride QUIC datagrams
-	// (nfltr docs/decisions/nf1-udp-2026-11-14.md "The direct path"; a
+	// (a
 	// Queue's association takes the stream only).
 	// E2EE of a TCP service: On, its sessions are TLS in organisation mode
 	// (Org, required; a plain session is refused); Off, plain bytes only;
@@ -77,15 +77,14 @@ type Service struct {
 	// serves DirectServiceName too.
 	Direct DirectMode
 	// NF1 serves the service under a capability address (nf1...): a tcp
-	// service with E2EE On and no Org, Group or Direct. Its
-	// sessions run the listener's rendezvous answer, pinned TLS and proof
-	// before one byte reaches Target (package nf1; nfltr
-	// docs/decisions/nf1-rendezvous-2026-11-13.md); the relay finds the
-	// service by the address's rendezvous id, declared with it.
+	// service with E2EE On and no Org, Group or Direct. Its sessions run
+	// the listener's rendezvous answer, pinned TLS and proof before one
+	// byte reaches Target (package nf1); the relay finds the service by
+	// the address's rendezvous id, declared with it.
 	NF1 *nf1.Listener
 	// BrowserDirect lets an nf1 tcp service's browser visitors open their
 	// streams on WebRTC data channels to this machine (client/p2p
-	// BrowserDirect; nfltr docs/decisions/browser-peer-2026-11-16.md): its
+	// BrowserDirect): its
 	// answer then says nf1.HintBrowser, and a session marked for it is a
 	// control session. nil, the default: the relay path only, no address of
 	// this machine shown to a visitor.

@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The issuer's signed status (nfltr docs/decisions/org-dashboard-2026-11-21.md
-// "Status"; spec/orgmove/OrgDash.tla ShownSigned, ShownNotAfterTrue;
+// The issuer's signed status (spec/orgmove/OrgDash.tla ShownSigned, ShownNotAfterTrue;
 // spec/proverif/orgdash.pv queries 1-2, BIND:dash.statussig,
 // BIND:dash.notafter): what the dashboard and `nfltr org status --relay`
 // show of the organisation (the issuer certificate, its members, its unused
@@ -46,7 +45,7 @@ type Status struct {
 	Policy    *orgid.SignedPolicy   `json:"policy,omitempty"`  // the root's access policy (policy.go): the serving agents' rules
 	Requests  []StatusGrantRequest  `json:"requests"`          // open grant requests (grant.go)
 	Grants    []StatusGrant         `json:"grants"`            // grants in force: their holders present them
-	People    []Person              `json:"people"`            // the roster (people.go), removed people included: the relay revokes their machines (relay-server spec/PersonEnrol.tla ApplyStatus)
+	People    []Person              `json:"people"`            // the roster (people.go), removed people included: the relay revokes their machines (the relay server's PersonEnrol spec ApplyStatus)
 	Invites   []StatusInvite        `json:"invites"`           // open invites: not redeemed, not expired (people.go)
 	Truncated bool                  `json:"truncated,omitempty"`
 }
@@ -66,7 +65,7 @@ type StatusMember struct {
 	Person    string    `json:"person,omitempty"` // the name's person (PersonOf), "" for none
 	NotAfter  time.Time `json:"not_after"`
 	Revoked   bool      `json:"revoked,omitempty"`
-	Key       string    `json:"key,omitempty"` // the newest leaf's key (orglog.EncodeKey), "" when an issuer before lane RH6 signed it: what nfltr org init on the root's machine carries into the member log (RosterLog)
+	Key       string    `json:"key,omitempty"` // the newest leaf's key (orglog.EncodeKey), "" when an earlier issuer signed it: what nfltr org init on the root's machine carries into the member log (RosterLog)
 }
 
 // StatusToken is an unused, unexpired token; never its secret.
@@ -96,7 +95,7 @@ type SignedStatus struct {
 
 // ErrCRLDue: a move since the last CRL; the status is signed only after
 // the CRL revoking the moved certificates (Issuer.CRL), so a status never
-// shows a move whose old certificates its CRL does not list (relay-server
+// shows a move whose old certificates its CRL does not list (the relay server
 // spec/GroupMirror.tla Sign: the status and the CRL signed together;
 // mutant status-before-crl).
 var ErrCRLDue = errors.New("a move is not in a CRL yet: the status is signed after the CRL")
@@ -229,8 +228,7 @@ var ErrTruncated = errors.New("the issuer's log ends before the head it publishe
 // CheckPublishedHead holds the log to msg, the relay's copy of the
 // organisation's signed status (orgid.StatusCopy): when it is this
 // organisation's, signed under its root, and names a head this log does
-// not hold, the log lost lines at its tail (ErrTruncated; lane SECFIX2,
-// review S19, mutant truncation-unseen). A status from before a restore
+// not hold, the log lost lines at its tail (ErrTruncated; mutant truncation-unseen). A status from before a restore
 // (the lost issuer's) is not held against the restored log, nor one that
 // does not verify (the relay's word is no evidence).
 func (i *Issuer) CheckPublishedHead(msg []byte) error {

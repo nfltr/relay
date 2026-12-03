@@ -281,7 +281,7 @@ func TestRenewalLoopRenewsOnTimeAfterTheHostSlept(t *testing.T) {
 	}
 }
 
-// TestRenewalLoopRetriesPastExpiry (relay-server spec/MachineAuth.tla
+// TestRenewalLoopRetriesPastExpiry (the relay server's MachineAuth spec
 // BackAfterExpiry, mutant no-renew-after-expiry; the 2026-11-20 incident):
 // the relay's accounts service is out of reach until 30 days after the
 // certificate expired; the loop keeps asking, its backoff bounded by

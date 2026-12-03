@@ -1,8 +1,7 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Command harness is the browser extension's e2e world (make browser-e2e;
-// nfltr docs/decisions/browser-peer-2026-11-16.md, lane BP4): a relay core
+// Command harness is the browser extension's e2e world (make browser-e2e): a relay core
 // (github.com/nfltr/relay-core compose.Serve, nf1 and nf1.websocket on) in
 // a child process on loopback ports (kernel-chosen at its first start, the
 // same ones again after a restart), so a restart is the process's

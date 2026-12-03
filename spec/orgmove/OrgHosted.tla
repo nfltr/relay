@@ -1,6 +1,6 @@
 ---------------------------- MODULE OrgHosted ----------------------------
 \* An organisation whose issuer runs on a host the owner does not run (the
-\* opt-in hosted issuer: spec/orgmove/README.md "OrgHosted.tla"). The owner
+\* optional hosted issuer: spec/orgmove/README.md "OrgHosted.tla"). The owner
 \* keeps the root and the recovery key; the hosted machine holds only an
 \* issuer key the root certified (NameConstraints, at most DelegLife). This
 \* module checks the delegation over time: how long a hosted issuer's word

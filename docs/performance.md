@@ -12,7 +12,7 @@ chunk on ConnectHTTP, the agent a request chunk) by copying grpc-go's
 16 KiB frames into one process-wide flattening buffer (a fresh one when
 another stream held it) and then `proto.Unmarshal`, which copies the
 payload out again into an allocation of its own: two copies of every
-relayed byte. The agent-side relay's CPU profile (lane RELAYSPEED2, 1 MiB
+relayed byte. The agent-side relay's CPU profile (1 MiB
 bodies, ccx23) had `consumeBytesNoZero` and `BufferSlice.CopyTo` at 1.8 s
 of `memmove`, `mallocgcLarge` 0.75 s.
 
@@ -25,7 +25,7 @@ Smaller messages keep the pooled path: a whole-message buffer would round
 a 64 KiB payload's allocation up a page.
 
 **Evidence.** `BenchmarkUnmarshalBodyChunk`, base and after interleaved, 6
-rounds each, Apple M5 at load 11 (`~/nfltr-evidence/profiles/2026-11-22-TUNNELCPU/benchstat-codec.txt`):
+rounds each, Apple M5 at load 11:
 
 | chunk | before | after |
 |---|---|---|

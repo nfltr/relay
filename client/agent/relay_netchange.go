@@ -10,7 +10,7 @@ import (
 	"github.com/nfltr/relay/client/grpcclient"
 )
 
-// A network change of this agent's host (lane NATREBIND): its TCP
+// A network change of this agent's host: its TCP
 // connections to the relay (the primary gRPC stream, the agent link's
 // connections) are bound to the address they were dialled from, and when
 // that address goes (the host moved to another network, a NAT rebinding

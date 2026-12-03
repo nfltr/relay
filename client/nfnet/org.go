@@ -23,11 +23,9 @@ import (
 // (its certificate's chain, name and CRL), or for a group dial any machine
 // of the group, never the relay's word for it (relay
 // spec/proverif/e2ee_tcp.pv; mutant downgrade-plain: the relay's answer
-// never changes the mode). Direct paths (nfltr
-// docs/decisions/direct-paths-2026-11-11.md): a session that asks is
-// framed for them from its first byte and moves to a QUIC connection
-// straight to the agent's machine when one can be punched, back to the
-// relay when it dies.
+// never changes the mode). Direct paths: a session that asks is framed for
+// them from its first byte and moves to a QUIC connection straight to the
+// agent's machine when one can be punched, back to the relay when it dies.
 
 // orgSession puts c's end-to-end TLS on ls (framed for direct paths when
 // direct asks); run, after the handshake, starts its moves. A machine that

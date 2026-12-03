@@ -312,7 +312,7 @@ func (a *agent) runWithReconnect(
 				// the process can exit as soon as Connect returns, and a
 				// direct session (a udp association's on QUIC datagrams)
 				// whose ABORT never went out lived on at its client until
-				// the detach bound (lane UDPFIX, NAT lab
+				// the detach bound (NAT lab
 				// nf1-udp-revoke-TERM). Reset them before this cycle
 				// ends: with a drain the primary did, and this returns at
 				// once. Guard TestStopResetsDirectSessionsBeforeClose.
@@ -383,7 +383,7 @@ func (a *agent) runWithReconnect(
 		// relay's end of this accepted connection for its credential (the
 		// certificate it was opened with expired) redials too: the redial
 		// presents the newest certificate, and only its refusal (connectOnce,
-		// below) stops the agent (lane SVCRENEW, guards
+		// below) stops the agent (guards
 		// TestReconnectAfterCredentialExpiryCut,
 		// TestReconnectStopsWhenTheRedialIsRefused).
 		if rpcclient.FatalClass(streamErr) != rpcclient.NotFatal && !rpcclient.IsCredentialEnded(streamErr) {

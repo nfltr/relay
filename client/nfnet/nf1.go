@@ -22,18 +22,17 @@ import (
 	"github.com/nfltr/relay/proto/wire/dataplane"
 )
 
-// Sessions to a capability address (nf1..., nfltr
-// docs/decisions/nf1-rendezvous-2026-11-13.md): at the address's relay
-// only, over a data connection of their own with no credential, through the
-// agent's rendezvous answer, TLS pinned to the address and the secret's
-// proof (nf1.ClientTLS). With DialOptions.Direct the session is framed for
-// direct paths when the listener's signed answer says it takes them
-// (nf1-direct): pathswitch inside the session's TLS, each later epoch a
-// channel of its own (nfltr docs/decisions/direct-once-2026-11-22.md). Its errors are the rendezvous decision's section 6. An nf1
-// dial waits for its answer (Early does not apply: the handshake needs
-// it) and is always end-to-end encrypted. Without direct paths its
-// ClientHello goes with the open, the answers taken before TLS reads
-// (nf1.AnswerConn: one round trip through the relay and the agent less).
+// Sessions to a capability address (nf1...): at the address's relay only, over a
+// data connection of their own with no credential, through the agent's
+// rendezvous answer, TLS pinned to the address and the secret's proof
+// (nf1.ClientTLS). With DialOptions.Direct the session is framed for direct
+// paths when the listener's signed answer says it takes them (nf1-direct):
+// pathswitch inside the session's TLS, each later epoch a channel of its own.
+// Its errors are the rendezvous decision's section 6. An nf1 dial waits for its
+// answer (Early does not apply: the handshake needs it) and is always end-to-end
+// encrypted. Without direct paths its ClientHello goes with the open, the
+// answers taken before TLS reads (nf1.AnswerConn: one round trip through the
+// relay and the agent less).
 
 // dialNF1 opens one session to t's address.
 func (d *Dialer) dialNF1(ctx context.Context, t Target, o DialOptions) (*Conn, error) {

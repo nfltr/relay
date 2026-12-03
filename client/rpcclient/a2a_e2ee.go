@@ -3,12 +3,11 @@
 
 package rpcclient
 
-// A2A E2EE wire v2 (spec/proverif/a2a_machine.pv; nfltr
-// docs/decisions/a2a-machine-identity-2026-11-07.md "Wire v2"): an
-// interactive Noise handshake bound to the call's txn, both agent refs and
-// the key id, then one Noise transport key per direction with counter
-// nonces; every frame's plaintext is a type byte and a body, so the end of a
-// stream and an error are the peer's.
+// A2A E2EE wire v2 (spec/proverif/a2a_machine.pv): an interactive Noise
+// handshake bound to the call's txn, both agent refs and the key id, then
+// one Noise transport key per direction with counter nonces; every frame's
+// plaintext is a type byte and a body, so the end of a stream and an error
+// are the peer's.
 
 import (
 	"bytes"
@@ -101,8 +100,7 @@ var a2aE2EESuite = noise.NewCipherSuite(noise.DH25519, noise.CipherAESGCM, noise
 // A2AE2EEKeyring is one end's A2A E2EE keys (WithA2AE2EEKeyring). A key id
 // names a key: "" is the root pairing key (LoadA2AE2EEPairingKey), which
 // every root holder has; any other id is a machine key the caller manages
-// (nfltr derives one per machine from the root key,
-// docs/decisions/a2a-machine-identity-2026-11-07.md).
+// (nfltr derives one per machine from the root key).
 //
 // For gives the key of a call with the agent ref ref: a caller asks it for
 // the agent it calls and seals the handshake under that key id; a callee
@@ -173,8 +171,7 @@ func a2aE2EERole(kr A2AE2EEKeyring, kid string, initiator bool) string {
 // the key its call needs.
 var errA2AE2EEPairing = errors.New("A2A E2EE pairing key")
 
-// ErrA2AE2EENoKey refuses A2A E2EE without a key: it is keyed only (nfltr
-// docs/decisions/a2a-machine-identity-2026-11-07.md "Keyed only"). Dial
+// ErrA2AE2EENoKey refuses A2A E2EE without a key: it is keyed only. Dial
 // returns it for WithA2AE2EE without WithA2AE2EEKeyring or
 // WithA2AE2EEPairingKeyFile; an agent without keys refuses every E2EE call.
 var ErrA2AE2EENoKey = errors.New("rpcclient: A2A E2EE needs a key (WithA2AE2EEKeyring or WithA2AE2EEPairingKeyFile); there is no unkeyed A2A E2EE")

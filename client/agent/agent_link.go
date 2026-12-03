@@ -407,7 +407,7 @@ func (z *lazyLink) close() {
 // closed them (linkGoneHeader, in milliseconds), and a relay that knows
 // the header closes the resumed token's TCP connections bound before
 // then, ending their sessions at once rather than at the link's liveness
-// bound (relay-core spec/Handoff.tla DeadRetired, lane NATREBIND2).
+// bound (relay-core spec/Handoff.tla DeadRetired).
 const (
 	linkResumeHeader = "x-nfltr-agent-link-resume"
 	linkGoneHeader   = "x-nfltr-agent-link-gone"

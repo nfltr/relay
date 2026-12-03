@@ -1,11 +1,10 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package bundle is the browser extension's code pin (nfltr
-// docs/decisions/browser-peer-2026-11-16.md section 3,
-// BIND:browser.bundle): the SHA256SUMS of every file of the extension, and
-// the check that a package (what is uploaded to a store, or installed) is
-// exactly the release's, no file changed, added or missing.
+// Package bundle is the browser extension's code pin
+// (BIND:browser.bundle): the SHA256SUMS of every file of the extension,
+// and the check that a package (what is uploaded to a store, or installed)
+// is exactly the release's, no file changed, added or missing.
 package bundle
 
 import (

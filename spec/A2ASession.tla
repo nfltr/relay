@@ -20,8 +20,7 @@
    it (the resume, delivered later, is refused), and refuses it when the
    resume is older than the retry bound (Late).
 
-   The replay record (lane A2AL1, nfltr
-   docs/decisions/a2a-at-most-once-restart-2026-11-09.md): every call
+   The replay record: every call
    number the callee takes, it first writes durably to its record (rec), a
    restart keeps it; a record is kept while a retry naming it is within
    the bound (Forget). A retry of a session the callee no longer keeps
@@ -43,7 +42,7 @@
    retry-no-take (answering a retry does not take its call number),
    no-retry-bound (no bound on a retry's age: the record may have let its
    number go), record-in-memory (a restart loses the record: L1, the code
-   before lane A2AL1), record-after-serve (the call is served before its
+   previously), record-after-serve (the call is served before its
    record is durable), short-retention (the record forgets a number a
    retry within the bound may still name). *)
 EXTENDS Naturals, FiniteSets
@@ -114,7 +113,7 @@ Handshake(k) ==
     /\ HandshakeFor(k)
     /\ UNCHANGED <<hi, seen, net, used, res, fresh, retries, lost, revoked, rec, pend>>
 
-\* WarmA2AE2EE (lane A2AWARM): the handshake alone, with no call; the
+\* WarmA2AE2EE: the handshake alone, with no call; the
 \* session at both ends, nothing served. A no-op with a session.
 Warm ==
     /\ cs.id = 0 /\ ~revoked /\ nsess < MaxSess

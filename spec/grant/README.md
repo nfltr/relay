@@ -1,7 +1,6 @@
 # Time-limited, approved access to a service, in TLA+ (2026-11-25)
 
-Designed in nfltr `docs/decisions/service-access-2026-11-25.md` (lane
-SERVICEACCESS), built in lane SA4 (code map below). A principal (a person's device or a machine) asks
+A principal (a person's device or a machine) asks
 for one service for a duration; an approver signs the request; the
 organisation's issuer checks the approver's authority (the root-signed
 policy) and that the approver is not the requester, and signs one grant
@@ -19,17 +18,16 @@ The attacker owns the relay: it replays every approval, withholds or
 delays every list and offers the agent any grant. Who can forge or widen
 a grant or an app's identity is `spec/proverif/svc_access.pv`; the
 principals' certificates (revoke, offboard) are `spec/enrol/` and the
-people lane's; a session needs those valid too, which only narrows it.
+the people layer's; a session needs those valid too, which only narrows it.
 
 `make spec-grant-ci` (`scripts/spec-grant.sh ci`): check, the liveness
 config, every mutant, every witness, `-coverage 1` and the rejected trace
 fixtures. `scripts/spec-grant.sh traces` (in `make spec-traces`): the
 tests' traces.
 
-## The issuer as the member log's sequencer (lane RH3, 2026-11-30)
+## The issuer as the member log's sequencer
 
-nfltr `docs/decisions/root-held-membership-2026-11-28.md` section 3: the
-issuer signs nothing that admits. `Grant.tla` now models the approval as
+The issuer signs nothing that admits. `Grant.tla` now models the approval as
 the grant: the approver's machine signs the request (who, service,
 `until`), the serving agent checks it against the service's approvers in
 its own copy of the member log (the root's `approvers` entry), and the
@@ -43,15 +41,14 @@ the agent must take nothing of them (`ApprovedOnly`, mutant
 gone with the issuer's grant signature: the approval names its own
 `until`, so a replay neither doubles nor extends access. The Go issuer
 path (`orgpki` `grantAnswer`) and its trace (`TraceGrant.tla`, which
-still checks the issuer-signed grant) are deleted in a later step (lane
-RH3's report names what is left).
+still checks the issuer-signed grant) are deleted in a later step.
 
 ## Invariants and properties
 
 | property | means | mutants that break it |
 |---|---|---|
 | GrantedOnly | every open session is its approval's principal and service | `agent-any-principal`, `agent-any-service` |
-| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log or by one who approves any (`AnyApprovers`: an admin key the root delegated, the owner's own machine among them; lane ADMINANY2), not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
+| ApprovedOnly | every session stands on an approval by one of the service's approvers in the log or by one who approves any (`AnyApprovers`: an admin key the root delegated, the owner's own machine among them), not the requester: the issuer admits no one | `issuer-grants`, `agent-any-approver`, `self-approve` |
 | ExpiryBound | no session is open at or past its approval's `until` | `agent-no-expiry-check`, `expiry-refuses-only` (the timer refuses new sessions, keeps open ones) |
 | RevokeBound | a revoked or denied request's sessions end within `CrlLife` of the revoke, whatever the relay withholds | `agent-no-rev-check`, `revoke-refuses-only`, `stale-list-admits`, `stale-list-keeps` |
 | SessionsEnd (liveness, `GrantLive.cfg`, fair clock) | every grant session ends by the agent's timer, not the client | `expiry-refuses-only` |
@@ -72,7 +69,7 @@ reached is the request id's, which `RevokeBound` and the approval's own
 | assumption | source |
 |---|---|
 | the agent's clock is the issuer's within the skew the organisation certificates already assume; the model has one clock, so a real bound is `until + skew` | RFC 5280 4.1.2.5 (validity), `spec/enrol/Enrol.tla` |
-| the issuer's journal of granted request ids survives its restart (it is the issuer's log, `org audit`) | `org/orgissuer` journal; nfltr `docs/decisions/org-enrolment-2026-11-09.md` |
+| the issuer's journal of granted request ids survives its restart (it is the issuer's log, `org audit`) | `org/orgissuer` journal;  |
 | the revocation list is the issuer's signed CRL, numbered; the agent takes only a newer one | RFC 5280 5.2.3 (CRL number), `spec/enrol/CrlCarriers.tla` |
 | the relay may withhold, delay or replay any message; it cannot forge a signature | `spec/proverif/svc_access.pv` |
 

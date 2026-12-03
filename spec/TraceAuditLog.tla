@@ -1,10 +1,10 @@
 ---------------------------- MODULE TraceAuditLog ----------------------------
 (* Trace validation of AuditLog.tla (spec/README.md "AuditLog and         *)
-(* MoveAudit traces", lane SA5TRACE): the steps one machine directory's   *)
+(* MoveAudit traces"): the steps one machine directory's   *)
 (* audit log took in a run (-tags audittrace, client/orgaudit             *)
 (* trace_on.go), each logged under the log's lock, must be a behaviour of *)
 (* AuditLog, in order. Logged: the owner file's listing (intent), an     *)
-(* admitted session taking a listed id (admit, lane CATSPEED), the        *)
+(* admitted session taking a listed id (admit), the        *)
 (* open and close lines with their seq (OpenLine, CloseLine: the line's   *)
 (* index is its seq, one log), an open line not written (openfail,       *)
 (* FailOpen), a refusal's line (refused, n the refusals it tells:        *)

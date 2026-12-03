@@ -589,7 +589,7 @@ func TestA2AE2EEForgedUnknownEndsCall(t *testing.T) {
 	}
 }
 
-// Limit L1, closed (lane A2AL1; spec/A2ASession.tla mutant
+// Limit L1, closed (spec/A2ASession.tla mutant
 // AS:record-in-memory): the callee serves a resumed call and restarts
 // before its resumed reaches the caller; the relay forges unknown in place
 // of it. The caller's retry reaches the restarted callee, which keeps no

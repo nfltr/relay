@@ -18,13 +18,12 @@ install-any-host-cert | orgmachine.go | 	if _, err := orgpki.CheckHostCert(hostC
 read-pair-once | ../../client/orgid/identity.go | 		if strings.Contains(err.Error(), "private key does not match public key") { | 		if strings.Contains(err.Error(), "a mismatch never") { | TestReadPairWaitsForTheWritersCertificate
 renew-at-expiry | orgmachine.go | 		return from.Add(life/2 + life/10*time.Duration(spread)/1000) | 		return from.Add(life + life/10*time.Duration(spread)/1000) | TestRenewDueAtHalfLife
 client-tickets-on | orgmachine.go | 		SessionTicketsDisabled: true, | 		SessionTicketsDisabled: false, | TestOrgClientTLSHasNoTickets
-# A rotation drops status.json (lane SECFIX, review S5; relay-server
+# A rotation drops status.json (the relay server
 # spec/GroupMirror.tla PeerRotate).
 status-survives-rotation | orgmachine.go | 	_ = os.Remove(filepath.Join(m.dir, StatusFile)) // one left behind is refused anyway: its issuer is not the new root's | 	_ = 0 | TestMachineRulesEndAtRootRotation
-# A fresh process takes no list older than the newest taken (lane SECFIX,
-# review S10; client/orgid MarksFile).
+# A fresh process takes no list older than the newest taken (client/orgid MarksFile).
 machine-marks-not-loaded | orgmachine.go | 	if err := orgid.LoadMarks(dir, ver, &m.rules); err != nil { | 	if err := error(nil); err != nil { | TestMachineMarksHoldAcrossARestart
-# A fresh-bounded service (lane SECFIX item 8, nfltr up fresh:;
+# A fresh-bounded service (nfltr up fresh:;
 # spec/enrol/CrlCarriers.tla FreshBound, FreshQuiet): the bound not
 # applied, until not lowered to it (a session held past it on a withheld
 # CRL), a bound under orgid.FreshMin taken (cut at every re-sign).

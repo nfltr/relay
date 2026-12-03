@@ -12,7 +12,7 @@
 // per-session credit themselves, window updates travelling as control
 // frames (WindowFrame). Agent data connections (x-nfltr-tcp-data, a
 // pb.TCPData adapter over a link connection) were retired in lane
-// LINKV013 (nfltr docs/decisions/link-data-connections-retired-2026-11-20.md).
+// LINKV013.
 package dataplane
 
 import (

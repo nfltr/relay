@@ -3,8 +3,7 @@
 
 package orgpki
 
-// An organisation made before lane RH3 moves to the member log (upgrade.go;
-// lane RH6).
+// An organisation made before the member log moves to the member log (upgrade.go).
 
 import (
 	"crypto"
@@ -19,7 +18,7 @@ import (
 )
 
 // TestRosterLogCarriesTheLiveMembers: an issuer with no member log (an
-// organisation made before lane RH3, its machines enrolled by tokens) is
+// organisation made before the member log, its machines enrolled by tokens) is
 // refused by a verifier with the fix named; the root's RosterLog of the
 // issuer's roster (every live name, the key of its newest leaf, its person
 // and groups) is appended as the log, after which the verifier admits
@@ -102,8 +101,8 @@ func TestRosterLogCarriesTheLiveMembers(t *testing.T) {
 	}
 }
 
-// TestRosterNamesAnUnknownKey: a live name whose newest leaf an issuer
-// older than lane RH6 signed has no recorded key: Roster lists it with
+// TestRosterNamesAnUnknownKey: a live name whose newest leaf an older
+// issuer signed has no recorded key: Roster lists it with
 // none and RosterLog refuses, naming it (it renews within MachineLife).
 func TestRosterNamesAnUnknownKey(t *testing.T) {
 	r := []RosterMachine{{Machine: "web-1", Groups: []string{"web"}}}

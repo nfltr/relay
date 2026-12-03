@@ -54,7 +54,7 @@ func TestExchangeHeads(t *testing.T) {
 	}
 	c, s = &fake{g: Gossip{Head: "h", N: 3, Checkpoint: []byte("cp")}}, &fake{g: Gossip{Head: "h", N: 3}}
 	if cerr, serr := run(t, c, s, nil); cerr != nil || serr != nil || string(s.cp) != "cp" {
-		t.Fatalf("a checkpoint only the client holds (lane CHECKPOINT): %v %v, server took %q", cerr, serr, s.cp)
+		t.Fatalf("a checkpoint only the client holds: %v %v, server took %q", cerr, serr, s.cp)
 	}
 	s = &fake{g: Gossip{Head: "h", N: 3}}
 	c = &fake{g: Gossip{Head: "h4", N: 4}, lines: [][]byte{[]byte("e4")}}
@@ -100,7 +100,7 @@ func pipe(t *testing.T, server func(net.Conn) error, client func(net.Conn) error
 	return cerr, <-done
 }
 
-// TestCrossOrgExchange (lane VENDORFLOW2): between two organisations the
+// TestCrossOrgExchange: between two organisations the
 // client sends its proof and the server none of its log; the server takes
 // the proof, then checks the client: its verdict is the client's answer,
 // whether the server waited for the proof (ServeVendor) or had admitted

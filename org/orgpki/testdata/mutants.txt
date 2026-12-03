@@ -37,7 +37,7 @@ seal-to-request-key | machinekey.go | 	if rec == nil || rec.digest != hex.Encode
 seal-other-key-id | machinekey.go | 	if err := machineKeyID(c, keyID); err != nil { | 	if err := error(nil); err != nil { | TestSealOnlyToCertifiedKey
 unsigned-key | machinekey.go | 	if ipub, ok := ic.PublicKey.(ed25519.PublicKey); !ok || !ed25519.Verify(ipub, machineKeyMessage(tokenID, cert, k), k.Sig) { | 	if false { | TestA2AKeyTransferModelBindings
 any-token | machinekey.go | 	return slices.Concat(machineKeyInfo(cert, k.KeyID), []byte("\x00"+tokenID+"\x00"), k.Sealed) | 	return slices.Concat(machineKeyInfo(cert, k.KeyID), []byte("\x00\x00"), k.Sealed) | TestA2AKeyTransferModelBindings
-# The move's answer's K_m (lane CERTGAPS; nfltr spec/proverif/a2a_keytransfer.pv Move):
+# The move's answer's K_m (nfltr spec/proverif/a2a_keytransfer.pv Move):
 move-seal-any-request | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.key != orgid.KeyFingerprint(cr.PublicKey) || orgid.MachineID(c) != req.MachineID { | 	if _ = cr; rec == nil || rec.digest != hex.EncodeToString(sum[:]) { | TestSealMovedKeyOnlyForItsMove
 move-unsigned-key | machinekey.go | 	return "move." + hex.EncodeToString(sum[:]) | 	return "move." + hex.EncodeToString(sum[:0]) | TestMovedMachineOpensItsNewIDsKey
 hostcert-not-from-log | hostcert.go | 	case rec == nil || rec.digest != hex.EncodeToString(sum[:]): | 	case rec == nil && len(sum) > 0: | TestHostCertForAnotherNameRefused
@@ -63,8 +63,7 @@ crl-not-due-on-revoke | issuer.go | 		i.crlDue = true | 		_ = 0 | TestNoCRLPastT
 issuer-crl-drops-prev | issuercrl.go | 			entries = append(entries, x509.RevocationListEntry{SerialNumber: e.SerialNumber, RevocationTime: e.RevocationTime}) | 			_ = e | TestSignIssuerCRL
 issuer-crl-any-cert | issuercrl.go | 		if !c.IsCA || c.CheckSignatureFrom(root) != nil { | 		if false { | TestSignIssuerCRL
 renew-revoked-issuer | issuercrl.go | 		if e.SerialNumber.Cmp(c.SerialNumber) == 0 { | 		if e.SerialNumber == nil { | TestSignIssuerCRL
-# An app's device for a person (spec/appenrol/AppEnrol.tla, nfltr
-# docs/decisions/app-device-identity-2026-11-16.md).
+# An app's device for a person (spec/appenrol/AppEnrol.tla).
 renew-takes-attrs | issuer.go | 	der, err := i.issue(ActRenewed, rec.name, n.groups, n.machineID, n.dev, cr.PublicKey, "", sn, now) | 	der, err := i.issue(ActRenewed, rec.name, n.groups, n.machineID, Device{}, cr.PublicKey, "", sn, now) | TestDeviceTokenNamesPersonAndApp
 revoke-user-one-name | issuer.go | 				if n.dev.of(e.Person, e.App) { | 				if n.dev.of(e.Person, e.App) && n.revoked { | TestRevokePersonRevokesEveryName
 sso-skips-deny | issuer.go | 	if i.deniedDev(t.dev) { // AppEnrol.tla RevokedUserCut: a code made before the revoke | 	if false { | TestRevokePersonRevokesEveryName
@@ -80,19 +79,18 @@ signin-skips-deny | signin.go | 	if i.deniedDev(dev) { // AppEnrol.tla EnrolSSO,
 reauth-any-user | signin.go | 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user) | 		case false: | TestSignInOnlyForItsPersonNotRevoked
 signin-takes-code-key | signin.go | 		case n.authUntil.IsZero(): | 		case false: | TestSignInOnlyForItsPersonNotRevoked
 renew-ignores-auth | issuer.go | 	if !n.authUntil.IsZero() && now.After(n.authUntil) { // AppEnrol.tla Renew (mutant renew-ignores-auth) | 	if false { | TestSignInRenewalEndsWithAuthLife
-# A rebind (spec/enrol/Enrol.tla Rebind; nfltr docs/decisions/org-rebind-2026-11-17.md):
+# A rebind (spec/enrol/Enrol.tla Rebind):
 rebind-keeps-serials | issuer.go | 		sns := n.serials[:max(n.retired, n.moved)] // Enrol.tla Rebind (mutant rebind-keeps-serials); GroupMirror.tla Move (move-keeps-old-cert) | 		sns := n.serials[:n.moved] | TestRebindRetiresTheOldID
 renew-rebound | issuer.go | 	if n.isRetired(sn) { // Enrol.tla NoRenewOfRetired (mutant renew-rebound): the old machine id's disk | 	if false { | TestRebindRetiresTheOldID
 rebind-keeps-id | issuer.go | 			n.retired, n.machineID, i.crlDue = len(n.serials), e.MachineID, true | 			n.retired, i.crlDue = len(n.serials), true | TestRebindRetiresTheOldID
 rebind-reusable | issuer.go | 	if redeemed { | 	if _ = redeemed; false { | TestRebindTokenRules
-# A reissue (Enrol.tla Rebind same, ReissueRetiresOnlyExpired; nfltr
-# docs/decisions/org-reissue-2026-11-22.md): no-reissue is the code before
+# A reissue (Enrol.tla Rebind same, ReissueRetiresOnlyExpired): no-reissue is the code before
 # (the own machine id always refused: the canary machines of 2026-11-22
 # stuck); reissue-while-valid, at the token's making or its redemption.
 no-reissue | issuer.go | 	case n.machineID == machineID && !i.validUntil(n, now).IsZero(): | 	case n.machineID == machineID: | TestReissueTheCanaryState
 reissue-while-valid | issuer.go | 	case n.machineID == machineID && !i.validUntil(n, now).IsZero(): | 	case false: | TestReissueTheCanaryState
 reissue-while-valid-redeemed | issuer.go | 	if until := i.validUntil(n, now); same && !until.IsZero() { // Enrol.tla ReissueRetiresOnlyExpired (mutant reissue-while-valid) | 	if until := i.validUntil(n, now); false && same && !until.IsZero() { | TestReissueRefusedOnceTheNameRenewed
-# A move (spec/enrol/Enrol.tla Move, enrol.pv query 20; lane SEAMLESS): the
+# A move (spec/enrol/Enrol.tla Move, enrol.pv query 20): the
 # new relay machine id beside the signed renewal (the relay's to change);
 # the move policy not asked (another account's machine takes the name).
 move-id-unsigned | issuer.go | 		msg = moveMessage(req.CSR, req.MachineID) | 		msg = renewMessage(req.CSR) | TestMoveModelBindings
@@ -110,7 +108,7 @@ adopt-any-signer | restore.go | 	if i.restoredAt.IsZero() || !cur.NotBefore.Befo
 adopt-unknown-name | restore.go | 	if n == nil || n.revoked || i.deniedDev(n.dev) || orgid.MachineID(cur) != n.machineID { | 	if n == nil { | TestRestoreAdoptsNothingElse
 restore-older-than-copy | restore.go | 	if crl.Number.Int64() < i.crlNumber { | 	if false { | TestRestoreRefusals
 adopt-without-restore | restore.go | 	if i.restoredAt.IsZero() || !cur.NotBefore.Before(i.restoredAt) || cur.CheckSignatureFrom(i.cert) != nil { | 	if cur.CheckSignatureFrom(i.cert) != nil { | TestRestoreRefusals
-# Join.tla Issue (lane LOGINREDS): the join's stated relay machine id.
+# Join.tla Issue: the join's stated relay machine id.
 # bind-none is the code before (a login bundle's certificate named no id);
 # bind-unmacd binds an id the token's MAC does not cover; bind-any-account
 # binds one the move policy refuses.
@@ -144,12 +142,12 @@ admin-after-offboard | people.go | 	case !now.Before(rec.notAfter) || n.revoked 
 offboard-misses-machine | people.go | 		if n.dev.Person == person && !n.revoked { | 		if n.dev.Person == person && !n.revoked && n.machineID == "" { | TestRemovalFilesEveryMachine
 relay-not-filed | people.go | 			e.Filed = append(e.Filed, Filed{Name: name, MachineID: n.machineID}) | 			e.Filed = append(e.Filed, Filed{Name: name}) | TestRemovalFilesEveryMachine
 code-outlives-offboard | issuer.go | 	if i.deniedDev(t.dev) { // AppEnrol.tla RevokedUserCut: a code made before the revoke | 	if false { | TestRemovalFilesEveryMachine
-# The root's access policy (policy.go; lane SA3, relay-server
-# spec/GroupMirror.tla RuleApply, RuleOnlyAsked): a replay or an older one
+# The root's access policy (policy.go; the relay server's
+# GroupMirror spec RuleApply, RuleOnlyAsked): a replay or an older one
 # refused, the status carrying the one taken.
 policy-replay | policy.go | 	if p.Number <= i.policyNum { | 	if false { | TestIssuerCarriesTheRootsPolicy
 policy-not-carried | status.go | 		CRL: StatusCRL{Number: i.crlNumber, NextUpdate: i.crlNext}, Members: []StatusMember{}, Tokens: []StatusToken{}, Renewal: &req, Policy: i.policy} | 		CRL: StatusCRL{Number: i.crlNumber, NextUpdate: i.crlNext}, Members: []StatusMember{}, Tokens: []StatusToken{}, Renewal: &req} | TestIssuerCarriesTheRootsPolicy
-# Grants (lane SA4; spec/grant/Grant.tla, whose mutant each is named
+# Grants (spec/grant/Grant.tla, whose mutant each is named
 # after when it has one, and spec/proverif/svc_access.pv's BIND:svc.grant*
 # and svc.apprall): the issuer's (grant.go, issuer.go) and the serving
 # agent's check (client/orgid grant.go, verify.go), whose tests are here.
@@ -160,7 +158,7 @@ grant-no-expiry-check | ../../client/orgid/grant.go | 	case !now.Before(a.Until)
 grant-no-rev-check | ../../client/orgid/grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestGrantRevokedAndRemoved
 grant-stale-list-admits | ../../client/orgid/grant.go | 	case !now.Before(crl.next): // the issuer's deny, as for its leaf | 	case false: | TestGrantStaleListRefused
 grant-until-uncapped | ../../client/orgid/grant.go | 	until := minTime(minTime(a.Until, g.NotAfter), minTime(next, client.Until)) | 	until := minTime(a.Until, g.NotAfter); _ = next | TestGrantUntilCappedByTheCRL
-# grant-as-machine (verify.go isGrant) is equivalent since lane RH3: a grant's key is its holder's machine key, whose log entry names a machine the grant does not, so the log refuses it too (two guards).
+# grant-as-machine (verify.go isGrant) is equivalent now: a grant's key is its holder's machine key, whose log entry names a machine the grant does not, so the log refuses it too (two guards).
 issuer-no-replay-set | grant.go | 	case req.answered != "": // Grant.tla Sign: ap.id \notin used (issuer-no-replay-set, issuer-signs-denied) | 	case false: | TestGrantRefusals
 issuer-any-approver | grant.go | 	case !(owner && a.Act == GrantDeny) && !anyService && !pol.Approves(person, req.Where, req.Service): // BIND:svc.apprpol (Grant.tla issuer-any-approver) | 	case false: | TestGrantRefusals
 self-approve | grant.go | 	case !owner && req.Who == orgid.KindPerson+":"+person: // Grant.tla self-approve | 	case false: | TestGrantRefusals
@@ -168,12 +166,12 @@ approval-any-body | grant.go | 	case a.Digest != req.Digest: // BIND:svc.apprall
 dur-from-request | grant.go | 	until := now.Add(time.Duration(req.ForS) * time.Second) // Grant.tla dur-from-request: the request's, never the act's | 	until := now.Add(MaxGrantFor) | TestGrantRequestApproveAdmit
 revoke-not-listed | issuer.go | 	grantSNs := i.grantSerials(now)                                       // Grant.tla Publish: every revoked grant until it ends (RevokeBound) | 	grantSNs := []string(nil) | TestGrantRevokedAndRemoved
 removal-keeps-grants | issuer.go | 			i.grants.revokeOf(orgid.KindPerson + ":" + e.Person) // a removed person's grants (lead decision 2026-11-26) | 			_ = 0 | TestGrantRevokedAndRemoved
-removal-keeps-approvals | issuer.go | 			i.grants.revokeApprovedBy(e.Person)                  // and those they approved (lane ONEREVOKE) | 			_ = 0 | TestGrantApprovalsEndWithTheApprover
+removal-keeps-approvals | issuer.go | 			i.grants.revokeApprovedBy(e.Person)                  // and those they approved | 			_ = 0 | TestGrantApprovalsEndWithTheApprover
 revoke-by-anyone | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case pol.Number < 0: | TestGrantRevokedAndRemoved
 host-check-any-life | hostcert.go | 	case c.ValidBefore-c.ValidAfter > uint64((issueBackdate+HostLife)/time.Second): | 	case false: | TestHostCertLifeIsItsOwn
 host-no-backdate | hostcert.go | 	until := leaf.NotBefore.Add(issueBackdate + HostLife) // mutant host-life-equal | 	until := leaf.NotBefore.Add(HostLife) | TestStepAHostCertPassesTheOldCheck
 readpins-no-rules | renew.go | 	i := emptyIssuer(nil) | 	i := &Issuer{tokens: map[string]*tokenRec{}, names: map[string]*nameRec{}, certs: map[string]*certRec{}} | TestReadPinsReplaysSignInRules
-# The root's move order (relay-server spec/GroupMirror.tla Move, Sign;
+# The root's move order (the relay server's GroupMirror spec Move, Sign;
 # spec/proverif/orggroup.pv 5; group_move_test.go, orggroup_bindings_test.go).
 move-without-order | order.go | 	if !verifyRootSig(i.root, append([]byte(orderPrefix), s.Body...), s.Sig) { // BIND:group.movesig, BIND:dash.ordersig | 	if false { | TestOrgGroupModelBindings
 move-keeps-old-cert | issuer.go | 		sns := n.serials[:max(n.retired, n.moved)] // Enrol.tla Rebind (mutant rebind-keeps-serials); GroupMirror.tla Move (move-keeps-old-cert) | 		sns := n.serials[:n.retired] | TestMoveOrderRegroupsAndRevokesTheOldCertificates
@@ -189,17 +187,17 @@ act-head-any-line | people.go | 	case i.heads[a.Head] < i.rosterLine || i.heads[
 roster-line-not-moved | issuer.go | 		i.rosterLine = i.heads[i.head] | 		_ = 0 | TestPeopleModelBindings
 roster-line-not-replayed | issuer.go | 			i.rosterLine = n + 1 | 			_ = n | TestPeopleModelBindings
 # OrgMove.tla OfferAny (spec/orgmove/restore-mutants.txt): a restore takes
-# the newest of the relay's CRL and the members' (lane SECFIX2, review S8).
+# the newest of the relay's CRL and the members'.
 restore-older-crl | restore.go | 	for n, der := range append([][]byte{crlDER}, fleet...) { | 	for n, der := range [][]byte{crlDER} { | TestRestoreTakesTheFleetsNewerCRL
-# The issuer's log (lane SECFIX2, review S19): a checkpoint is the root's
+# The issuer's log: a checkpoint is the root's
 # too; a lost tail is seen against the published status's head.
 checkpoint-root-optional | audit.go | 			if !verifyRootSig(root, msg, e.RootSig) { | 			if e.RootSig != nil && !verifyRootSig(root, msg, e.RootSig) { | TestVerifyLogRefusesACheckpointWithoutTheRoot
 truncation-unseen | status.go | 	if _, ok := i.heads[st.Head]; ok || (!i.restoredAt.IsZero() && st.At.Before(i.restoredAt)) { | 	if true { | TestCheckPublishedHeadSeesALostTail
-# relay-server GroupMirror.tla Rotate (lane ROTATERULES): the rotation signs
+# the relay server's GroupMirror spec Rotate: the rotation signs
 # the held policy again under the new root, only the old root's.
 rotate-drops-rules | issuer.go | 	if pol != nil { | 	if false { | TestRotationCarriesTheRootsPolicy
 rotate-carries-unsigned | policy.go | 	p, err := orgid.VerifyPolicy(*i.policy, i.root, i.orgID) | 	var p orgid.Policy; err := json.Unmarshal(i.policy.Body, &p) | TestRotationCarriesTheRootsPolicy
-# Lane RH3: the issuer as the member log's sequencer (memberlog.go;
+# The issuer as the member log's sequencer (memberlog.go;
 # spec/onegroup/GroupIssuer.tla and spec/people/People.tla, the same names).
 append-stale | memberlog.go | 	if err := i.mlog.log.Append(line, now); err != nil { | 	if err := i.mlog.log.Merge(line); err != nil { | TestMemberLogAppendIsCompareAndSet
 leaf-unlogged-key | issuer.go | 	name, groups, dev, err := i.logGate(name, groups, dev, pub) // GroupIssuer.tla LeafLogged | 	err := error(nil) | TestLeafOnlyForLoggedKey
@@ -213,8 +211,8 @@ log-move-keeps-old-cert | memberlog.go | 		case ok && !sameGroups(a.Groups, n.gr
 issuer-any-member-approves | grant.go | 		return m.Person, orgid.ApprovesAny(st, key) | 		return m.Person, true | TestOwnerOrAdminApprovesAnyAtTheIssuer
 seal-logged-any-key | machinekey.go | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || rec.key != orgid.KeyFingerprint(cr.PublicKey) { | 	if rec == nil || rec.digest != hex.EncodeToString(sum[:]) || rec.token != "" || cr == nil { | TestSealLoggedKeyOnlyForItsEntry
 owner-revoke-refused | grant.go | 	case !owner && !anyService && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | 	case !owner && !pol.Approves(person, g.Where, g.Service) && g.Who != orgid.KindPerson+":"+person: | TestOwnerOrAdminApprovesAnyAtTheIssuer
-reissue-revoked-by-log | memberlog.go | 	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2) | 	if n := i.names[j.Machine]; false && n != nil && n.revoked { | TestRedeemUnderARevokedNameRefused
-# Cross-organisation requests at the issuer (lane VENDORFLOW3; nfltr decision record vendor-access-2026-11-30).
+reissue-revoked-by-log | memberlog.go | 	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent | 	if n := i.names[j.Machine]; false && n != nil && n.revoked { | TestRedeemUnderARevokedNameRefused
+# Cross-organisation requests at the issuer.
 xg-issuer-own-org | crossgrant.go | 	case i.held() && i.mlog.log.Org() == a.VOrg: | 	case false: | TestCrossGrantRefusals
 xg-issuer-no-rate-limit | crossgrant.go | 	case open >= MaxCrossRequests: | 	case false: | TestCrossGrantRefusals
 xg-issuer-member-approval | crossgrant.go | 	case a.VOrg == "": | 	case false: | TestCrossGrantRefusals
@@ -223,7 +221,7 @@ xg-issuer-no-rec | crossgrant.go | 	case a.Rec != orgid.RecSessions: | 	case fal
 xg-issuer-no-life-cap | crossgrant.go | 	case a.Until.Sub(a.At) > orgid.MaxCrossGrantLife: | 	case false: | TestCrossGrantRefusals
 xg-issuer-any-who | crossgrant.go | 	case a.Who != req.Who || a.Where != req.Where || a.Service != req.Service: | 	case a.Where != req.Where || a.Service != req.Service: | TestCrossGrantApproveGroup
 xg-issuer-any-who | grant.go | 	case a.Act == GrantApprove && (a.Who != "" && a.Who != req.Who || a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | 	case a.Act == GrantApprove && (a.Where != "" && a.Where != req.Where || a.Service != "" && a.Service != req.Service): | TestCrossGrantApproveGroup
-# A revoke by request (lane APPROVEDR; nfltr spec/phoneapprove RevokeTakes:
+# A revoke by request (nfltr spec/phoneapprove RevokeTakes:
 # revoke-loses-race, carry-after-revoke).
 revoke-loses-race | grant.go | 			for _, sn := range g.carriers(ge.ID) { | 			for _, sn := range g.carriers(ge.ID)[:0] { | TestPasskeyRevokesRequest
 carry-after-revoke | grant.go | 				r.answered, r.by = "revoked", e.Actor | 				_ = e.Actor | TestPasskeyRevokesRequest

@@ -81,8 +81,8 @@ func closeAfterTail(t *testing.T, st *ackRelayStream, c net.Conn) <-chan error {
 
 // An accepted conn's Close on a gRPC stream returns once the relay
 // reported its end delivered (dataplane.EndDoneFrame), never at the
-// relay's receipt (lane ENDGRPC finding 4: it returned at once;
-// relay-core spec/AgentLink.tla DoneTruth, mutant done-on-receipt).
+// relay's receipt (it returned at once; relay-core
+// spec/AgentLink.tla DoneTruth, mutant done-on-receipt).
 func TestQueueConnCloseOnGRPCWaitsForEndDone(t *testing.T) {
 	st, c := endDoneSession(t)
 	closed := closeAfterTail(t, st, c)

@@ -3,13 +3,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # check-grepq.sh: no early-exit consumer at the end of a pipe in a script
 # that runs under pipefail. Identical in nfltr, hosted, link, relay,
-# relay-core and relay-server (nfltr's copy is the source; change it there,
+# relay-core and the relay server (nfltr's copy is the source; change it there,
 # then copy it unchanged).
 #
 # Under `set -o pipefail`, `producer | grep -q X` reads "not found" when grep
 # exits on its first match and the producer's next write dies of SIGPIPE
 # (exit 141): a race with the producer's write pattern and the machine's load
-# (lane BOXDASH: hosted's monitoring.sh deleted a wanted uptime check 47 times
+# (a monitoring script deleted a wanted uptime check 47 times
 # in 48,000 under load). `| grep -m N` and `| head` exit early the same way.
 # Read all of the input instead:
 #   producer | grep -q X        ->  producer | grep X >/dev/null

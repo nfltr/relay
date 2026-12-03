@@ -64,7 +64,7 @@ func newOrgConfig(t *testing.T) (string, string) {
 		t.Fatal(err)
 	}
 	_, r2, _ := ed25519.GenerateKey(rand.Reader)
-	g, err := orgpki.MemberLogGenesis(rk, id, "org", [2]crypto.PublicKey{rec.Public(), r2.Public()}, t0) // the member log the issuer sequences (lane RH3)
+	g, err := orgpki.MemberLogGenesis(rk, id, "org", [2]crypto.PublicKey{rec.Public(), r2.Public()}, t0) // the member log the issuer sequences
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -157,7 +157,7 @@ func TestMoveRoundTrip(t *testing.T) {
 	if _, err := iss.CRL(t0); err != nil {
 		t.Fatal(err)
 	}
-	if len(iss.MemberLog()) != 1 { // the moved issuer sequences the member log it carried (lane RH3)
+	if len(iss.MemberLog()) != 1 { // the moved issuer sequences the member log it carried
 		t.Fatalf("the moved issuer holds %d member-log entries, want the genesis", len(iss.MemberLog()))
 	}
 	if n, _ := iss.LastCRL(); n != 2 {

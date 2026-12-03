@@ -108,7 +108,7 @@ func TestAgentLinkNativeAnswers(t *testing.T) {
 	}
 }
 
-// TestAgentLinkQUICEndAckInterop (lane ENDACKTRUTH): the agent offers
+// TestAgentLinkQUICEndAckInterop: the agent offers
 // quiclink.ALPNEndAck first: a relay that offers it too negotiates it
 // (its sessions acknowledge their ends), an older relay
 // (dataplane.AgentLinkALPNs, peerlink-chain first) keeps peerlink-chain;

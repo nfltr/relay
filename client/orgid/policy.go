@@ -3,16 +3,14 @@
 
 package orgid
 
-// The organisation's access rules (nfltr docs/decisions/service-access-2026-11-25.md
-// "2. Policy"; relay-server spec/GroupMirror.tla PeerRuleAdmits,
-// PeerRuleStaleBound; spec/proverif/svc_access.pv query 4,
-// BIND:svc.rulesig, BIND:svc.apprpol): who may use which service, and who
-// approves access to it, as the root signed them (`nfltr access allow` on
-// the root's machine). The issuer carries the root's newest policy in its
-// signed status, so the relay can withhold or replay one only within the
-// status's life (TakeStatus): it can forge none. The serving agent's check
-// is an exact match of the client's certified principal against the
-// rules: no expression language.
+// The organisation's access rules (the relay server's GroupMirror spec
+// PeerRuleAdmits, PeerRuleStaleBound; spec/proverif/svc_access.pv query 4,
+// BIND:svc.rulesig, BIND:svc.apprpol): who may use which service, and who approves
+// access to it, as the root signed them (`nfltr access allow` on the root's
+// machine). The issuer carries the root's newest policy in its signed status, so the
+// relay can withhold or replay one only within the status's life (TakeStatus): it
+// can forge none. The serving agent's check is an exact match of the client's
+// certified principal against the rules: no expression language.
 
 import (
 	"crypto/ecdsa"

@@ -46,14 +46,14 @@ func endMethod(c net.Conn, m string) (func() error, bool) {
 	}
 }
 
-// TestSessionWrappersPassTheEndOn (lane ENDTRACE): every net.Conn wrapper
+// TestSessionWrappersPassTheEndOn: every net.Conn wrapper
 // of the relay client that sits over a link session (or a pathswitch
 // stream over one) has exactly the end methods its session has and passes
 // each on: tlsend finds a link session's half close, its end
 // acknowledgement and its reset through it, and a wrapper hiding one
-// turns them into a whole close (nf1.AnswerConn before lane PIPERESET:
-// Close sent no FIN, Reset was a clean close; detachTap before lane
-// ENDTRACE: an anonymous session's Reset was psConn's clean Close), while
+// turns them into a whole close (nf1.AnswerConn once:
+// Close sent no FIN, Reset was a clean close; detachTap once:
+// an anonymous session's Reset was psConn's clean Close), while
 // one claiming an end its session lacks breaks tlsend's direct-path
 // exemption (a CloseWriteSync over a direct path's conn: Close waits
 // EndBound). Not here: wrappers that embed a concrete type (nf1's conn,

@@ -22,13 +22,12 @@
 \* since: Rotate), as a running machine takes a rotation; never an
 \* attacker's root (Evil, signed by another key), and never one older than
 \* the root the token was made under (generation TokGen: the token names
-\* its NotBefore; lane SECFIX, review S9). The relay hands any root the
+\* its NotBefore, review S9). The relay hands any root the
 \* owner ever made (a superseded one too) or Evil.
 \* The attacker may also hold the token (it leaked: Other) and the
 \* machine's join key once a renewal retired it (Renew, then ReplayOld).
 \*
-\* The relay machine id (lane LOGINREDS; nfltr
-\* docs/decisions/machine-pair-read-2026-11-20.md "LOGINREDS"): a login
+\* The relay machine id: a login
 \* bundle's token names no relay machine id (it is minted before the
 \* machine exists), so the join states its own, under the token's MAC
 \* (orgpki.EnrolRequest MachineID, MachineMAC; BIND:enrol.id); the issuer
@@ -108,7 +107,7 @@ Init ==
 \* (TokGen) exactly, a rotation since the pins were made refused (a new
 \* sign-in link names the new root); mutant signin-any-recovery takes any
 \* root the pinned recovery key certifies, an older one too (the code
-\* before; lane SECFIX2, review S9).
+\* before, review S9).
 Trusts(g) ==
     IF SignIn /\ Mutant # "signin-any-recovery" THEN g = TokGen ELSE
     \/ /\ \/ g = 1
@@ -257,7 +256,7 @@ Relabel ==
 \* superseded one, whose keys it may hold (why the owner rotated), with a
 \* certificate of its own under it. A token join takes only an answer
 \* under the token's MAC (orgpki.Answer TokenMAC, which the relay cannot
-\* make without the token: lane SECFIX2, review S9), so the forgery needs
+\* make without the token), so the forgery needs
 \* the token (Other) or mutant answer-unmacd (the code before); a root
 \* superseded after the token was made is then refused too, the
 \* issuer's real answer failing its chain check. A sign-in names no

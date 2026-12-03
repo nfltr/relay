@@ -34,7 +34,7 @@ a2a_machine sess,drop-role TTTTTTFTTTTTTTTFTTFFFFFFTTFF
 # (9; 7, 8 not proved), F2 (the end in the clear) fails the authenticated end (10).
 a2a_machine one-key TTTTTTT?TTTTTTTT?TFFFTTTTFFT
 a2a_machine clear-end TTTTTTTTTFTTTTTTTFFFFTTTTTFT
-# Sessions (lane A2ASESS): every query holds with calls resumed; each
+# Sessions: every query holds with calls resumed; each
 # mutant fails its query: sess-unbound 14, txn-unbound 9 and 16-18,
 # survive-revoke 13, counter-reset 15.
 a2a_machine sess TTTTTTTTTTTTTTTTTTFFFFFFTTFF full
@@ -52,21 +52,20 @@ a2a_machine sess,clear-header TTTTTTTTTTTTTTTTTTFFFFFFFTFF
 a2a_machine mach-resp-clear TTTTTTTTTTTTTTTTTTFFFTTTTFTT
 a2a_machine sess,mach-resp-clear TTTTTTTTTTTTTTTTTTFFFFFFTFTT
 #
-# Part 3: deleted (p2p_e2e, lane P2PDEL).
+# Part 3: deleted (p2p_e2e).
 #
 # Part 4: TCP sessions end to end encrypted, organisation mode, the only
-# mode (e2ee_tcp; queries in README "e2ee_tcp.pv"; pins deleted, lane
-# ORGCUT). Each check is its own mutant, the client's (1-5) and the
+# mode (e2ee_tcp; queries in README "e2ee_tcp.pv"; pins deleted). Each check is its own mutant, the client's (1-5) and the
 # service's (6-10) apart; the downgrade mutants are a mode that falls back:
 # the client to plain on the relay's word (1), the service to a client
 # without an organisation certificate (6, 7). relay-names-target(-with-
 # forward): the plaintext to a target the relay names (E2EEPROOF finding 1;
-# 1). The ends (CLAIMS-A Q5, lane TCPRESET): a raw end taken as a clean
+# 1). The ends (CLAIMS-A Q5): a raw end taken as a clean
 # end, either side (11, 12); a reset sent as close_notify, at the agent
-# (13) or the client (14). Direct paths (lane DIRECTPATH, 21-26, a design
+# (13) or the client (14). Direct paths (21-26, a design
 # before code): the agent's checks of the session's client also guard 23
 # (a client the agent admits wrongly holds the session's key, so binds a
-# direct connection to it). Re-attach (lane DIRECTPATH2, gap G2, 27-29): a
+# direct connection to it). Re-attach (gap G2, 27-29): a
 # client mutant that takes the relay's certificate gives it the session's
 # key, so the re-attached bytes too (28); an agent mutant that admits the
 # relay's client lets it attach its own session (27).
@@ -89,7 +88,7 @@ e2ee_tcp clear-end TTTTTTTTTTFTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
 e2ee_tcp agent-clear-end TTTTTTTTTTTFTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
 e2ee_tcp abort-as-close TTTTTTTTTTTTFTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
 e2ee_tcp client-abort-as-close TTTTTTTTTTTTTFFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
-# Direct paths (lane DIRECTPATH): the answer at the relay's address taken
+# Direct paths: the answer at the relay's address taken
 # without the certificate check (21, 24; with direct-no-token too, 22), the
 # agent's token unchecked at the client (22), tokens without the QUIC key
 # (alone: the certificate check holds; without it a relay in the middle,
@@ -106,8 +105,7 @@ e2ee_tcp agent-direct-no-token TTTTTTTTTTTTTTFFFFFFTTFTFFTTFTTTTFFTFTFFFTFTTTTTF
 # relayed OPEN as ep3's and the agent attaches (27), yet the bytes stay
 # secret (28 holds): a replay is denial only.
 e2ee_tcp token-no-epoch TTTTTTTTTTTTTTFFFFFFTTTTFFFTFTTTTFFTFTTFFTFTTTTTFF
-# Services by name (lane SVCBIND, 30-35; nfltr
-# docs/decisions/service-discovery-2026-11-12.md section 4): the client
+# Services by name (30-35): the client
 # ignoring the negotiated ALPN protocol lets the relay rewrite its offer and
 # route web/pg to web's vault (33), and pg@db to vault as a machine dial
 # (31); the agent taking any offer serves the service the open names (31,
@@ -120,14 +118,14 @@ e2ee_tcp client-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFFTTTTTFF
 e2ee_tcp agent-no-alpn-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTFFFTFTTFFFFTTTFFFF
 e2ee_tcp group-dial-no-group-check TTTTTTTTTTTTTTFFFFFFFFTFFFTTFFTFTFFTFTTFFTFTTTTTFF
 e2ee_tcp agent-no-publish-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTFTTFFTFTTFFTFTTTTFFF
-# Direct paths under a group dial (lane DIRECTGROUP, 36-37): the group's
+# Direct paths under a group dial (36-37): the group's
 # check on the direct answer instead of the session's machine holds alone
 # (the tokens bind the session); with the agent's token unchecked too the
 # relay moves the session's direct path to another instance, mal (36). The
 # certificate check off fails 36 with every direct-no-cert-check line.
 e2ee_tcp group-direct-no-name-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFTTTTTFF
 e2ee_tcp group-direct-no-name-check,direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTTFTTTTFFFFTTFFTFTTTTTFF
-# Datagram services (lane UDP1, queries 38-43): a direct datagram is secret
+# Datagram services (queries 38-43): a direct datagram is secret
 # wherever a machine dial's direct path is (38 fails with its 21; the group
 # dial sends none) and handed only to its own session (39 fails with 23,
 # and with direct-no-cert-check, whose direct key leaks). The kind:
@@ -137,7 +135,7 @@ e2ee_tcp group-direct-no-name-check,direct-no-token TTTTTTTTTTTTTTFFFFFFTFTTFFTT
 # agent fails 42 alone, a datagram taken on an unbound connection 39 alone.
 e2ee_tcp agent-ignores-kind TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFFFTTTTTFF
 e2ee_tcp dgram-tag-unbound TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTFFFTFTTTTTFF
-# The relay resolves the name at the open (lane CATOPEN3, BIND:org.open):
+# The relay resolves the name at the open (org.open):
 # the name-resolving client checks where by the negotiated form.
 e2ee_tcp open-client-no-name-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFFFFTTFF
 e2ee_tcp open-client-no-group-check TTTTTTTTTTTTTTFFFFFFTTTTFFTTFTTTTFFTFTTFFTFFFFTTFF
@@ -161,13 +159,12 @@ cap_address pin-unkeyed TTTTTTTTTFFFFFTTTTFFTTFFTFTF
 cap_address downgrade-plain FTTTTTTTFTFFFFTTTTFFTTFFTFTF
 cap_address proof-unbound TTTTTTTTTTFFFFTTTTFFTTFFTFTF
 cap_address client-no-pin-check,proof-unbound FFFFFFTTTTFFFFFFFFFFFFFFTFTF
-# Direct paths (lane NF1DIRECT, queries 15-20): a hint the record does not
+# Direct paths (queries 15-20): a hint the record does not
 # cover fails only 7 and the kind's 25 (the client frames or not; the direct queries hold:
 # a forged hint is a refusal or a relayed session, never a wrong peer); the
 # direct key unpinned fails 16 alone (the transcript-bound tokens still
 # refuse a middle) and 15-18 with the tokens unbound from the QUIC exporter,
-# which alone holds (the pin keeps the middle out). Datagrams (lane NF1UDP,
-# queries 21-24): secret on the direct connection wherever 15 holds;
+# which alone holds (the pin keeps the middle out). Datagrams (queries 21-24): secret on the direct connection wherever 15 holds;
 # handed to a session only on a connection bound to it (22) wherever 18
 # holds, and failed alone by dgram-tag-unbound.
 cap_address hint-unbound TTTTTTFTTTFFFFTTTTFFTTFFFFTF
@@ -177,12 +174,12 @@ cap_address nf1-direct-no-token TTTTTTTTTTFFFFTTFTFFTTFFTFTF
 cap_address nf1-agent-no-token TTTTTTTTTTFFFFTTTFFFTFFFTFTF
 cap_address dgram-tag-unbound TTTTTTTTTTFFFFTTTTFFTFFFTFTF
 cap_address direct-no-pin-check,nf1-token-unbound TTTTTTTTTTFFFFFFFFFFFFFFTFTF
-# The kind (lane UDP1, queries 25-26): a client takes an answer only for
+# The kind (queries 25-26): a client takes an answer only for
 # the kind the record carries; the kind unchecked, or taken from the answer
 # frame, fails 25 alone (hint-unbound and rendezvous-any-key fail it too).
 cap_address client-no-kind-check TTTTTTTTTTFFFFTTTTFFTTFFFFTF
 cap_address hint-unbound-u1 TTTTTTTTTTFFFFTTTTFFTTFFFFTF
-# Registration (lane NF1RISKS, queries 27, 28): a declaration of A1's rid
+# Registration (queries 27, 28): a declaration of A1's rid
 # from anyone but the server is taken once R skips the rid's binding to the
 # key, takes the rendezvous record as the proof, or skips the signature.
 cap_address rid-unbound TTTTTTTTTTFFFFTTTTFFTTFFTFFF
@@ -206,20 +203,20 @@ enrol no-group-check TTTTTTFTTTTFFFFFFFFTFTFF
 enrol rotate-by-primary TTTTTTTFFTTFFFFFFFFTFTFF
 enrol keep-old-root TTTTTTTTFTTFFFFFFFFTFTFF
 enrol reissue-any-key TTTTTTTTTFTFFFFFFFFTFTFF
-# a rebind token naming another name than its own (lane REBIND): the
+# a rebind token naming another name than its own: the
 # attacker moves web (2) and the revoked lost (4) with mallory's leaked one.
 enrol rebind-any-name TFTFTTTTTTFFFFFFFFFFFTFF
-# a move (lane SEAMLESS) whose new relay machine id sits beside the signed
+# a move whose new relay machine id sits beside the signed
 # renewal: the relay moves web to an id of its own (20). Every mutant that
 # hands the attacker a key of web fails 20 too (it then signs a move).
 enrol move-id-unsigned TTTTTTTTTTTFFFFFFFFFFTFF
-# a join's relay machine id beside the token's HMAC (lane LOGINREDS): the
+# a join's relay machine id beside the token's HMAC: the
 # relay binds web to an id of its own (22). name-from-request and
 # token-in-request fail 22 too: the attacker redeems web's name itself.
 enrol bind-id-unmacd TTTTTTTTTTTFFFFFFFFTFFFF
-# a renewal asked again (lane CANARYCERT, 24 its witness) answered for any
+# a renewal asked again (24 its witness) answered for any
 # key: the old disk's rotated-out key renews web (2, and 20: it then signs a
-# move); lane REISSUE's rejected zero-action recovery the same way: the
+# move); the rejected zero-action recovery the same way: the
 # relay withholds web's renewal from its newer certificate.
 enrol repeat-any-key TFTTTTTTTTTFFFFFFFFFFTFF
 enrol reissue-unpresented TFTTTTTTTTTFFFFFFFFFFTFF
@@ -233,7 +230,7 @@ orgmove unsigned-request TTTFTTFF
 orgmove answer-unbound TTTFTFTF
 #
 # Part 6: an nf1 address in a browser (browser_peer; a design, no code
-# yet, nfltr docs/decisions/browser-peer-2026-11-16.md; queries in README
+# yet; queries in README
 # "browser_peer.pv"). Every query holds; each mutant fails the ones it
 # targets. hosted-page: the relay's origin serves the code, so 1-4 (and
 # 5, 7) fail; fragment-sent: the visitor's own sessions stay secret (1, 2
@@ -250,7 +247,7 @@ browser_peer dc-no-proof TTFTFFFTFFFF
 browser_peer signal-before-admit TTTTTTTFFFFF
 #
 # Part 7: an nf1 address served with no account, direct only (nf1_anon;
-# a design, lane NF1ANON). Every query holds; each mutant fails the ones it targets
+# a design). Every query holds; each mutant fails the ones it targets
 # (README "nf1_anon.pv").
 nf1_anon - TTTTTTTTTTFFFFF
 nf1_anon cands-in-answer TFTTTTTTTTFFFFF
@@ -271,7 +268,7 @@ orghosted any-member-commands TTTTFTTTFFFF
 orghosted service-key-certifies TTTTTTFTFFFF
 orghosted ignore-root-crl TTTTTTTFFFFF
 #
-# app_enrol (nfltr docs/decisions/app-device-identity-2026-11-16.md): an
+# app_enrol: an
 # app's device enrolled for a person by sign-in (OIDC code + PKCE, the
 # nonce committing both keys) or by an admin code. 1-4 hold; 5-8 are
 # witnesses (8: a leaked code enrols its own person and app once, the
@@ -284,8 +281,7 @@ app_enrol user-from-request FFFTFFFF
 app_enrol renew-takes-attrs FFFFFFFF
 app_enrol no-app-check TTFTFFFF
 #
-# orgdash.pv: the organisation in the dashboard (nfltr
-# docs/decisions/org-dashboard-2026-11-21.md). 1 status signed, 2 witness,
+# orgdash.pv: the organisation in the dashboard. 1 status signed, 2 witness,
 # 3 revoke only as asked, 4 witness, 5 renewal only the root's, 6 approval
 # only for a Renew pressed, 7 witness, 8-9 keys stay.
 orgdash - TFTFTTFTT
@@ -296,8 +292,7 @@ orgdash order-by-name TFFFTTFTT
 orgdash no-owner-gate TFFFTFFTT
 orgdash renew-without-root TFTFFTFTT
 #
-# orggroup.pv: one set of groups (nfltr docs/decisions/one-group-2026-11-25.md;
-# a design, lane ONEGROUP). 1 the relay's mirror takes only a placed
+# orggroup.pv: one set of groups (a design). 1 the relay's mirror takes only a placed
 # membership, 2 witness, 3 a peer admits only a placed one, 4 witness, 5 the
 # issuer places only by the owner's token or order, 6 witness, 7-8 keys stay.
 orggroup - TFTFTFTT
@@ -307,7 +302,7 @@ orggroup relay-only-move TFTFFFTT
 orggroup no-owner-gate TFTFFFTT
 #
 # Part 8: decrypt each byte once on a direct path (direct_once; a design,
-# no code yet: nfltr docs/decisions/direct-once-2026-11-22.md; queries in
+# no code yet; queries in
 # README "direct_once.pv"). 1-2 secrecy both ways, 3-4 each frame its
 # peer's at its offset in its session, 5 admission, 6-7 channel binding,
 # 8 no plain, 9 direct key, 10 no nonce reuse, 11-16 witnesses (each epoch,
@@ -325,8 +320,7 @@ direct_once token-no-session TFFFTFFTTTFFFFFF
 direct_once reattach-key-reuse TTTTTTTTTFFFFFFF
 direct_once pos-unbound TTFFTTTTTTFFFFFF
 #
-# people.pv: the people layer (org/orgpki people.go: nfltr
-# docs/decisions/people-layer-2026-11-25.md; queries in README
+# people.pv: the people layer (org/orgpki people.go; queries in README
 # "people.pv"). 1-2 a person's certificate is their own device's key,
 # with the IdP and the relay the attacker's (the residual: an admin the
 # attacker holds), 3-5 only the owner makes an admin, 6 an offboard is
@@ -334,7 +328,7 @@ direct_once pos-unbound TTFFTTTTTTFFFFFF
 # 9-13 witnesses (12: phase 1 is live; 13: a leaked invite's residual).
 # no-deny and admin-after-offboard read ? (not proved): ProVerif finds the
 # derivation in phase 1 but not the trace.
-# Since lane PEOPLE2 (the invite a signature key, its public key in the
+# Now (the invite a signature key, its public key in the
 # invite act) a mutant that gives an insider admin power also lets it
 # invite bob (2) or an admin (4) to the attacker's key: the old model's
 # invite sealed to pk(skIss), which it never published, hid that.
@@ -350,14 +344,14 @@ people no-deny ?TTTTT?TFFFFFT
 people admin-after-offboard TFTTTTTFFFFFFF
 people act-no-head TTTTTTTTFFF?FF
 #
-# svc_access (nfltr docs/decisions/service-access-2026-11-25.md; a design,
+# svc_access (a design,
 # no code yet; queries in README "svc_access.pv"): 1 admission only by a
 # grant the issuer signed for that principal and service, 2 the grant is
 # what the authorised approver approved, 3 an admitted bob is bob, 4 a rule
 # only as the root signed it for the certified group, 5-6 the identity an
 # app takes (loopback, assertion) is an admitted session's certified name
 # and group, 7 an audit record the issuer takes as h's is h's agent's
-# (lane SA5), 8-12 witnesses. Each mutant fails the queries it targets.
+# 8-12 witnesses. Each mutant fails the queries it targets.
 svc_access - TTTTTTTFFFFF
 svc_access policy-unsigned TFTTTTTFFFFF
 svc_access approval-unbound TFTTTTTFFFFF
@@ -372,15 +366,15 @@ svc_access app-on-network TTTTFTTFFFFF
 svc_access audit-any-key TTTTTTFFFFFF
 svc_access audit-machine-unbound TTTTTTFFFFFF
 #
-# rootheld (nfltr docs/decisions/root-held-membership-2026-11-28.md; a
+# rootheld (a
 # design, no code yet; queries in README "rootheld.pv"): the attacker owns
 # the relay AND the issuer. 1 admission by a rule only for a key a
 # delegated signer enrolled, by a root rule; 2 by a grant only what an
 # approver the root named approved; 3-4 an admitted session is its key
 # holder's; 5 its secret is not the attacker's; 6-8 witnesses; 9 a
 # checkpoint taken is one the root or a delegated admin signed, every
-# field (lane CHECKPOINT); 10 its witness; 11 an admin's approval admits
-# (lane ADMINANY2; the owner's own machine is an admin). Each mutant fails the queries it
+# field; 10 its witness; 11 an admin's approval admits
+# (the owner's own machine is an admin). Each mutant fails the queries it
 # targets.
 rootheld - TTTTTFFFTFF
 rootheld issuer-member FTFTFFFFTFF
@@ -391,8 +385,7 @@ rootheld cp-issuer TTTTTFFFFFF
 rootheld cp-at-unbound TTTTTFFFFFF
 rootheld admin-unchecked TFTTTFFFTFF
 #
-# crossgrant (nfltr docs/decisions/vendor-access-2026-11-30.md, lane
-# VENDORFLOW; a design, no code yet): a vendor's engineer on a customer's
+# crossgrant (a design, no code yet): a vendor's engineer on a customer's
 # cross-organisation grant; the attacker owns both relays, both issuers
 # and an organisation of its own. 1 admission only on a grant the
 # customer's root or a named approver signed, every field; 2 on a grant

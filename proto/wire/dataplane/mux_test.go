@@ -228,7 +228,7 @@ func TestUpgrade(t *testing.T) {
 		t.Fatalf("a relay that answers 400: %v, want NoUpgradeError", err)
 	}
 	// a refusal's typed answer (relay-core relaystatus.WriteHTTP) is kept
-	// for the client to read its reason, bounded (lane REFUSALWHY2)
+	// for the client to read its reason, bounded
 	nc, _ = serve("HTTP/1.1 401 Unauthorized\r\nContent-Type: application/json\r\nContent-Length: 5\r\n\r\n{\"a\"}")
 	if _, _, err := Upgrade(context.Background(), nc, "relay:443", "key", testWindow); !errors.As(err, &nu) || nu.Status != 401 || nu.Body != `{"a"}` {
 		t.Fatalf("a relay that answers 401 with a body: %v, want NoUpgradeError with it", err)

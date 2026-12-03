@@ -18,21 +18,21 @@ import (
 // client's TestEveryModelBindingHasARow exempt these ids, and each fails
 // once a pending id has a row, so the list cannot go stale.
 var Pending = map[string]string{
-	// spec/proverif/orggroup.pv (lane ONEGROUP): group.movesig and
-	// group.ou since lane ONEGROUP-C1 (org/orgpki TestOrgGroupModelBindings);
-	// the pin's row comes with relay-server's mirror.
-	"group.pin": "ONEGROUP-C2: relay-server org_status root pin",
-	// spec/proverif/svc_access.pv (a design, lane SERVICEACCESS): the rows
-	// come with its code lanes (nfltr docs/decisions/service-access-2026-11-25.md):
-	// svc.hdrwho and svc.aud since lane SA2, svc.rulesig and svc.apprpol
-	// since lane SA3, the grant ids since lane SA4.
-	// spec/proverif/rootheld.pv (a design, lane ROOTHELD): the rows come
-	// with its code lanes (nfltr docs/decisions/root-held-membership-2026-11-28.md):
-	// the member log's since lane RH1 (rh.dlgroot, rh.notissuer: client/orglog
-	// TestRootHeldModelBindings), the verifier's since lane RH2
+	// spec/proverif/orggroup.pv: group.movesig and
+	// group.ou have rows (org/orgpki TestOrgGroupModelBindings);
+	// the pin's row comes with the relay server's mirror.
+	"group.pin": "the relay server's org_status root pin",
+	// spec/proverif/svc_access.pv (a design): the rows
+	// come with its code lanes:
+	// svc.hdrwho and svc.aud with the access-service code, svc.rulesig and svc.apprpol
+	// and the grant ids likewise.
+	// spec/proverif/rootheld.pv (a design): the rows come
+	// with its code lanes:
+	// the member log's (rh.dlgroot, rh.notissuer: client/orglog
+	// TestRootHeldModelBindings), the verifier's
 	// (client/orgid TestRootHeldVerifierModelBindings).
-	// spec/proverif/crossgrant.pv (lane VENDORFLOW): its rows since lane
-	// VENDORFLOW2 (client/orgid TestCrossGrantModelBindings).
+	// spec/proverif/crossgrant.pv: its rows are in
+	// client/orgid TestCrossGrantModelBindings.
 }
 
 // Check compares the BIND ids model (a model's source) declares that id

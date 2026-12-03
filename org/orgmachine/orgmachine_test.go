@@ -33,7 +33,7 @@ import (
 
 // allowDB is the organisation's access rules of these tests: group db may
 // use every service of the machines of groups web and db (what an
-// allow_group db service admitted before lane SA3).
+// allow_group db service admitted before the access policy).
 func allowDB(t *testing.T, o *orgmachinetest.Org, now time.Time) {
 	t.Helper()
 	o.Allow(t, now, orgid.Rule{Who: "group:db", Where: "group:web", Service: orgid.AnyService},
@@ -259,7 +259,7 @@ func TestInstallRefusesAnotherKey(t *testing.T) {
 	o.Enrol(t, dir, "web", now, "web")
 	m := open(t, dir)
 	cur, mine := m.Current()
-	old := o.Enrol(t, filepath.Join(t.TempDir(), "web-2"), "web-2", now, "web").Raw // a genuine certificate of another key (renewals keep theirs: lane RH3)
+	old := o.Enrol(t, filepath.Join(t.TempDir(), "web-2"), "web-2", now, "web").Raw // a genuine certificate of another key (renewals keep theirs)
 	unlock, err := m.LockRenewal()
 	if err != nil {
 		t.Fatal(err)
@@ -288,7 +288,7 @@ func TestInstallChecksHostCert(t *testing.T) {
 	other := o.Enrol(t, filepath.Join(t.TempDir(), "db"), "db", now, "db")
 	m := open(t, dir)
 	cur, curKey := m.Current()
-	key, err := curKey, error(nil) // a renewal keeps the key the member log admits (lane RH3)
+	key, err := curKey, error(nil) // a renewal keeps the key the member log admits
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -374,7 +374,7 @@ func TestOrgClientTLSHasNoTickets(t *testing.T) {
 }
 
 // A serving machine admits a client by the organisation's access rules
-// (lane SA3; relay-server spec/GroupMirror.tla PeerRuleAdmits): none, no
+// (the relay server's GroupMirror spec PeerRuleAdmits): none, no
 // session; a rule for one service admits that one only, and a client whose
 // group bears the service's name is no principal of it (the removed
 // allow_group check); the status another process took (status.json) is
@@ -435,7 +435,7 @@ func TestMachineAdmitsByTheRules(t *testing.T) {
 		t.Error("the same status taken twice")
 	}
 	// Kept whole: a new process takes it (marks.json alone would only
-	// refuse the older file, admitting no one; lane SECFIX).
+	// refuse the older file, admitting no one).
 	if got, _ := os.ReadFile(filepath.Join(d, "web", orgmachine.StatusFile)); !bytes.Equal(got, msg) {
 		t.Error("status.json is not the status taken")
 	}
@@ -447,8 +447,8 @@ func TestMachineAdmitsByTheRules(t *testing.T) {
 	}
 }
 
-// The access rules end with the root that signed them (lane SECFIX, review
-// S5; relay-server spec/GroupMirror.tla RulesFollowRotation): a rotation
+// The access rules end with the root that signed them (review
+// S5; the relay server's GroupMirror spec RulesFollowRotation): a rotation
 // drops status.json, so no process of the machine takes the old root's
 // rules again (client/orgid TestAccessRulesEndAtRootRotation: they admit no
 // one under the new root).
@@ -475,7 +475,7 @@ func TestMachineRulesEndAtRootRotation(t *testing.T) {
 }
 
 // A fresh process takes no list older than the newest the machine took
-// (orgid.MarksFile; lane SECFIX, review S10): crl.der put back to an
+// (orgid.MarksFile): crl.der put back to an
 // older one (a backup, another process) leaves a revoked client refused.
 func TestMachineMarksHoldAcrossARestart(t *testing.T) {
 	now := time.Now()
@@ -544,7 +544,7 @@ func TestRenewDueAtTheHostCertsHalfLife(t *testing.T) {
 
 // Install refuses the certificate the machine holds and one that ends
 // before it (an old answer the relay hands back under a new request's id:
-// under a member log a renewal keeps its key, lane RH3), and installs a
+// under a member log a renewal keeps its key), and installs a
 // newer one.
 func TestInstallRefusesAnOldAnswer(t *testing.T) {
 	now := time.Now()

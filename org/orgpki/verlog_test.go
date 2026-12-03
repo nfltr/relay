@@ -16,7 +16,7 @@ import (
 
 // verLog is the member log a test's verifier holds when the issuer
 // sequences none (its token enrolments): the test's root signs what each
-// leaf names (lane RH3: a machine without a log admits no one).
+// leaf names (a machine without a log admits no one).
 type verLog struct {
 	log *orglog.Log
 	org string
@@ -69,7 +69,7 @@ func (o *org) admit(t *testing.T, c *x509.Certificate) {
 }
 
 // checkpoint gives v the root's checkpoint of l's head, signed an hour
-// before the test runs (lane CHECKPOINT: a machine with none admits no one).
+// before the test runs (a machine with none admits no one).
 func (l *verLog) checkpoint(t *testing.T, v *orgid.Verifier, root crypto.Signer) {
 	t.Helper()
 	line, err := orglog.SignCheckpoint(root, orglog.NewCheckpoint(l.log, nil, time.Now().Add(-time.Hour).Truncate(time.Second)))

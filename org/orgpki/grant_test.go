@@ -83,7 +83,7 @@ func (o *grantOrg) approvers(t *testing.T, n int64, people ...string) {
 func (o *grantOrg) act(t *testing.T, m *member, a GrantAct, at time.Time) (GrantAnswer, error) {
 	t.Helper()
 	a.OrgID = o.iss.OrgID()
-	if a.Act == GrantApprove && a.Who == "" { // the approval names what it approves (lane RH2: the verifier holding the log checks it)
+	if a.Act == GrantApprove && a.Who == "" { // the approval names what it approves (the verifier holding the log checks it)
 		for _, r := range o.status(t, at).Requests {
 			if r.ID == a.ID {
 				a.Who, a.Where, a.Service, a.Until = r.Who, r.Where, r.Service, at.Add(time.Duration(r.ForS)*time.Second+time.Hour) // past the request's: the issuer's cap shows (dur-from-request)
@@ -397,7 +397,7 @@ func TestGrantStaleListRefused(t *testing.T) {
 	}
 }
 
-// An approval that names its request and end (lane RH2) is carried in
+// An approval that names its request and end is carried in
 // the grant certificate as its approver signed it, for a serving machine
 // that holds the member log to check (orgid checkApproval); its end caps
 // the grant's; one naming another request than the issuer holds is

@@ -27,8 +27,7 @@ import (
 )
 
 // Birthday probing for a pair with exactly one endpoint-dependent
-// (symmetric) NAT (nfltr docs/decisions/hardnat-2026-11-25.md technique 3,
-// spec/Birthday.tla). Prior art: Tailscale "How NAT traversal works" (the
+// (symmetric) NAT (spec/Birthday.tla). Prior art: Tailscale "How NAT traversal works" (the
 // birthday paradox, 256 sockets x 1024 probes), RFC 4787 (EIM, EDM), RFC
 // 5780 4.3 (the mapping test from a second observer). The hard side opens
 // birthdayAux auxiliary sockets, each probing the easy side's addresses
@@ -65,7 +64,7 @@ const (
 )
 
 // secondObserver is the relay's second QAD observer: its agent-link QUIC
-// port + 1 (relay-server agent_link.quic.qad2; RFC 5780's alternate
+// port + 1 (the relay's agent_link.quic.qad2; RFC 5780's alternate
 // port). "" when addr has no port.
 func secondObserver(addr string) string {
 	h, p, err := net.SplitHostPort(addr)

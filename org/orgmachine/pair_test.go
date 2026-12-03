@@ -16,7 +16,7 @@ import (
 )
 
 // An Open that read the certificate before another process's whole
-// renewal and the key after it (lane CERTPAIR: nfltr cat serve --ssh
+// renewal and the key after it (nfltr cat serve --ssh
 // failed "machine.pem: tls: private key does not match public key" while
 // another process renewed) reads again; the files here stand for what it
 // read.
@@ -62,8 +62,7 @@ func TestReadPairWaitsForTheWritersCertificate(t *testing.T) {
 
 // A renewal stopped after each of its steps (killed: the files as that
 // step left them) leaves a machine that opens, with the old certificate or
-// the renewed one, and the next renewal completes (lane CERTATOMIC,
-// spec/pair/MachinePair.tla Usable; before it, a renewal killed between the
+// the renewed one, and the next renewal completes (spec/pair/MachinePair.tla Usable; before it, a renewal killed between the
 // key and the certificate left a machine that needed nfltr org join again).
 func TestEveryStoppedRenewalOpens(t *testing.T) {
 	now := time.Now()

@@ -11,8 +11,7 @@ import (
 	"errors"
 )
 
-// A capability address's registration (nfltr
-// docs/decisions/nf1-risks-2026-11-14.md, relay spec/proverif
+// A capability address's registration (relay spec/proverif
 // cap_address.pv query 25): what a relay needs to take an agent's
 // declaration of a rid only from the holder of the address's server key.
 // The relay links this; the client's capaddr mints and signs with it.

@@ -12,7 +12,7 @@ import (
 	"github.com/nfltr/relay/org/orgpki"
 )
 
-// shared is relay with the relay's shared-mailbox kinds (relay-server
+// shared is relay with the relay's shared-mailbox kinds (the relay server
 // internal/application/mailbox/scope.go kindOf, spec/Reach.tla KindOf):
 // the first declared touch of a mailbox makes it a broadcast (a holder's
 // append, a member's pull) or a drop box (a holder's pull or ack, a

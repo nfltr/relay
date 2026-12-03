@@ -1,7 +1,6 @@
 ---------------------------- MODULE CrossGrant ----------------------------
 \* A vendor's engineer reaches a customer's service on a cross-organisation
-\* grant (spec/crossgrant/README.md; nfltr
-\* docs/decisions/vendor-access-2026-11-30.md, lane VENDORFLOW). A design:
+\* grant (spec/crossgrant/README.md). A design:
 \* no code yet (phase 2).
 \*
 \* The customer's root, or a person its member log names as an approver of

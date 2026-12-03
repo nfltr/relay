@@ -12,13 +12,11 @@ import (
 )
 
 // NetMonitor reports this host's own network changes: an address added or
-// removed, an interface up or down, a route changed (nfltr
-// docs/decisions/iroh-lab-2026-11-29.md "React to our own network
-// change"). A DirectClient given one re-checks its paths on each change
-// instead of waiting for their liveness timers (DirectClientConfig). The
-// OS adapters (NewNetMonitor): rtnetlink on Linux, the route socket on
-// macOS and the BSDs, a poll of the interface addresses elsewhere
-// (Windows included).
+// removed, an interface up or down, a route changed. A DirectClient given
+// one re-checks its paths on each change instead of waiting for their
+// liveness timers (DirectClientConfig). The OS adapters (NewNetMonitor):
+// rtnetlink on Linux, the route socket on macOS and the BSDs, a poll of
+// the interface addresses elsewhere (Windows included).
 type NetMonitor interface {
 	// Changes gets a value after one or more changes (a full channel
 	// drops the next: the receiver re-checks everything anyway); it is

@@ -19,7 +19,7 @@ no-reissue-on-rotation MachinesFollowRotation
 check-at-request NoRenewAfterRevoke
 install-stale-answer MachineHoldsItsKey
 no-retry MachinesFollowRotation EnrolLoss.cfg
-# renewal after the NotAfter (nfltr docs/decisions/org-renew-after-outage-2026-11-20.md):
+# renewal after the NotAfter:
 # no-renew-after-expiry is the design before 2026-11-20 (an issuer outage
 # through the last third of the lifetime made the name re-enrol by hand);
 # the issuer renews past the grace, or a superseded serial (an answer the
@@ -27,25 +27,24 @@ no-retry MachinesFollowRotation EnrolLoss.cfg
 no-renew-after-expiry RenewsAfterExpiry EnrolLive.cfg
 renew-past-grace NoRenewPastGrace
 grace-any-serial GraceOnlyNewest EnrolLoss.cfg
-# an answer the machine did not take (lane CANARYCERT, nfltr
-# docs/decisions/org-renew-answer-again-2026-11-22.md): new-key-per-retry
+# an answer the machine did not take: new-key-per-retry
 # and no-repeat are the code before (each ask a new key; the issuer
 # refused the certificate such an answer superseded once it expired: the
 # canary machines of v2.1.80 re-enrol by hand); repeat-any-key answers a
 # request asked again for any key (the old disk's rotated-out key renews).
 new-key-per-retry RenewsAfterExpiry EnrolLoss.cfg
 no-repeat RenewsAfterExpiry EnrolLoss.cfg
-# A stale serial strands the machine (lane ORGRENEW): the issuer renews an
+# A stale serial strands the machine: the issuer renews an
 # expired certificate only when it is the name's newest serial, not when its
 # key is the newest's; a backlog answered twice leaves it holding a sibling.
 grace-newest-serial RenewsAfterExpiry EnrolDeaf.cfg
 repeat-any-key GraceOnlyNewest
-# a rebind (nfltr docs/decisions/org-rebind-2026-11-17.md): the CRL it
+# a rebind: the CRL it
 # signs lists none of the name's earlier serials; the issuer renews one.
 rebind-keeps-serials RetiredRefused Rebind.cfg
 rebind-keeps-serials RebindBound Rebind.cfg
 renew-rebound NoRenewOfRetired Rebind.cfg
-# a reissue (lane REISSUE, nfltr docs/decisions/org-reissue-2026-11-22.md):
+# a reissue:
 # the owner's rebind token to the name's own relay machine id while the
 # name holds a valid certificate (a retired one admitted until the CRL
 # arrives); reissue-unpresented is the rejected zero-action recovery (a
@@ -56,7 +55,7 @@ reissue-unpresented OldDiskNeverCertified
 reissue-unpresented GraceOnlyNewest
 grace-any-serial OldDiskNeverCertified EnrolLoss.cfg
 repeat-any-key OldDiskNeverCertified
-# a move (lane SEAMLESS, nfltr docs/decisions/seamless-certificates-2026-11-20.md):
+# a move:
 # a rebind on the name's own key's request, to a machine of the issuer's
 # account: the request unsigned (anyone moves the name), the policy not
 # checked (another account's machine takes the name's membership).
@@ -73,11 +72,11 @@ reissue-after-renewal NoRetiredKeyRevived Join.cfg
 pin-root-only RefusedOnlyForCause Join.cfg
 any-root JoinRootsAreOwners Join.cfg
 older-root JoinRootNotOlder JoinOlder.cfg
-# lane SECFIX2, review S9: a token join takes only an answer under the
+# A token join takes only an answer under the
 # token's MAC; a sign-in is held to its pinned root.
 answer-unmacd JoinedByIssuer Join.cfg
 signin-any-recovery JoinRootNotOlder JoinSignIn.cfg
-# the join's relay machine id (lane LOGINREDS): bind-none is the code
+# the join's relay machine id: bind-none is the code
 # before (a login's certificate named no id, so the first serve moved the
 # name while a second serve read the pair); bind-unmacd binds an id the
 # token's MAC does not cover (the sender the relay names); bind-any-account
@@ -95,7 +94,7 @@ no-follow-backstop BackstopBound RevokePush.cfg
 admit-after-crl NoAdmitAfterLearn RevokePush.cfg
 no-cut NoAdmitAfterLearn RevokePush.cfg
 # CrlCarriers.tla (the CRL on the mailbox and the relay's copy,
-# CrlCarriers.cfg; nfltr docs/decisions/crl-off-mailbox-2026-11-20.md):
+# CrlCarriers.cfg):
 # the copy's CRL kept valid from its read instead of its NextUpdate (a
 # stale CRL accepted), an older one taken from the copy (a revoked machine
 # admitted again by the second path), one the relay made (unsigned); the
@@ -110,7 +109,7 @@ renew-by-copy NoRenewAfterRevoke CrlCarriers.cfg
 mailbox-only CurrentWithoutMailbox CrlCarriers.cfg
 alert-on-mailbox AlertOnlyOnIssuer CrlCarriers.cfg
 alert-on-mailbox AlertBeforeLapse CrlCarriers.cfg
-# Replicas and the alert's memory (lane MAILBOXSPOF2): a put kept only by
+# Replicas and the alert's memory: a put kept only by
 # the replica it landed on (a member reading another lapses), and an
 # alert with no memory of a copy a restart lost (a restart during an
 # issuer outage silences it).
@@ -120,8 +119,7 @@ one-replica AlertOnlyOnIssuer CrlCarriersReplicas.cfg
 # took directly meanwhile (two puts landing on different replicas).
 deliver-lww AlertOnlyOnIssuer CrlCarriersReplicas.cfg
 alert-forgets AlertWhileIssuerDown CrlCarriers.cfg
-# Issuer outages (lane ISSUEROUT, nfltr
-# docs/decisions/issuer-outage-2026-11-25.md): the CRL valid a little
+# Issuer outages: the CRL valid a little
 # longer than its re-sign interval (the design before: an hour, an outage
 # past it refused every session); a member that keeps admitting on a
 # lapsed CRL (a stale CRL accepted forever); the mailbox dropping a
@@ -134,12 +132,11 @@ lapsed-accepted NoSessionOnLapsed CrlCarriers.cfg
 push-dropped PushBound CrlCarriers.cfg
 warn-on-lapse WarnWhileIssuerDown CrlCarriers.cfg
 warn-early QuietWhileIssuerUp CrlCarriers.cfg
-# a machine certificate through an issuer outage (lane ORGCERT72, nfltr
-# docs/decisions/issuer-outage-2026-11-25.md "Machine certificates"):
+# a machine certificate through an issuer outage:
 # day-life is the 24 h lifetime before (renewed at 12-14.4 h, it lapsed
 # 9.6 h into an outage the CRL rode out); two-thirds renews too late;
 # ask-once never asks again after a failed ask (both now lapse the 24 h
-# host certificate first, which drives the renewal: lane ORGCERT72b);
+# host certificate first, which drives the renewal);
 # host-life-equal: the host certificate as long as the machine's (72 h:
 # ssh trusted a revoked machine that long with every CRL withheld).
 day-life CertRideOutage CertRide.cfg
@@ -147,7 +144,7 @@ two-thirds HostRideOutage CertRide.cfg
 ask-once HostRideOutage CertRide.cfg
 host-life-equal HostRevokeBound CertRideHost.cfg
 ask-once HostRideOutage CertRideDay.cfg
-# A fresh-bounded service (lane SECFIX item 8, nfltr up fresh:): the key
+# A fresh-bounded service (nfltr up fresh:): the key
 # read and the bound not applied (a session held on a withheld CRL until
 # its NextUpdate), and a bound below the re-sign interval (the brief's
 # 10 minutes: every session cut each hour while the issuer is up).

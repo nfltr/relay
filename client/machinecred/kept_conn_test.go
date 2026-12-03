@@ -20,7 +20,7 @@ import (
 	"github.com/nfltr/relay/client/relaytrust"
 )
 
-// relay-server spec/MachineAuth.tla KeptConnValid (lane ISSUERKEEP, the
+// the relay server's MachineAuth spec KeptConnValid (the
 // organisation issuer's outage of 2026-11-22): a long-lived process keeps
 // its HTTP/2 connection to the relay, which checks the certificate the
 // handshake presented at each request. The connection must close when that
@@ -74,7 +74,7 @@ func TestKeptConnectionPresentsTheRenewedCertificate(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := load(dir)
-	client := c.HTTPClient() // no Run: the handshake's renewal alone (nfltr org serve before lane ISSUERKEEP)
+	client := c.HTTPClient() // no Run: the handshake's renewal alone
 
 	call := func() (int, string) {
 		resp, err := client.Get(relay.URL + "/mailbox")
@@ -101,7 +101,7 @@ func TestKeptConnectionPresentsTheRenewedCertificate(t *testing.T) {
 	}
 }
 
-// relay-server spec/MachineAuth.tla Refused: past a final refusal of the
+// the relay server's MachineAuth spec Refused: past a final refusal of the
 // renewal the expired certificate is presented so the relay's refusal
 // comes back and the command ends with ErrRefused. A connection presenting
 // a certificate already past its end gets no close timer (it would fire at

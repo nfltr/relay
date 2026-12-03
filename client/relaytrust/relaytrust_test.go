@@ -99,7 +99,7 @@ func colons(hexs string) string {
 }
 
 // TestTransportScopesThePin: each pin is trusted by its own transport only
-// (lane PINSCOPE: a process-wide pin on http.DefaultTransport kept the
+// (a process-wide pin on http.DefaultTransport kept the
 // first one, and a later relay's certificate was refused).
 func TestTransportScopesThePin(t *testing.T) {
 	srv := httptest.NewTLSServer(http.NotFoundHandler())

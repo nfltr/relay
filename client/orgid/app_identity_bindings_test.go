@@ -7,8 +7,7 @@ package orgid
 // service admitting persons and apps (allow_user, allow_app) takes a
 // device certificate of those only (BIND:app.attrs; mutant no-app-check),
 // and an nfltr URI SAN must name the organisation, which the issuer's DNS
-// name constraints do not check (BIND:app.urihost; finding F1 of nfltr
-// docs/decisions/app-device-identity-2026-11-16.md). `make spec-bindings`.
+// name constraints do not check (BIND:app.urihost). `make spec-bindings`.
 
 import (
 	"crypto/x509"

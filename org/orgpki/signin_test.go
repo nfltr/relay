@@ -3,8 +3,7 @@
 
 package orgpki
 
-// An app's device enrolled by a person's sign-in (nfltr
-// docs/decisions/app-device-identity-2026-11-16.md; spec/appenrol/AppEnrol.tla
+// An app's device enrolled by a person's sign-in (spec/appenrol/AppEnrol.tla
 // EnrolSSO, Renew, Reauth; spec/proverif/app_enrol.pv IssuerSSO) against
 // the in-process IdP (client/appenrol/idptest).
 

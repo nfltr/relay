@@ -8,7 +8,7 @@
 # one cache for every nfltr repository) and checked against its pinned sha256.
 # A java on PATH that runs is used as it is; else a pinned Temurin JRE is
 # fetched. Nothing it fetches is committed. The same file in nfltr, link,
-# relay, relay-core and relay-server; its test is scripts/fetch-tla_test.sh.
+# relay, relay-core and the relay server; its test is scripts/fetch-tla_test.sh.
 #
 # Fetchers run at once (parallel CI jobs, runners sharing one cache): each
 # writes its own mktemp file beside the target, checks the pinned sha256 and
@@ -89,7 +89,7 @@ get https://github.com/tlaplus/CommunityModules/releases/download/202505152026/C
 # share of the runner's memory), else of the cgroup's memory.max, else of
 # the machine's, over TLC_JVMS (the JVMs its caller runs at once, 1). Java
 # sizes each JVM by the whole container: four TLCs at once beside two other
-# make ci jobs ran a 5 GiB runner out of memory (lane CIMEM). One wrapper
+# make ci jobs ran a 5 GiB runner out of memory. One wrapper
 # per java in the cache, rewritten (renamed into place) every run.
 w=$cache/java-$(printf '%s' "$java" | cksum | cut -d' ' -f1)
 tmp=$(mktemp "$w.XXXXXX")

@@ -133,7 +133,7 @@ func hpkeSuite() (hpke.KDF, hpke.AEAD) { return hpke.HKDFSHA256(), hpke.ChaCha20
 // nfltr's, which carried both).
 func bundleMember(name string) bool {
 	switch name {
-	case "org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile: // the member log moves with its sequencer (lane RH3)
+	case "org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile: // the member log moves with its sequencer
 		return true
 	}
 	if dir, base := path.Split(name); dir == "org/" && slices.Contains(auditFiles, base) {
@@ -209,7 +209,7 @@ func Send(configDir string, to ReceiveKey, now time.Time) ([]byte, error) {
 // members' CRLs the operator gives (a member's crl.der), and this
 // machine's own member CRL when it holds one of this issuer
 // (orgid.Dir(configDir)'s crl.der): a relay withholding the newest CRL
-// is outvoted (OrgMove.tla OfferAny; lane SECFIX2, review S8;
+// is outvoted (OrgMove.tla OfferAny;
 // orgpki.Issuer.Restore). Send then signs the CRL above it and fences. It
 // returns the Number of the CRL taken.
 func Restore(configDir string, crl []byte, now time.Time, fleet ...[]byte) (int64, error) {

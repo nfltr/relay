@@ -5,9 +5,9 @@
 # check-api_test.sh: scripts/check-api.sh in clones of a fixture module whose
 # HEAD adds a func to its v0.1.0 API. A clone with the tags compares against
 # v0.1.0 (the unlisted change fails it); a clone without the tags, or a
-# shallow one, never passes: the box's depth-1 relay-server clone once passed
-# by comparing nothing (lane APITAGS). CHECK_API=<script> tests another copy.
-# The same file in link, relay, relay-core and relay-server.
+# shallow one, never passes: the box's depth-1 the relay server clone once passed
+# by comparing nothing. CHECK_API=<script> tests another copy.
+# The same file in link, relay, relay-core and the relay server.
 set -eu
 script=${CHECK_API:-$(cd "$(dirname "$0")" && pwd)/check-api.sh}
 t=$(mktemp -d)

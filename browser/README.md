@@ -1,7 +1,7 @@
 # nf1 browser extension
 
 Opens an `nf1` address in the browser, end to end: the relay carries the
-session and can't read it (nfltr `docs/decisions/browser-peer-2026-11-16.md`).
+session and can't read it.
 Manifest V3, for Chrome and Firefox. The handshake is `client/nf1`, the
 CLI's own code, compiled to WebAssembly (`client/nf1/internal/extension`).
 

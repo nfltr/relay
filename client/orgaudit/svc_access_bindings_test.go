@@ -3,11 +3,10 @@
 
 package orgaudit
 
-// The audit's binding of spec/proverif/svc_access.pv query 7 (lane SA5,
-// nfltr docs/decisions/service-access-2026-11-25.md "SA5"): a reader takes
-// a record as machine m's only under the key the issuer certified for m
-// (BIND:svc.auditsig). Each row changes one field of the honest line and
-// requires a refusal. `make spec-bindings`.
+// The audit's binding of spec/proverif/svc_access.pv query 7: a reader
+// takes a record as machine m's only under the key the issuer certified
+// for m (BIND:svc.auditsig). Each row changes one field of the honest line
+// and requires a refusal. `make spec-bindings`.
 
 import (
 	"bytes"

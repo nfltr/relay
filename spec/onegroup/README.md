@@ -1,8 +1,8 @@
-# One set of groups: the issuer's half (lane ONEGROUP-C1, 2026-11-27)
+# One set of groups: the issuer's half
 
-nfltr `docs/decisions/one-group-2026-11-25.md`. With an organisation, the
+nfltr. With an organisation, the
 issuer's signed member map is the only source of a machine's groups; the
-relay mirrors it (relay-server `spec/GroupMirror.tla`, which models this
+relay mirrors it (the relay server's GroupMirror spec, which models this
 layer only by the guarantees below) and the peers check the member
 certificate's OU. This module checks the issuer itself (`org/orgpki`):
 
@@ -27,9 +27,9 @@ lifetimes (an expired certificate leaves the CRL and serves no session:
 `spec/enrol/Enrol.tla`); one organisation; the signatures (an order is in
 `orders` only when the root signed it).
 
-## The issuer as the member log's sequencer (lane RH3, 2026-11-30)
+## The issuer as the member log's sequencer
 
-nfltr `docs/decisions/root-held-membership-2026-11-28.md` section 3. A
+nfltr. A
 key's membership and groups are entries of the member log
 (`client/orglog`, `spec/rootheld/MemberLog.tla`) signed by the root, an
 admin or a one-shot key on the head they hold; the issuer appends an
@@ -66,10 +66,10 @@ first), `W_Removed` (a status whose CRL lists a removed key's leaf),
 entries, three leaves, two CRLs, two statuses): 425,697 states, 3 s,
 every invariant, every mutant caught, every witness reached, `-coverage 1`
 every action (`scripts/spec-onegroup.sh ci`, `make spec-onegroup-ci`, in
-`make ci`). Before lane RH3 the model's moves were the root's orders the
+`make ci`). Previously the model's moves were the root's orders the
 issuer applied (`MovedOnlyAsked`, `AppliedOnce`); the order path's Go and
 its trace (`TraceGroupIssuer.tla`, below) stay until the code moves to
-the log (lane RH3's report names what is left).
+the log (the report names what is left).
 
 ## Environment assumptions
 
@@ -85,7 +85,7 @@ the log (lane RH3's report names what is left).
 |---|---|
 | SignEntry, AppendEntry | org/orgpki/memberlog.go (`AppendLog`, `EnrolByLog`, `SignLogEntry`), org/orgenrol/memberlog.go (`Append`, `SendLog`, `JoinByCode`), org/orgenrol/issuer.go (`decide`: a log request, the member log's mailbox) |
 | Issue, CRL (the log's moves and removals) | org/orgpki/memberlog.go (`logGate`, `applyLogged`), org/orgpki/issuer.go (`issueEntry`) |
-| the order path (before lane RH3's move entries replace it) | org/orgpki/order.go (`MoveOrder`, `ApplyOrder`, `applyMove`), org/orgenrol/order.go (`SendOrder`) |
+| the order path (before the move entries replace it) | org/orgpki/order.go (`MoveOrder`, `ApplyOrder`, `applyMove`), org/orgenrol/order.go (`SendOrder`) |
 | Renew, CRL, Sign | org/orgpki/issuer.go (`apply` regrouped, `rebind`, `CRL`), org/orgpki/status.go (`SignedStatus`), org/orgmachine/orgmachine.go (`RenewDue`) |
 | TraceGroupIssuer.tla | org/orgpki/trace_on.go (`groupLine`, `groupStatusLine`) |
 

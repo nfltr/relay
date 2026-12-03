@@ -101,7 +101,7 @@ func WithPin(cfg *tls.Config, pin string) *tls.Config {
 // the pinned certificate as WithPin does. Without a pin it is
 // http.DefaultTransport itself. One transport per pin, so connections are
 // kept and reused; a later pin (nfltr config set-relay) gets its own, and
-// no other client trusts it (lane PINSCOPE: a process-wide pin kept the
+// no other client trusts it (a process-wide pin kept the
 // first one it was given).
 func Transport(pin string) http.RoundTripper {
 	pin = strings.TrimSpace(pin)

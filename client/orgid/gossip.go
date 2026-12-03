@@ -4,7 +4,7 @@
 package orgid
 
 // A machine's side of the head exchange of member sessions (relay
-// client/orggossip, lane RH2): its head, the entries a peer may lack, and
+// client/orggossip): its head, the entries a peer may lack, and
 // the taking and keeping of what a peer sent.
 
 import (

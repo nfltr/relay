@@ -46,7 +46,7 @@ func (r *netRig) move(a string) {
 	r.mon.fire()
 }
 
-// TestDirectNetChangeReChecks (lane NETCHANGE, nfltr's NAT lab row
+// TestDirectNetChangeReChecks (nfltr's NAT lab row
 // nfltr-netchange): the client's own address changes mid transfer. Its
 // monitor's re-check closes the direct connection the change killed: the
 // session is relayed at once (not after quiclink's 4.5 s liveness), and

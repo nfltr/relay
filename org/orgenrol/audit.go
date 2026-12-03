@@ -3,8 +3,7 @@
 
 package orgenrol
 
-// Session audit at the issuer (nfltr docs/decisions/service-access-2026-11-25.md
-// "SA5: the record, its check, the names"): the issuer appends the lines
+// Session audit at the issuer: the issuer appends the lines
 // its checker takes to SessionsFile, keeps per machine and log where it
 // stands and when it last heard the machine's head (HeadsFile), and
 // exports SessionsFile to the sink the operator set (audit.sink of

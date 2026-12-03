@@ -3,8 +3,8 @@
 
 package agent
 
-// Sessions to an address served with no account (nf1.HintAnonymous; nfltr
-// docs/decisions/nf1-anon-2026-11-16.md section 2): direct only.
+// Sessions to an address served with no account (nf1.HintAnonymous):
+// direct only.
 
 import (
 	"context"

@@ -1,16 +1,16 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package appenrol is an app's side of enrolling a device for a person
-// into an organisation (nfltr docs/decisions/app-device-identity-2026-11-16.md;
-// models spec/proverif/app_enrol.pv and spec/appenrol/AppEnrol.tla): the
-// OpenID Connect nonce that commits the person's ID token to the device's
-// two keys, its relay key and its organisation key (the key commitment of
-// OpenPubkey). The relay's accounts service and the organisation's issuer
-// each take the token only with the keys its nonce names, so the relay,
-// which carries the token, cannot attach a key of its own to it. SignIn
-// gets that token: the person's sign-in at the IdP by authorization code
-// + PKCE with a loopback redirect; idptest is an IdP for tests.
+// Package appenrol is an app's side of enrolling a device for a person into an
+// organisation (models spec/proverif/app_enrol.pv and
+// spec/appenrol/AppEnrol.tla): the OpenID Connect nonce that commits the
+// person's ID token to the device's two keys, its relay key and its
+// organisation key (the key commitment of OpenPubkey). The relay's accounts
+// service and the organisation's issuer each take the token only with the keys
+// its nonce names, so the relay, which carries the token, cannot attach a key
+// of its own to it. SignIn gets that token: the person's sign-in at the IdP by
+// authorization code + PKCE with a loopback redirect; idptest is an IdP for
+// tests.
 package appenrol
 
 import (

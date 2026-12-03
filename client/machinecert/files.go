@@ -71,7 +71,7 @@ func parseSaved(path string, b []byte) (*Saved, error) {
 
 // Pair is dir's machine.key and machine.json, replaced and read as one
 // pair: a writer stopped at any step leaves a pair (client/pairfile,
-// spec/pair/MachinePair.tla, lane CERTATOMIC).
+// spec/pair/MachinePair.tla).
 func Pair(dir string) pairfile.Pair {
 	return pairfile.Pair{Key: KeyPath(dir), Cert: CertPath(dir), Match: func(cert, key []byte) error {
 		s, err := parseSaved(CertPath(dir), cert)

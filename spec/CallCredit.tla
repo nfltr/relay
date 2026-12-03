@@ -23,7 +23,7 @@
    "no-return" (reads grant nothing back), "shared-buffer" (one buffer of W
    frames for the connection, not per call), "drop-after-eom" (the relay
    ends a call's request direction at its EOM and drops its later frames,
-   window updates included: the relay before lane CALLCREDIT). *)
+   window updates included: the earlier relay). *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
@@ -47,8 +47,8 @@ Range(s) == {s[i] : i \in 1..Len(s)}
 \* The entries of s for call c, in order (frames: their numbers; grants: n).
 \* Not a recursive function: TLC evaluates one of those a Java stack frame
 \* chain per element, and a full response window (256 frames in flight)
-\* overflowed the 1 MiB thread stack of the Linux JVM (lane TRACEFIX2,
-\* spec/testdata/accept-callcredit-full-window.ndjson).
+\* overflowed the 1 MiB thread stack of the Linux JVM
+\* (spec/testdata/accept-callcredit-full-window.ndjson).
 Of(s, c) == LET t == SelectSeq(s, LAMBDA e : e[1] = c) IN [k \in 1..Len(t) |-> t[k][2]]
 Sum(s) == LET f[k \in 0..Len(s)] == IF k = 0 THEN 0 ELSE f[k-1] + s[k] IN f[Len(s)]
 Held == LET f[S \in SUBSET Calls] ==

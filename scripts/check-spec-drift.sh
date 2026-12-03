@@ -2,7 +2,7 @@
 # Copyright 2026 nfltr
 # SPDX-License-Identifier: Apache-2.0
 # check-spec-drift.sh: code that a TLA+ spec models does not change without
-# its spec. Identical in nfltr, link, relay, relay-core and relay-server
+# its spec. Identical in nfltr, link, relay, relay-core and the relay server
 # (nfltr's copy is the source; its test is scripts/check_spec_drift_test.sh;
 # change it there, then copy it unchanged).
 #

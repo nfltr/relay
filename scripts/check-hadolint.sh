@@ -5,7 +5,7 @@
 # check-hadolint.sh: hadolint (pinned image) on every tracked Dockerfile
 # outside vendor/, with .hadolint.yaml (failure threshold: warning) (make
 # check-hadolint). The release image's digest pins (docker/Dockerfile) are
-# checked in github.com/nfltr/hosted. Needs docker; offline once the image
+# checked elsewhere (the release tooling). Needs docker; offline once the image
 # is pulled. ~15 s.
 set -euo pipefail
 

@@ -16,7 +16,6 @@ import (
 // organisation-mode session through the agent's org path (a relayed link
 // session, TLS ended by the agent, the echo), 32 KiB written and read back
 // per op. It prints a benchstat line; -cpuprofile and -memprofile apply.
-// Lane DIRECTPATH3: the base and after of the direct paths' agent change.
 func TestOrgSessionThroughputBench(t *testing.T) {
 	if os.Getenv("NFLTR_BENCH") == "" {
 		t.Skip("a benchmark: NFLTR_BENCH=1")

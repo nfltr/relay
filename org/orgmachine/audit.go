@@ -3,8 +3,7 @@
 
 package orgmachine
 
-// The machine's audit log (client/orgaudit Log, nfltr
-// docs/decisions/service-access-2026-11-25.md "SA5"): every organisation
+// The machine's audit log (client/orgaudit Log): every organisation
 // session a process of this machine admits is two signed, numbered lines
 // of orgaudit.LogFile, its open and its close; orgenrol's keeper ships
 // them to the issuer, closes a gone process's sessions (CloseLost) and

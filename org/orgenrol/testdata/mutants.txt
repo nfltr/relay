@@ -31,14 +31,14 @@ poll-only | issuer.go | 	wake, stopWatch := watchDir(c.Dir, logger) | 	wake, sto
 root-message-drops-issuers | issuer.go | 		if err := s.publish(ctx, orgpki.RootMailbox(s.org), orgpki.RootMessage{Root: root, Recovery: rec, Issuers: issuers}); err != nil { | 		if err := s.publish(ctx, orgpki.RootMailbox(s.org), orgpki.RootMessage{Root: root, Recovery: rec}); err != nil { | TestRootRevocationOfTheIssuerReachesTheMachine
 keeper-skips-issuers | machine.go | 			_, err := m.TakeIssuerCRL(rm.Issuers) | 			err := error(nil) | TestRootRevocationOfTheIssuerReachesTheMachine
 service-overwrites-issuers | issuer.go | 		if newerIssuers(data, rootCert, issuers) != nil { | 		if false && newerIssuers(data, rootCert, issuers) != nil { | TestOwnerPublishedIssuersKept
-# A failed read of the root's mailbox (EOF) republishes nothing over it (lane ISSUERPUB).
-service-publishes-unread-root | issuer.go | 		if err != nil { // a read that fails (EOF) publishes nothing: it saw no newer one (lane ISSUERPUB) | 		if false { | TestRootReadFailedKeepsOwnersIssuers
+# A failed read of the root's mailbox (EOF) republishes nothing over it.
+service-publishes-unread-root | issuer.go | 		if err != nil { // a read that fails (EOF) publishes nothing: it saw no newer one | 		if false { | TestRootReadFailedKeepsOwnersIssuers
 publish-older-issuers | published.go | 	if held := issuersNumber(rm.Issuers, root); held != nil && held.Cmp(n) >= 0 { | 	if held := issuersNumber(rm.Issuers, root); held != nil && false { | TestOwnerPublishedIssuersKept
 # A renewal refused past its sign-in is ErrSignInEnded on the device
 # (spec/appenrol/AppEnrol.tla Renew; the app signs in again).
 sign-in-ended-untyped | orgenrol.go | 			if a.SignInEnded { // a renewal past its sign-in: the device signs in again | 			if false { | TestSignInEndedIsTypedOnTheDevice
 # A join takes the root's CRL of issuers beside the root before it checks
-# the answer (spec/orgmove/OrgHosted.tla Deliver, lane ORGH1R).
+# the answer (spec/orgmove/OrgHosted.tla Deliver).
 join-skips-issuers | machine.go | 	if rm.Issuers != nil { | 	if false { | TestJoinTakesTheRootsCRLOfIssuers
 # Every read of a broadcast (the root, the CRL, the answers) is a member's
 # (spec/orgmove/OrgHolds.tla holder-read): the issuer's holder read-back of
@@ -46,7 +46,7 @@ join-skips-issuers | machine.go | 	if rm.Issuers != nil { | 	if false { | TestJo
 holder-read | orgenrol.go | 	envs, _, err := member(mb).Pull(ctx, mailbox, 0, 0, wait) | 	envs, _, err := mb.Pull(ctx, mailbox, 0, 0, wait) | TestIssuerOnAFreshRelayLeavesTheRootReadable
 # RenewsAfterExpiry (2026-11-20): the keeper asks again past the NotAfter, within the grace.
 no-renew-after-expiry | machine.go | 	if !now.Before(cur.NotAfter.Add(orgpki.RenewGrace)) { | 	if !now.Before(cur.NotAfter) { | TestKeeperRenewsAfterAnIssuerOutagePastExpiry
-# A move (spec/enrol/Enrol.tla Move; lane SEAMLESS): the keeper never asks
+# A move (spec/enrol/Enrol.tla Move): the keeper never asks
 # (a re-enrolled machine loses its organisation name until a rebind token);
 # the service's policy admits any id (another account's machine takes the
 # name).
@@ -58,19 +58,18 @@ no-copy-put | issuer.go | 		s.putCopy(ctx, crl, issuer, now) // before the mailb
 no-copy-read | machine.go | 	if cp, ok := mb.(CRLCopy); ok { | 	if cp, ok := mb.(CRLCopy); false && ok { | TestRevokeReachesTheMachineWhileTheMailboxIsDown
 # OrgMove.tla Revive: the restore drill (restore_test.go) without the restore line.
 restore-skipped | ../orgissuer/bundle.go | 	if err := iss.Restore(crl, now, fleet...); err != nil { | 	if err := error(nil); err != nil { | TestRestoreFromABackupBehindThePublishedCRL
-# Join.tla Relabel (lane LOGINREDS): an enrolment whose stated relay
+# Join.tla Relabel: an enrolment whose stated relay
 # machine id is not its sender's is refused.
 enrol-any-sender | issuer.go | 	if e := req.Enrol; e != nil && e.MachineID != "" && senderMachine(sender) != e.MachineID { // Join.tla Relabel | 	if e := req.Enrol; false && e != nil { | TestJoinStatingAnotherSendersIDIsRefused
-# A renewal asked again (lane CANARYCERT, spec/enrol/Enrol.tla Request,
+# A renewal asked again (spec/enrol/Enrol.tla Request,
 # new-key-per-retry: RenewsAfterExpiry): each ask a new key, so an answer
 # the machine never took superseded its certificate for good.
-# new-key-per-retry is equivalent since lane RH3: a machine holding a member log renews its own key (the one the log admits), so a retry's new key file changes no request; the issuer answers the same key again (askedAgain).
-# The access rules' carrier (machine.go followCRL; lane SA3, relay-server
-# spec/GroupMirror.tla PeerTake): the keeper reads the relay's status copy.
+# new-key-per-retry is equivalent now: a machine holding a member log renews its own key (the one the log admits), so a retry's new key file changes no request; the issuer answers the same key again (askedAgain).
+# The access rules' carrier (machine.go followCRL; the relay server's
+# GroupMirror spec PeerTake): the keeper reads the relay's status copy.
 status-copy-unread | machine.go | 	if sc, ok := mb.(orgid.StatusCopy); ok { | 	if sc, ok := mb.(orgid.StatusCopy); false && ok { | TestKeptMachineTakesTheRootsAccessRules
 # The session audit's intake, refusals, read and seal (audit.go,
-# ../orgpki/sessionaudit.go; nfltr docs/decisions/service-access-2026-11-25.md
-# "SA5"; spec/proverif/svc_access.pv query 7).
+# ../orgpki/sessionaudit.go; spec/proverif/svc_access.pv query 7).
 intake-takes-refused | audit.go | 		if ok { | 		if ok || true { | TestAuditAlterationsFound
 refusal-not-logged | audit.go | 		if err := iss.RefuseAudit(m, f.seq, fmt.Sprintf("%s (%d lines refused)", f.what, f.n), now); err != nil { | 		if err := error(nil); err != nil && f != nil { | TestAuditAlterationsFound
 read-skips-check | audit.go | 		v.Findings = append(v.Findings, fs...) | 		_ = fs | TestAuditAlterationsFound
@@ -85,21 +84,21 @@ no-chain-written | ../../client/orgaudit/log.go | 		s.Log, s.Seq, s.Prev = lr.Lo
 audit-keeper-no-recovery | auditship.go | 		if _, err := m.CloseLost(now()); err != nil { | 		if _, err := 0, error(nil); err != nil { | TestKeeperClosesAKilledProcesssSession
 audit-move-no-sessions | ../orgissuer/bundle.go | 	if dir, base := path.Split(name); dir == "org/" && slices.Contains(auditFiles, base) { | 	if dir, base := path.Split(name); dir == "org/" && slices.Contains(auditFiles, base) && false { | TestAuditFollowsTheMove
 # A backlog over shipMax (an issuer back after an outage) ships post after
-# post, not one per ShipEvery (lane SA5TRACE).
+# post, not one per ShipEvery.
 audit-backlog-waits | auditship.go | 			if more { // a backlog over shipMax: the next post now (TestKeeperShipsABacklogAndRotates) | 			if false && more { | TestKeeperShipsABacklogPostAfterPost
-# The issuer's refusal logged as an outage (lane ORGRENEW: canary-linux's "does not answer yet ... nothing to do" over a refusal).
+# The issuer's refusal logged as an outage ("does not answer yet ... nothing to do" over a refusal).
 refusal-as-outage | machine.go | 		case errors.Is(err, ErrIssuerRefused): | 		case false: | TestKeeperLogsARefusalAsARefusal
-# One set of groups (relay-server spec/GroupMirror.tla Reput, Pickup;
+# One set of groups (the relay server's GroupMirror spec Reput, Pickup;
 # status_test.go).
 no-reput-on-reconnect | issuer.go | 				s.relayLost = true | 				s.relayLost = false | TestServicePutsItsStatusAgainWhenTheRelayIsBack
 no-renew-when-moved | ../orgmachine/orgmachine.go | 	if m.ver.Issued(leaf, issuer, now) != nil || listed(crl, leaf) { | 	if m.ver.Issued(leaf, issuer, now) != nil || listed(crl[:0], leaf) { | TestServiceAppliesTheRootsMoveOrder
-# A join takes no root older than the token's (lane SECFIX, review S9;
+# A join takes no root older than the token's (review S9;
 # spec/enrol/Join.tla JoinRootNotOlder, older-root there).
 older-root | machine.go | 	if root.NotBefore.Before(notBefore) { | 	if false { | TestJoinRefusesARootOlderThanTheToken
-# Join.tla JoinedByIssuer, SignIn (lane SECFIX2, review S9): a join takes
+# Join.tla JoinedByIssuer, SignIn: a join takes
 # only an answer under its token's MAC; a sign-in only its pinned root.
 answer-unmacd | machine.go | 	if err := orgpki.CheckAnswerMAC(token, a.Cert, a.Issuer, a.TokenMAC); err != nil { // Join.tla JoinedByIssuer | 	if err := error(nil); err != nil { | TestJoinRefusesAnAnswerNotUnderTheToken
 signin-any-recovery | machine.go | 	if orgid.Fingerprint(root) != pins.Root { | 	if false { | TestJoinSignInIsHeldToThePinnedRoot
-# The issuer's log (lane SECFIX2, review S19): a lost tail does not serve.
+# The issuer's log: a lost tail does not serve.
 truncation-served | issuer.go | 	if err := s.checkPublishedHead(ctx); err != nil { | 	if err := error(nil); err != nil { | TestIssuerWithALostTailDoesNotServe
 signin-stale-no-newer | issuer.go | 				a.Log = &r // a join entry's: signed on an older head, the newer entries (JoinSignIn signs again) | 				_ = r | TestJoinSignInOnAStaleCopyOfTheLog

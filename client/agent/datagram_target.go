@@ -49,7 +49,7 @@ func (t datagramTarget) CloseWrite() error { return t.srv.Close() }
 // revokeDatagrams ends target's association for a revocation when target
 // is a udp service's session end: nothing reaches its target from now on,
 // each open flow's client is told why (dgram.ReasonRevoked: flow_close
-// "revoked", not "reset", lane UDPFIX) on the session, and the session
+// "revoked", not "reset") on the session, and the session
 // ends cleanly after it. False, target untouched, for any other target.
 func revokeDatagrams(target net.Conn) bool {
 	t, ok := target.(datagramTarget)

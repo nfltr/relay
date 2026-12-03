@@ -20,9 +20,8 @@ import (
 // HTTP/2 health check sends one: a ping once the connection was silent for
 // pingAfter re-makes a lost mapping (the relay's retransmission then goes
 // through), and a connection whose ping goes unanswered for pingTimeout is
-// closed (the pull fails, and its caller pulls again on a new one). Lane
-// REVOKEWAKE (docs/decisions/direct-paths-2026-11-11.md in nfltr/nfltr):
-// a revocation's push sat at a NAT for 25 s; guard
+// closed (the pull fails, and its caller pulls again on a new one). A
+// revocation's push sat at a NAT for 25 s; guard
 // TestLongPollAnswerCrossesALostNATMapping.
 const (
 	pingAfter   = 5 * time.Second

@@ -20,8 +20,7 @@ import (
 )
 
 // ErrLogDisagrees: the leaf the issuer signed names another machine,
-// person or groups than the member log's entry for its key (nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 2, step 4).
+// person or groups than the member log's entry for its key.
 var ErrLogDisagrees = errors.New("org: issuer certificate disagrees with the log")
 
 // checkRotation: a new root is the recovery key's certificate of the
@@ -69,12 +68,12 @@ type Verifier struct {
 	seen     time.Time            // the newest ThisUpdate taken: a clock before it fails closed (MarksFile)
 	// log: the organisation's member log this machine holds (TakeLog,
 	// LogFile). A key is admitted only when the log admits it, with the
-	// log's machine, person and groups (root-held membership section 2,
-	// lane RH2); nil: none taken, no one admitted (lane RH3: the issuer
-	// writes the log at every join).
+	// log's machine, person and groups (root-held membership section
+	// 2); nil: none taken, no one admitted (the issuer writes the log
+	// at every join).
 	log *orglog.Log
 	// cp: the newest checkpoint of the log this machine took
-	// (TakeCheckpoint, CheckpointFile; lane CHECKPOINT). Once it has
+	// (TakeCheckpoint, CheckpointFile). Once it has
 	// lapsed, or with none, no one is admitted (MemberLog.tla Fresh).
 	cp *orglog.Checkpoint
 	// vendors: the verifiers of the vendor organisations a
@@ -202,8 +201,7 @@ func (v *Verifier) CRLStale(now time.Time) error {
 		now.Sub(newest.this).Round(time.Minute), newest.next.UTC().Format(time.RFC3339))
 }
 
-// TakeIssuerCRL takes the root's CRL of issuers (nfltr's
-// org-hosted-issuer-2026-11-16 section 4): signed by the root v trusts,
+// TakeIssuerCRL takes the root's CRL of issuers (signed by the root v trusts,
 // newer than the one held. A chain through an issuer certificate it lists
 // is refused from then on, so a session held under it is cut at its next
 // check (OrgHosted.tla Deliver, RevokedIssuerRefused). Not fail-closed: a
@@ -317,10 +315,10 @@ func (v *Verifier) LogLines() [][]byte {
 // admits leaf's key, and leaf names the machine, person and groups of the
 // log's entry for it (step 4: else ErrLogDisagrees); the machine is the
 // entry's. A leaf that names no person agrees with the entry's person (a
-// machine the issuer enrolled by a token, before lane RH3: the log gives
+// machine the issuer enrolled by a token, before the log: the log gives
 // every machine a person). ok and nil without a log. Callers hold mu.
 func (v *Verifier) logAdmits(leaf *x509.Certificate) (*orglog.Machine, string, error) {
-	if v.log == nil { // the issuer writes the log at every join (lane RH3): none held admits no one
+	if v.log == nil { // the issuer writes the log at every join: none held admits no one
 		return nil, "log", fmt.Errorf("%s: %w", leaf.Subject.CommonName, ErrNoMemberLog)
 	}
 	key, err := orglog.KeyID(leaf.PublicKey)
@@ -376,7 +374,7 @@ var ErrNotAdmin = errors.New("org: this machine's key is neither the root nor an
 
 // SignCheckpoint is s's checkpoint (orglog.SignCheckpoint) of the head of
 // v's log and the CRL of issuers v holds, at now: an admin machine's
-// renewal (lane CHECKPOINT). ErrNotAdmin when s is neither the root nor
+// renewal. ErrNotAdmin when s is neither the root nor
 // an admin in v's log.
 func (v *Verifier) SignCheckpoint(s crypto.Signer, now time.Time) ([]byte, error) {
 	id, err := orglog.KeyID(s.Public())

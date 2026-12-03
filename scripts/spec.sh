@@ -918,7 +918,7 @@ stoprun() {
 }
 
 # tetrace FILE: TLC on one direction of a session's end under end-to-end
-# TLS (spec/TraceTLSEnd.tla, lane ENDTRACE); 0 when TLC reaches the
+# TLS (spec/TraceTLSEnd.tla); 0 when TLC reaches the
 # trace's end with Y's Close returned (TraceUnfinished violated).
 tetrace() {
 	cfg=$work/$(basename "$1").cfg
@@ -1170,13 +1170,13 @@ mutants)
 		fi
 	}
 	model=CallCredit
-	# The code before lane CALLCREDIT: no per-call credit, the receive loop
+	# The code before the fix: no per-call credit, the receive loop
 	# waits on a full call buffer (handoff.Stall).
 	expect CC:no-credit -e 's/Mutant = "none"/Mutant = "no-credit"/' -e '/Conservation/d' -e '/GrantBound/d'
 	expect CC:no-credit-live -e 's/Mutant = "none"/Mutant = "no-credit"/' -e '/Conservation/d' -e '/GrantBound/d' -e '/NoHOL/d'
 	expect CC:no-return -e 's/Mutant = "none"/Mutant = "no-return"/' -e '/Conservation/d'
 	expect CC:shared-buffer -e 's/Mutant = "none"/Mutant = "shared-buffer"/'
-	# The relay before lane CALLCREDIT: a call's frames after its request EOM dropped.
+	# The relay before the fix: a call's frames after its request EOM dropped.
 	expect CC:drop-after-eom -e 's/Mutant = "none"/Mutant = "drop-after-eom"/' -e '/Conservation/d'
 	expect witness:StuckFullHealthyDone -e 's/^    NoHOL$/    W_StuckFullHealthyDone/'
 	expect witness:RelayPipeFull -e 's/^    NoHOL$/    W_RelayPipeFull/'
@@ -1184,7 +1184,7 @@ mutants)
 	expect witness:SenderWaits -e 's/^    NoHOL$/    W_SenderWaits/'
 	expect witness:CancelDrop -e 's/^    NoHOL$/    W_CancelDrop/'
 	model=CallCreditBoth
-	# One direction uncredited (lane CALLCREDIT2: symmetry checked, not
+	# One direction uncredited (symmetry checked, not
 	# assumed): its receive loop waits, and so does the other direction's
 	# window updates behind it on the same connection.
 	expect CCB:no-credit-req -e 's/Mutant = "none"/Mutant = "no-credit-req"/' -e '/Conservation/d' -e '/GrantBound/d'
@@ -1197,7 +1197,7 @@ mutants)
 	expect witness:ReadWaits -e 's/^    NoHOL$/    W_ReadWaits/'
 	expect witness:BothLateGrant -e 's/^    NoHOL$/    W_LateGrant/'
 	model=CallCreditSenders
-	# The code before lane FLAKECC (link before v0.12.3, no lock): a call's
+	# The code before the fix (link before v0.12.3, no lock): a call's
 	# concurrent senders each wait on link.Credit's one wake token; one
 	# grant wakes one of them.
 	expect CCS:one-slot -e 's/Mutant = "none"/Mutant = "one-slot"/'
@@ -1211,7 +1211,7 @@ mutants)
 	expect CL:tombstone -e 's/Mutant = "none"/Mutant = "tombstone"/'
 	expect CL:refused-first-kept -e 's/Mutant = "none"/Mutant = "refused-first-kept"/'
 	expect CL:drop-unknown -e 's/Mutant = "none"/Mutant = "drop-unknown"/' -e '/CancelKnown/d'
-	# The code before lane A2AFINAL: a call refused at its caller (a revoked
+	# The code before the fix: a call refused at its caller (a revoked
 	# key) sent its cancel though no frame of it went.
 	expect CL:cancel-unreached -e 's/Mutant = "none"/Mutant = "cancel-unreached"/'
 	expect witness:LateFrame -e 's/^    NoEndedEntry$/    W_LateFrame/'
@@ -1234,14 +1234,14 @@ mutants)
 	expect AS:retry-no-take -e 's/Mutant = "none"/Mutant = "retry-no-take"/'
 	expect witness:ForgedRefused -e 's/^    AtMostOnce$/    W_ForgedRefused/'
 	expect witness:Lost -e 's/^    AtMostOnce$/    W_Lost/'
-	# The code before lane A2AL1 (limit L1): the record in memory, lost on
+	# The code before the fix (limit L1): the record in memory, lost on
 	# a restart; and the record's write order and retention put wrong.
 	expect AS:record-in-memory -e 's/Mutant = "none"/Mutant = "record-in-memory"/'
 	expect AS:record-after-serve -e 's/Mutant = "none"/Mutant = "record-after-serve"/'
 	expect AS:short-retention -e 's/Mutant = "none"/Mutant = "short-retention"/'
 	expect witness:RestartRefused -e 's/^    AtMostOnce$/    W_RestartRefused/'
 	model=UDPFlow
-	# UDP tunnels (design, lane UDPTUN): each failure the flow lifecycle
+	# UDP tunnels (design): each failure the flow lifecycle
 	# prevents, put in.
 	expect UDP:deliver-after-close -e 's/Mutant = "none"/Mutant = "deliver-after-close"/'
 	expect UDP:no-client-cap -e 's/Mutant = "none"/Mutant = "no-client-cap"/'
@@ -1260,7 +1260,7 @@ mutants)
 	expect UDP:agent-only-close -e 's/Mutant = "none"/Mutant = "agent-only-close"/'
 	cfg=
 	model=DatagramAssoc
-	# Datagram sessions between identities (design, lane NF1UDP): each
+	# Datagram sessions between identities (design): each
 	# failure the association's flow lifecycle prevents, put in.
 	expect DA:deliver-after-close -e 's/Mutant = "none"/Mutant = "deliver-after-close"/'
 	expect DA:direct-ignores-assoc -e 's/Mutant = "none"/Mutant = "direct-ignores-assoc"/'
@@ -1269,7 +1269,7 @@ mutants)
 	expect DA:no-source-check -e 's/Mutant = "none"/Mutant = "no-source-check"/'
 	expect DA:no-amp-cap -e 's/Mutant = "none"/Mutant = "no-amp-cap"/'
 	expect DA:per-flow-budget -e 's/Mutant = "none"/Mutant = "per-flow-budget"/'
-	# lane DGRAMBIND: a datagram sent direct to an end not yet bound there
+	# A datagram sent direct to an end not yet bound there
 	expect DA:client-binds-first -e 's/Mutant = "none"/Mutant = "client-binds-first"/'
 	expect DA:agent-sends-unheard -e 's/Mutant = "none"/Mutant = "agent-sends-unheard"/'
 	expect witness:DA-Revoked -e 's/^    NoHOL$/    W_Revoked/'
@@ -1291,13 +1291,13 @@ mutants)
 	expect DA:no-agent-cap -e 's/Mutant = "none"/Mutant = "no-agent-cap"/'
 	expect DA:no-client-cap -e 's/Mutant = "none"/Mutant = "no-client-cap"/' -e 's/MaxFlowsC = 2/MaxFlowsC = 1/'
 	expect witness:DA-FlowRefused -e 's/^    NoHOL$/    W_FlowRefused/'
-	# lane NF1UDPBOUND: a refusal with room in the association (the service's bound)
+	# A refusal with room in the association (the service's bound)
 	expect witness:DA-RefusedWithRoom -e 's/^    NoHOL$/    W_RefusedWithRoom/'
 	cfg=DatagramAssocLive
 	expect DA:no-idle -e 's/Mutant = "none"/Mutant = "no-idle"/'
 	cfg=
 	model=DirectPunch
-	# Peer-reflexive candidates (design, lane NATSYM): each failure the punch
+	# Peer-reflexive candidates (design): each failure the punch
 	# prevents, put in.
 	for m in no-tag no-cap no-cert-check keep-loser return-early no-bound first-wins give-up-at-bound wait-qad; do
 		expect DP:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
@@ -1307,7 +1307,7 @@ mutants)
 	done
 	cfg=
 	model=PunchRound
-	# A punch round's timing and retries (design, lane HOLEPUNCH): each
+	# A punch round's timing and retries (design): each
 	# failure the round prevents, put in; unbounded and no-fallback need a
 	# pair no punch passes.
 	for m in dial-before-sync stale-rtt retry-refused wait-vanished block-during-punch; do
@@ -1326,8 +1326,7 @@ mutants)
 	expect witness:PR-W_RelayedAfterRetries -e 's/^    TypeOK$/    W_RelayedAfterRetries/'
 	cfg=
 	model=PortMap
-	# A direct endpoint's port mapping in PCP, NAT-PMP and UPnP-IGD (design,
-	# lane HARDNAT): a mapping made after the close (the NAT-PMP code before
+	# A direct endpoint's port mapping in PCP, NAT-PMP and UPnP-IGD (design): a mapping made after the close (the NAT-PMP code before
 	# HARDNAT), every protocol's answer kept, a permanent lease, no delete.
 	for m in map-after-close ask-all accept-permanent no-delete; do
 		expect PM:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
@@ -1336,7 +1335,7 @@ mutants)
 		expect witness:PM-$w -e "s/^    TypeOK\$/    $w/"
 	done
 	model=Birthday
-	# Birthday probing for an easy/hard pair (design, lane HARDNAT): a
+	# Birthday probing for an easy/hard pair (design): a
 	# spray past its count or rate, to a third party, from a hard/hard pair
 	# or before an attempt failed, auxiliary sockets left open, a return
 	# before they close, every hit kept, a learned address not dialled.
@@ -1349,7 +1348,7 @@ mutants)
 		expect witness:BD-$w -e "s/^    TypeOK\$/    $w/"
 	done
 	model=BrowserPeer
-	# An nf1 address in a browser (design, lane BROWSERPEER): each failure
+	# An nf1 address in a browser (design): each failure
 	# the control session, connection and stream lifecycle prevents, put in.
 	for m in retry-other-path pc-before-admit no-dc-cap pc-outlives-ctl dc-without-pc no-break; do
 		expect BP:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
@@ -1358,7 +1357,7 @@ mutants)
 		expect witness:BP-$w -e "s/^    TypeOK\$/    $w/"
 	done
 	model=AgentStop
-	# An agent's stop (lane STOPSPEC): SENDCUT's two halves (a target's
+	# An agent's stop: SENDCUT's two halves (a target's
 	# reset did not reach its direct session; the drain waited for a reset
 	# session), SENDCUT's three graces (each stop call its own), SENDBEST's
 	# second Listener.Close returning at once, a stop with no drain, a
@@ -1373,7 +1372,7 @@ mutants)
 	done
 	cfg=AgentStopLate
 	# A session registered once a drain ended put in the table unreset
-	# (lane STOPGAP): it moves to its direct path after the last call's
+	#: it moves to its direct path after the last call's
 	# sessions were taken and outlives the exit; beside a session there at
 	# the stop, a later call waits a fresh grace for it past the bound.
 	expect STOPLATE:late-unreset -e 's/Mutant = "none"/Mutant = "late-unreset"/'
@@ -1383,8 +1382,7 @@ mutants)
 		expect witness:STOPLATE-$w -e "s/^    TypeOK\$/    $w/"
 	done
 	cfg=AgentStopClose
-	# An accepted session's Close returned at once (lane DIRECTCLOSE,
-	# PIPEMATRIX defect 1): its program exited 0 and the stop's bounded
+	# An accepted session's Close returned at once (PIPEMATRIX defect 1): its program exited 0 and the stop's bounded
 	# drain reset the tail.
 	expect STOPCLOSE:close-returns-early -e 's/Mutant = "none"/Mutant = "close-returns-early"/'
 	for w in W_CloseClean W_CloseErr; do
@@ -1397,9 +1395,9 @@ mutants)
 	done
 	cfg=
 	model=TLSEnd
-	# A session's end under end-to-end TLS (lane PIPERESET): a Close at the
+	# A session's end under end-to-end TLS: a Close at the
 	# peer's close_notify, before the FIN behind it (the code before); a
-	# Close that waits for that FIN with no bound. Lane ENDACK: the FIN
+	# Close that waits for that FIN with no bound. The FIN
 	# acknowledged at its receipt (link before), a Read that stops at the
 	# close_notify (both ends' half closes wait for each other).
 	for m in close-at-notify unbounded ack-on-receipt stop-at-notify; do
@@ -1409,7 +1407,7 @@ mutants)
 		expect witness:TLSEND-$w -e "s/^    NoFalseReset$/    $w/"
 	done
 	model=AuditLog
-	# A machine's session audit log (lane SA5GAPS): recovery of a killed
+	# A machine's session audit log: recovery of a killed
 	# process's sessions and the file's rotation.
 	for m in recover-live recover-no-log-check rotate-unacked rotate-all; do
 		expect AUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
@@ -1419,22 +1417,22 @@ mutants)
 		expect AUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
 	done
 	cfg=
-	# Lane VENDORFLOW2 (finding F1): a session served after its open line failed.
+	# A session served after its open line failed.
 	expect AUDIT:serve-after-failed-write -e 's/Mutant = "none"/Mutant = "serve-after-failed-write"/'
 	for w in W_LostClose W_CloseThenKilled W_IntentOnly W_Rotated W_FailedOpen; do
 		expect witness:$w -e "s/^    OneLog\$/    $w/"
 	done
-	# Lane ONEREVOKE: a refused client's line written as a session's open.
+	# A refused client's line written as a session's open.
 	cfg=AuditLogRefused
 	expect AUDIT:refused-as-open -e 's/Mutant = "none"/Mutant = "refused-as-open"/'
 	expect witness:W_Refused -e "s/^    OneLog\$/    W_Refused/"
-	# Lane REFUSALREC: a folded refusal dropped; its count waiting for the
+	# A folded refusal dropped; its count waiting for the
 	# client's next refusal (the code before: a burst then silence).
 	for m in drop-refusal count-waits-next; do
 		expect AUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
 	done
 	expect witness:W_Folded -e "s/^    OneLog\$/    W_Folded/"
-	# Lane CATSPEED: the open line beside the target's dial; a byte served
+	# The open line beside the target's dial; a byte served
 	# before its open line is in the file.
 	cfg=AuditLogServe
 	expect AUDIT:serve-before-durable -e 's/Mutant = "none"/Mutant = "serve-before-durable"/'
@@ -1443,7 +1441,7 @@ mutants)
 	done
 	cfg=
 	model=MoveAudit
-	# The session audit across an organisation move (lane SA5GAPS).
+	# The session audit across an organisation move.
 	for m in bundle-no-sessions take-after-fence; do
 		expect MOVEAUDIT:$m -e "s/Mutant = \"none\"/Mutant = \"$m\"/"
 	done

@@ -18,7 +18,7 @@ import (
 // web2 is another relay machine of the issuer's account.
 const web2 = "m-bbbbbbbbbbbbbbbbbbbbbbbbbb"
 
-// spec/enrol/Join.tla JoinedBound (lane LOGINREDS): a login bundle's token
+// spec/enrol/Join.tla JoinedBound: a login bundle's token
 // names no relay machine id; the join states its own (Pins.MachineID) and
 // the issuer binds it, so the machine's keeper moves nothing at its first
 // serve (before: the move replaced the pair while a second nfltr cat serve

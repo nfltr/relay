@@ -5,7 +5,7 @@ package agent
 
 // The bindings spec/proverif/direct_once.pv adds (BIND:once.*: an nf1
 // session's path layer over per-epoch channels, each byte sealed once on a
-// direct path; nfltr docs/decisions/direct-once-2026-11-22.md), against
+// direct path), against
 // the real code on direct_nf1_test.go's rig: each row changes one field
 // of an honest message, as a relay that owns the path can, and requires a
 // refusal. `make spec-bindings`.

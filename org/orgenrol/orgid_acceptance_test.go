@@ -19,7 +19,7 @@ import (
 // organisation, and the chain it presents checks as server web-1, as a
 // client in group web and as a server of group web; under another name or
 // in another group it is refused. As a client it is admitted by the
-// root's access policy (lane SA3): signed on the root's machine, posted on
+// root's access policy: signed on the root's machine, posted on
 // the drop box (SendPolicy), carried in the issuer's status on the relay's
 // copy and taken from there (orgid TakeStatus); a replay of that policy is
 // refused. The test across the issuer side (org/) and the verifier side

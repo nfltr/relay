@@ -119,8 +119,8 @@ func (s *directSession) reset() <-chan struct{} {
 // refuse resets s, refused at its registration: no stop waits for it
 // (spec/AgentStop.tla Register), so its cut closes at once and no grace
 // runs: a grace goroutine waited directCutGrace for a peer that never
-// answers, past the stop and its test's end (lane DIRECTLEAK,
-// TestDirectStopRefusesLateSessions).
+// answers, past the stop and its test's end
+// (TestDirectStopRefusesLateSessions).
 func (s *directSession) refuse() {
 	s.cutOnce.Do(func() {
 		s.abort()
@@ -211,8 +211,7 @@ func (d *directServer) servedPeer(q *quic.Conn) (string, error) {
 
 // holdConn closes q once its client's admission ends (a CRL that revokes
 // it, its NotAfter): the revoked machine's direct connection does not
-// outlive its sessions, which holdAdmission cuts (nfltr direct-paths doc
-// "Lane REVOKEDIRECT"; TestDirectRevokedClientCutOnEveryPath).
+// outlive its sessions, which holdAdmission cuts (TestDirectRevokedClientCutOnEveryPath).
 func (d *directServer) holdConn(q *quic.Conn, name string) {
 	if isNF1SNI(q.ConnectionState().TLS.ServerName) {
 		return // a capability address's: no admission to end (its sessions end with the serving process)
@@ -697,7 +696,7 @@ func startDirect(s net.Conn, d *directServer) (*pathswitch.Conn, net.Conn, error
 	return c, newPSConn(c, s), nil
 }
 
-// stop ends the direct paths at the agent's stop (lane NF1FAULT). A
+// stop ends the direct paths at the agent's stop. A
 // session on its direct path no longer holds the relayed stream the
 // agent's drain counts, so stop drains them itself: it waits until each
 // ended or ctx (the drain) ends, then resets each left (an ABORT on its

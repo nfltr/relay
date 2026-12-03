@@ -28,7 +28,7 @@ import (
 // ran faster). It stays there while the target does not read: pathswitch
 // grows a session's window toward directMaxWindow only while the reader
 // keeps up, so a stalled session holds about tcpDataWindow, not 64 MiB
-// at its client and 96 at its agent (lane LINKLEFT).
+// at its client and 96 at its agent.
 func TestDirectPathWindowIsTheDataWindow(t *testing.T) {
 	target, release := stallTarget(t)
 	r := newDirectRigOf(t, DirectOn, agentservices.TCP, target)
@@ -122,7 +122,7 @@ func stallTarget(t *testing.T) (string, func()) {
 // stream window starts at tcpDataWindow and may grow to directMaxWindow
 // at both ends (pathswitch's window, above). Fixed at 16 MiB, one
 // session's rate was 16 MiB per round trip at most: 0.35 Gbit/s on
-// Helsinki -> Singapore (260 ms, lane LONGFAT) on a path carrying 1.2.
+// Helsinki -> Singapore (260 ms) on a path carrying 1.2.
 func TestDirectSessionWindowCoversALongFatPath(t *testing.T) {
 	r := newDirectRig(t, DirectOn)
 	r.session(t)

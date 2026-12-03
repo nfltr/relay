@@ -1,13 +1,12 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package nfnet dials and serves sessions by identity through a relay (nfltr
-// docs/decisions/p2p-sdk-2026-11-14.md): a Dialer opens sessions to the
-// targets of ParseTarget's grammar (an agent's service, a machine's, a
-// group's, an nf1 address) as Conns, plain or end-to-end encrypted in
-// organisation mode, relayed or on a direct path; its failures are typed
-// by the connect sidecar's exit table (Error, Code, CodeOf). Listen
-// follows.
+// Package nfnet dials and serves sessions by identity through a relay: a
+// Dialer opens sessions to the targets of ParseTarget's grammar (an agent's
+// service, a machine's, a group's, an nf1 address) as Conns, plain or
+// end-to-end encrypted in organisation mode, relayed or on a direct path;
+// its failures are typed by the connect sidecar's exit table (Error, Code,
+// CodeOf). Listen follows.
 package nfnet
 
 import (
@@ -42,10 +41,9 @@ const (
 	NameTarget
 )
 
-// Target is a parsed target (nfltr docs/decisions/cli-cat-2026-11-12.md
-// section 2). Machine is set for MachineTarget (Agent then the part after
-// its first '.'), Group for GroupTarget, Address for AddressTarget, Where
-// for NameTarget.
+// Target is a parsed target. Machine is set for MachineTarget (Agent then
+// the part after its first '.'), Group for GroupTarget, Address for
+// AddressTarget, Where for NameTarget.
 type Target struct {
 	Kind    TargetKind
 	Machine string

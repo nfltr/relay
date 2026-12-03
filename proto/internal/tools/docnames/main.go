@@ -4,8 +4,7 @@
 // Command docnames fails when a doc comment of a public package of the
 // relay modules names nothing that exists: an unexported identifier, a
 // member its type lacks, or a name api/<module>-*.txt records as removed
-// that the package does not export again (link's TestDocsNameNoGhosts,
-// lane RELAYAPI). Run from the repository root:
+// that the package does not export again (link's TestDocsNameNoGhosts). Run from the repository root:
 //
 //	docnames proto client org
 //

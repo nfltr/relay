@@ -79,7 +79,7 @@ func TestDatagramServiceSession(t *testing.T) {
 	}
 }
 
-// A revocation of a udp service's session names itself (lane UDPFIX): the
+// A revocation of a udp service's session names itself: the
 // agent's cut (an organisation admission ended, an address replaced)
 // tells each open flow why before the session ends, so the client's
 // flow_close says "revoked", not "reset"; any other target is left to
@@ -139,7 +139,7 @@ func TestRevokeDatagramsTellsFlows(t *testing.T) {
 	}
 }
 
-// A udp service's sessions share its dgram.Service (lane NF1UDPBOUND):
+// A udp service's sessions share its dgram.Service:
 // the table hands every session's association the service's one bound, so
 // a second session past it is refused full, and its counters (the serving
 // side's drops) are the service's.

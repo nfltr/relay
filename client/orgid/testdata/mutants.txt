@@ -35,13 +35,13 @@ crl-no-wake-on-rotation | follow.go | 			again = retry() // before apply: a rota
 until-leaf-only | verify.go | 	for _, c := range chains[0] { // the leaf, its issuer, the root: a stolen issuer key signs a leaf past its own NotAfter (OrgHosted.tla DelegationBound) | 	for _, c := range chains[0][:1] { | TestOrgHostedModelBindings
 ignore-root-crl | verify.go | 	if ch := chains[0]; len(ch) >= 2 && v.issuers != nil && v.issuers.revoked[ch[len(ch)-2].SerialNumber.String()] { | 	if false { | TestOrgHostedModelBindings
 # A root-revoked issuer at every chain position, and an issuer's certificate
-# as a leaf (lane SECFIX, review S4): its own CRL taken, itself admitted.
+# as a leaf: its own CRL taken, itself admitted.
 revoked-issuer-crl-taken | verify.go | 	if ch := chains[0]; len(ch) >= 2 && v.issuers != nil && v.issuers.revoked[ch[len(ch)-2].SerialNumber.String()] { | 	if ch := chains[0]; len(ch) >= 3 && v.issuers != nil && v.issuers.revoked[ch[len(ch)-2].SerialNumber.String()] { | TestOrgHostedModelBindings
 ca-as-leaf | verify.go | 	if len(chain) != 3 || chain[0].IsCA { | 	if true { return chain[len(chain)-2], nil }; if len(chain) != 3 || chain[0].IsCA { | TestOrgHostedModelBindings
 root-crl-unsigned | verify.go | 	err = crl.CheckSignatureFrom(v.root) | 	err = nil | TestOrgHostedModelBindings
 reload-skips-issuers | identity.go | 	newIssuers := issuers != nil && !bytes.Equal(issuers, m.issuers) && m.ver.TakeIssuerCRL(issuers) == nil | 	newIssuers := false && issuers != nil | TestRootRevocationOfTheIssuerCutsHeldSessions
 keep-sessions | identity.go | 	if newCRL || newCert || newIssuers || newLog || newCp { | 	if newCRL || newCert || newLog || newCp { | TestRootRevocationOfTheIssuerCutsHeldSessions
-# spec/proverif/app_enrol.pv (nfltr docs/decisions/app-device-identity-2026-11-16.md):
+# spec/proverif/app_enrol.pv:
 # a service's persons and apps (BIND:app.attrs), an nfltr URI SAN of
 # another organisation (BIND:app.urihost, finding F1).
 no-app-check | verify.go | 	if want.Apps != nil && !slices.Contains(want.Apps, app) { | 	if false { | TestAppEnrolModelBindingsAttrs
@@ -54,8 +54,8 @@ no-copy-read | follow.go | 	if cp, ok := mb.(CRLCopy); ok { | 	if cp, ok := mb.(
 stale-copy | verify.go | 	if !now.Before(crl.NextUpdate) { | 	if false { | TestFollowRefusesAStaleRolledBackOrUnsignedCopy
 read-pair-once | identity.go | 		if strings.Contains(err.Error(), "private key does not match public key") { | 		if strings.Contains(err.Error(), "a mismatch never") { | TestReadPairWaitsForTheWritersCertificate
 client-tickets-on | identity.go | 		SessionTicketsDisabled: true, | 		SessionTicketsDisabled: false, | TestOrgClientTLSHasNoTickets
-# Access rules (policy.go, identity.go; lane SA3; relay-server
-# spec/GroupMirror.tla PeerRuleSigned, PeerRuleStaleBound, PeerRuleMonotone;
+# Access rules (policy.go, identity.go; the relay server's GroupMirror spec
+# PeerRuleSigned, PeerRuleStaleBound, PeerRuleMonotone;
 # spec/proverif/svc_access.pv query 4): the root's signature, the status's
 # issuer chained to the root, newer only, fail closed past its life, and a
 # principal matched only by its own kind.
@@ -70,21 +70,21 @@ rule-any-place | policy.go | 		return (r.Service == service || r.Service == AnyS
 approver-any-service | policy.go | 		return a.Where == where && a.Service == service && slices.Contains(a.People, person) | 		return a.Where == where && slices.Contains(a.People, person) | TestSvcAccessModelBindingsPolicy
 client-no-grant | grant.go | 		g := m.grantFor(cert.Leaf, service, where, time.Now()) | 		g := (*x509.Certificate)(nil); _ = where | TestGrantSessionAdmittedAndCut
 identity-audit-nowhere | identity.go | 	m.log = &orgaudit.Log{Dir: dir, Signer: m.current} | 	m.log = &orgaudit.Log{Dir: filepath.Join(dir, "elsewhere"), Signer: m.current} | TestIdentitySessionAudited
-# Rules end with their root (lane SECFIX, review S5; relay-server
-# spec/GroupMirror.tla RulesFollowRotation, mutant rules-survive-rotation
-# there): a rotated-out root's rules admit no one and do not outrank the
-# new root's by their number; a status only from an issuer in force.
+# Rules end with their root (the relay server's GroupMirror spec
+# RulesFollowRotation, mutant rules-survive-rotation there): a
+# rotated-out root's rules admit no one and do not outrank the new root's
+# by their number; a status only from an issuer in force.
 rules-survive-rotation | policy.go | 	case pol == nil || !pol.root.Equal(root): | 	case pol == nil: | TestAccessRulesEndAtRootRotation
 rules-old-root-number | policy.go | 	if old := r.held; old != nil && old.root.Equal(h.root) && (h.policy.Number < old.policy.Number || h.policy.Number == old.policy.Number && !h.at.After(old.at)) { | 	if old := r.held; old != nil && (h.policy.Number < old.policy.Number || h.policy.Number == old.policy.Number && !h.at.After(old.at)) { | TestAccessRulesEndAtRootRotation
 status-issuer-bare-signature | policy.go | 	_, err = v.verify(iss, nil, "", now) | 	err = iss.CheckSignatureFrom(root) | TestAccessRulesEndAtRootRotation
 # The newest list, rules and status a machine took, and the clock's floor,
-# hold across a restart (MarksFile; lane SECFIX, review S10, S18).
+# hold across a restart (MarksFile).
 marks-not-loaded | identity.go | 	if err := LoadMarks(dir, ver, &m.rules); err != nil { | 	if err := error(nil); err != nil { | TestMarksHoldAcrossARestart
 crl-below-floor | verify.go | 	if crl.Number.Cmp(big.NewInt(v.floorCRL)) < 0 { | 	if false { | TestMarksHoldAcrossARestart
 clock-unchecked | verify.go | 	if now.Add(clockSkew).Before(v.seen) { | 	if false { | TestMarksHoldAcrossARestart
 rules-below-floor | policy.go | 	if r.floorRoot == Fingerprint(h.root) && (h.policy.Number < r.floorNum || h.at.Before(r.floorAt)) { | 	if false { | TestMarksHoldAcrossARestart
 seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.seen | TestMarksHoldAcrossARestart
-# Lane RH2, root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
+# Root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
 log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
@@ -92,23 +92,23 @@ approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service,
 self-approve | grant.go | 	case a.Who == KindPerson+":"+person: | 	case false: | TestOrgGrantNeedsALoggedApproval
 approval-end-ignored | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case !now.Before(g.NotAfter): | TestOrgGrantNeedsALoggedApproval
 log-not-reloaded | identity.go | 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken | 	newLog, logErr := false, error(nil) | TestOrgLogRemovalMidSessionAndRestart
-# unpinned-falls-open: equivalent since lane RH3 (a verifier holding no log admits no one,
+# unpinned-falls-open: equivalent (a verifier holding no log admits no one,
 # so leaving it without one after a refused pin refuses as the empty log does).
 peer-log-fails-closed | gossip.go | 		l, err := v.pinLog(lines) | 		l, err := v.pinLog(lines); if err != nil { v.log = orglog.New("") } | TestOrgHeadExchangeTakesOnlySignedEntries
 gossip-unbounded | gossip.go | 	for _, e := range es[:min(len(es), orggossip.MaxGossipEntries)] { | 	for _, e := range es { | TestOrgGossipLinesBounded
 approval-no-rev-check | grant.go | 	case crl.revoked[g.SerialNumber.String()]: // the issuer's deny: the grant's serial listed | 	case false: | TestOrgGrantNeedsALoggedApproval
-# Lane RH3: a machine holding no member log admits no one (the leaf's word as before RH3).
-# no-log-admits (logAdmits with no log) is equivalent since lane CHECKPOINT: a
-# verifier holding no log takes no checkpoint (TakeCheckpoint needs a log to
-# check it against), so fresh refuses it too (two guards); no-checkpoint-admits
-# below is the other guard's mutant.
+# A machine holding no member log admits no one (the leaf's word as before the log).
+# no-log-admits (logAdmits with no log) is equivalent: a verifier
+# holding no log takes no checkpoint (TakeCheckpoint needs a log to check it against), so
+# fresh refuses it too (two guards); no-checkpoint-admits below is the other guard's
+# mutant.
 ignore-lapse | verify.go | 	case !now.Before(v.cp.Until()): | 	case false: | TestCheckpointLapseRefuses
 no-checkpoint-admits | verify.go | 	case v.cp == nil: | 	case false && v.cp == nil: | TestCheckpointLapseRefuses
 cp-without-issuers | verify.go | 	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) { | 	if n := c.IssuersNumber(); false && n.Sign() > 0 { | TestCheckpointWithheldIssuerRevocation
 cp-older-replaces | verify.go | 	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil { | 	if false { | TestCheckpointLapseRefuses
 cp-until-uncapped | verify.go | 	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
 admin-unchecked | grant.go | 	_, admin := st.Admins[key] | 	admin := true | TestAdminOrOwnerApprovesAny
-# Cross-organisation grants (lane VENDORFLOW2, spec/proverif/crossgrant.pv
+# Cross-organisation grants (spec/proverif/crossgrant.pv
 # Admit; spec/crossgrant/CrossGrant.tla NamedOnly, LogOnly, InWindow,
 # CustomerOnly): each check of crossgrant.go removed.
 xg-vorg-unpinned | crossgrant.go | 	if vd == nil || vd.logOrg() != a.VOrg { // BIND:xg.vorg | 	if vd == nil { | TestCrossGrantModelBindings
@@ -118,17 +118,17 @@ xg-no-window | crossgrant.go | 	case a.At.IsZero() || a.NB.Before(a.At) || a.Unt
 xg-rec-unchecked | crossgrant.go | 	case a.Rec != RecSessions: // BIND:xg.rec | 	case false: | TestCrossGrantModelBindings
 xg-approver-unchecked | crossgrant.go | 	if !slices.Contains(v.log.State().ApproversOf(a.Service, a.Where), person) { | 	if false { | TestCrossGrantModelBindings
 xg-root-unchecked | crossgrant.go | 		if !RootSigned(v.root, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) { | 		if false { | TestCrossGrantModelBindings
-# The vendor from the head exchange (lane VENDORFLOW2, phase 2 step 2):
+# The vendor from the head exchange (phase 2 step 2):
 # only an organisation a customer-signed grant named, only under the root
 # its log's genesis pins.
 vendor-unwanted | crossgrant.go | 	if !now.Before(until) { | 	if until.IsZero() && false { | TestCrossGrantVendorFromTheHeadExchange
 vendor-unpinned | crossgrant.go | 	if vd.logOrg() != org { | 	if false { | TestCrossGrantVendorFromTheHeadExchange
-# The vendor's CRL followed and the vendor's id shown (lane VENDORFLOW3).
+# The vendor's CRL followed and the vendor's id shown.
 xg-follow-ended | crossgrant.go | 		if !now.Before(v.wanted[vorg]) { | 		if false { | TestCrossGrantVendorCRLFollowed
 xg-vcrl-any-org | crossgrant.go | 		return fmt.Errorf("org: this machine holds no organisation %s", vorg) | 		return nil | TestCrossGrantVendorCRLFollowed
 xg-vid-any-entry | vendorid.go | 	if e.Op != orglog.OpGenesis || e.ID() != vorg { | 	if false { | TestVendorOrgID
 xg-fresh-vendor-issuer | fresh.go | 		issuer = certs[3] | 		issuer = certs[1] | TestCrossGrantFreshBound
-# The request binding and the passkey check (lane APPROVEDR; nfltr
+# The request binding and the passkey check (nfltr
 # docs/design/phone-approve.md, spec/phoneapprove: page-sets-until and
 # page-sets-who RequestBound/WhoBound, group-widens RequestedOnly).
 req-any-signer | grant.go | 	case err != nil || !bytes.Equal(rc.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) || !RootSigned(rc, append([]byte(GrantActPrefix), rs.Body...), rs.Sig): | 	case err != nil || rc == nil: | TestApprovalBoundToItsRequest

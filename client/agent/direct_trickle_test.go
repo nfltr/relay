@@ -17,9 +17,8 @@ import (
 	"github.com/nfltr/quic-go"
 )
 
-// Trickle (nfltr docs/decisions/direct-paths-2026-11-11.md "Trickle",
-// spec/DirectPunch.tla NoWait): no end waits for its relay's address
-// check before its first candidates.
+// Trickle (spec/DirectPunch.tla NoWait): no end waits for its relay's
+// address check before its first candidates.
 
 // silentUDP is a relay's UDP port that never answers (a relay without
 // AGENT_LINK_QUIC_LISTEN): a QAD there runs to its 3 s bound.

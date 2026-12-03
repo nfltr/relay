@@ -1,9 +1,8 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package orglog is the organisation's member log (nfltr
-// docs/decisions/root-held-membership-2026-11-28.md, sections 1, 2 and 4;
-// spec/rootheld/MemberLog.tla): one JSON line per entry, hash-chained,
+// Package orglog is the organisation's member log
+// (spec/rootheld/MemberLog.tla): one JSON line per entry, hash-chained,
 // signed by the root, an admin the root delegated, a machine of the same
 // person, or a one-shot invite or add-code key. Every function is
 // deterministic over its explicit inputs: no check reads a clock (an
@@ -124,7 +123,7 @@ type (
 		Email   string   `json:"email"`
 		Guest   bool     `json:"guest"`
 		Expires string   `json:"expires"`          // RFC 3339
-		Groups  []string `json:"groups,omitempty"` // the joining machine's (lane RH3: the sign-in rule's); none: no group
+		Groups  []string `json:"groups,omitempty"` // the joining machine's (the sign-in rule's); none: no group
 	}
 	// Join and Redeem: the device's own machine key and name, signed by
 	// the invite or code key.

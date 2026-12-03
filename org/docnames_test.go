@@ -13,7 +13,7 @@ import (
 // TestDocsNameNoGhosts: the doc comments of this module's public packages
 // name only what exists: no unexported identifier, no member a type lacks,
 // no name api/org-*.txt records as removed (proto/internal/tools/docnames,
-// as link's test of the same name; lane RELAYAPI found 48 such references).
+// as link's test of the same name; 48 such references were found).
 func TestDocsNameNoGhosts(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "docnames")
 	build := exec.Command("go", "build", "-o", bin, "./internal/tools/docnames")

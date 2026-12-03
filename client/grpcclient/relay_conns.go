@@ -39,10 +39,9 @@ func keepRelayConn(c net.Conn) {
 // host's addresses after a network change: agent.NetMonitor). TCP does not
 // move, so every byte on such a connection is lost and only its liveness
 // would notice, seconds later; closed, it fails its gRPC stream or agent
-// link at once and its owner redials from the new address (nfltr
-// docs/decisions/network-faults-harness-2026-10-26.md, lane NATREBIND). A
-// connection whose address stays is kept. It returns how many it closed
-// and how many open ones it kept.
+// link at once and its owner redials from the new address. A connection
+// whose address stays is kept. It returns how many it closed and how many
+// open ones it kept.
 func CloseRelayConnsNotOn(have []netip.Addr) (closed, kept int) {
 	relayConns.Lock()
 	defer relayConns.Unlock()

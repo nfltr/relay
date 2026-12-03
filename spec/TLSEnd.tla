@@ -7,7 +7,7 @@
 (* ENDACKTRUTH: the end is not known delivered), as does Y's reset.       *)
 (*                                                                         *)
 (* Link acknowledges the FIN only once Y's program read the transport's   *)
-(* end (lane ENDACK: a far end's ENDACK at its reader's io.EOF, or at a   *)
+(* end (a far end's ENDACK at its reader's io.EOF, or at a   *)
 (* Close after every byte read), never at its Mux's receipt (mutant       *)
 (* ack-on-receipt: Y's program could still fail; pipe                     *)
 (* TestReceiverStopsAfterArrival). crypto/tls reads nothing past the      *)
@@ -18,20 +18,19 @@
 (* that half-closes its own direction first (YCloseWrite: nfltr-pipe      *)
 (* closes after both directions ended) then waits for X to take Y's end,  *)
 (* which X does by the same rule (XTakes: only at its Close, after its own *)
-(* wait), and both waits hold each other until the idle bound (lane       *)
-(* PIPERACE's prototype: every relayed TLS session 30 s, exit 6). Y's     *)
+(* wait), and both waits hold each other until the idle bound (a          *)
+(* prototype: every relayed TLS session 30 s, exit 6). Y's                *)
 (* Close takes the FIN too if its Read did not (a reader that knows its   *)
-(* stream's length); mutant close-at-notify (the code before lane         *)
-(* PIPERESET) closes at once.                                             *)
+(* stream's length); mutant close-at-notify (the earlier code)            *)
+(* closes at once.                                                        *)
 EXTENDS Naturals, Sequences
 
 CONSTANTS
     Mutant   \* "none"; "close-at-notify": Y's Close closes at once (the
-             \* code before lane PIPERESET); "unbounded": it waits for the
+             \* earlier code); "unbounded": it waits for the
              \* FIN with no bound; "ack-on-receipt": Y's Mux acknowledges
-             \* the FIN it received (link before lane ENDACK);
-             \* "stop-at-notify": Y's Read takes no FIN (lane PIPERACE's
-             \* prototype)
+             \* the FIN it received (earlier link);
+             \* "stop-at-notify": Y's Read takes no FIN (a prototype)
 
 VARIABLES
     xs,      \* X: "open", "notified" (close_notify sent), "wait" (its FIN
@@ -141,7 +140,7 @@ TypeOK ==
 \* X's end is read as a reset only when Y's program failed.
 NoFalseReset == xs = "reset" => yfail
 
-\* X's wait ends clean only once Y's program read the end (lane ENDACK).
+\* X's wait ends clean only once Y's program read the end.
 AckTruth == xs = "clean" => ytook
 
 \* X's wait ends, and Y's Close returns (EndBound when X keeps the

@@ -373,15 +373,13 @@ func (c slowWrites) Write(p []byte) (int, error) {
 	return c.Conn.Write(p)
 }
 
-// TestDirectSessionOpenedAfterThePairIsDirect (lane DIRECTSTALL): a session
-// opened while its pair already has a direct connection carries bytes at
-// once. Its move waits until the agent acknowledged the client's handshake
-// bytes: a move right after the client's handshake left the client's last
-// flight to the direct stream, which the agent takes only once its own
-// handshake ended (the token's key), so the session stalled until the
-// agent's 10 s TLS bound and reset (nfltr
-// docs/decisions/perf-command-2026-11-12.md "a session opened after its
-// pair is direct can stall").
+// TestDirectSessionOpenedAfterThePairIsDirect: a session opened while its
+// pair already has a direct connection carries bytes at once. Its move
+// waits until the agent acknowledged the client's handshake bytes: a move
+// right after the client's handshake left the client's last flight to the
+// direct stream, which the agent takes only once its own handshake ended
+// (the token's key), so the session stalled until the agent's 10 s TLS
+// bound and reset.
 func TestDirectSessionOpenedAfterThePairIsDirect(t *testing.T) {
 	r := newDirectRig(t, DirectOn)
 	_, tc, events := r.session(t)
@@ -795,7 +793,7 @@ func rebindDirectAgain(t *testing.T, lag bool) {
 	}
 }
 
-// TestDirectSessionStreamEndBeforeRunEnds (lane R15FIX): a session whose
+// TestDirectSessionStreamEndBeforeRunEnds: a session whose
 // relayed stream ends before Run (a refusal during its TLS handshake: an
 // nf1 address not found, a relay that answers with its own TLS) has no
 // token to re-attach with, so it ends with its stream; it waited out the

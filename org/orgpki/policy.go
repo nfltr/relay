@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The root's access policy (nfltr docs/decisions/service-access-2026-11-25.md
-// "2. Policy"; relay-server spec/GroupMirror.tla RuleAsk, RuleApply,
+// The root's access policy (the relay server's GroupMirror spec RuleAsk, RuleApply,
 // RuleOnlyAsked; spec/proverif/svc_access.pv query 4): who may use which
 // service and who approves access to it, signed by the root on the root's
 // machine (nfltr access allow, one Touch ID) and carried by the relay to
@@ -78,7 +77,7 @@ func (i *Issuer) Policy() (orgid.Policy, error) {
 // resignPolicy is newRoot's signature of the policy the issuer holds (nil:
 // none), for a rotation to newRoot: only once the current root's
 // signature of it verifies, so a rotation never signs rules the old root
-// did not (relay-server spec/GroupMirror.tla Rotate, ResignOnlySigned).
+// did not (the relay server's GroupMirror spec Rotate, ResignOnlySigned).
 // The body is the same policy: its rules, approvers and number. Callers
 // hold mu.
 func (i *Issuer) resignPolicy(newRoot crypto.Signer) (*orgid.SignedPolicy, error) {

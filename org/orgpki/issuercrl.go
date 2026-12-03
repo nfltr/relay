@@ -14,8 +14,7 @@ import (
 )
 
 // SignIssuerCRL is the root's CRL of issuers (RFC 5280 section 5: a CRL
-// the root signs for its subordinate CA certificates; nfltr's
-// org-hosted-issuer-2026-11-16 section 4): prev's entries (a CRL of
+// the root signs for its subordinate CA certificates): prev's entries (a CRL of
 // issuers the root signed, nil for the first) and the issuer certificates
 // of revoke, each one the root certified, under prev's Number plus one.
 // With no revoke it re-signs prev (the monthly renewal). Machines take it

@@ -205,7 +205,7 @@ func (g *natpmpGateway) lifetimes() []uint32 {
 // NATs (each one's QAD answer an address that never answers, so neither a
 // reflexive candidate nor a probe's source opens the pair); the agent's
 // gateway maps its port, its offer carries the mapped address, and the
-// client goes direct through it (docs/decisions/portmap-2026-11-16.md).
+// client goes direct through it.
 func TestDirectMappedAgentGoesDirect(t *testing.T) {
 	r := newDirectRig(t, directReflexive) // no host candidates
 	ep := r.l.targets.services.direct.ep

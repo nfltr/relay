@@ -13,7 +13,7 @@ import (
 	"github.com/nfltr/relay/client/orgid"
 )
 
-// TestOrgDialWithNoMemberLogNamesTheFix (lane RH6): machines of an
+// TestOrgDialWithNoMemberLogNamesTheFix: machines of an
 // organisation made before the member log hold none; the dialler's error
 // (its own check refuses the server: the code is unchanged) names the fix,
 // orgid.StartLogCommand.

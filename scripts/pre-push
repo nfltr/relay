@@ -4,7 +4,7 @@
 #
 # pre-push: every ref's new commits and tags are nfltr's (check-identity.sh);
 # and a push to main or a tag needs a green `make ci` for that exact
-# commit, on this Mac or on the Linux CI VM (lead 2026-11-26; both runs land
+# commit, on this Mac or on the Linux CI machine (both runs land
 # in this Mac's results, scripts/ci.sh writing every clean-tree run here):
 # its line there or this clone's ci.sh stamp for its tree; or a rule of
 # admit() below admits it (docs-only, or a rebase of a green commit).
@@ -20,7 +20,7 @@ common="$(cd "$(git rev-parse --git-common-dir)" && pwd)"
 results="${NFLTR_CI_RESULTS:-$HOME/.local/state/nfltr-ci/results.jsonl}"
 repo=relay
 
-# --- admit (the same block in nfltr, link, relay, relay-core and relay-server)
+# --- admit (the same block in nfltr, link, relay, relay-core and the relay server)
 # A push to main may go without a result for its own sha under one of two
 # rules; tags never: they need their exact sha green.
 #  docs:   <main>..<sha> adds or edits only files in $docsonly (prose nothing
@@ -167,7 +167,7 @@ while read -r _lref lsha rref rsha; do
 		continue
 	fi
 	if green "$sha"; then
-		echo "pre-push: $rref $short: green (make ci on this Mac or the Linux CI VM)" >&2
+		echo "pre-push: $rref $short: green (make ci on this Mac or the Linux CI machine)" >&2
 	elif [ "$rref" = refs/heads/main ] && why="$(admit "$sha" "$rsha")"; then
 		echo "pre-push: $rref $short: admitted without its own make ci result: $why" >&2
 	else

@@ -119,7 +119,7 @@ func (a *Agent) newServerStream(msg *pb.TunnelFrame, e2ee *a2aE2EEState) *server
 // Send waiting for credit returns. Every path that ends a served call
 // (its handler returned, a cancel, a refusal, a failed E2EE ack) calls it,
 // where the call is removed, instead of a context callback per call
-// (lane CALLCREDIT2: the allocations of context.AfterFunc; guard
+// (the allocations of context.AfterFunc; guard
 // TestServedCallCreditEndsWithTheCall).
 func (ss *serverStream) end() { ss.endWith(nil) }
 

@@ -8,9 +8,8 @@ import (
 	"net/url"
 )
 
-// The relay's copy of an organisation's signed status (relay-server
-// /api/v1/org-status/<org id>, nfltr docs/decisions/org-dashboard-2026-11-21.md):
-// what the issuer signed of its members, tokens and certificate, for the
+// The relay's copy of an organisation's signed status (the relay's
+// /api/v1/org-status/<org id>): what the issuer signed of its members, tokens and certificate, for the
 // dashboard and `nfltr org status --relay`. Untrusted like the CRL copy: a
 // reader takes it by its signature under the root it pins
 // (orgpki.VerifyStatus). A relay holds one organisation per account and

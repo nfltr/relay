@@ -3,14 +3,13 @@
 
 package rpcclient
 
-// The callee's replay record (spec/A2ASession.tla rec; nfltr
-// docs/decisions/a2a-at-most-once-restart-2026-11-09.md): every call
-// number a callee takes on a session, by a resume or by answering a retry,
-// it first appends to a file and syncs it, before the call starts. A
-// retry naming a session the callee no longer keeps (a restart, expiry,
+// The callee's replay record (spec/A2ASession.tla rec): every call number
+// a callee takes on a session, by a resume or by answering a retry, it
+// first appends to a file and syncs it, before the call starts. A retry
+// naming a session the callee no longer keeps (a restart, expiry,
 // eviction) is refused when the record has its number, so a relay that
-// forges unknown cannot make a served call run again, a restart in
-// between included.
+// forges unknown cannot make a served call run again, a restart in between
+// included.
 //
 // Layout: dir/<slot>.a2areplay, slot = unix time / a2aReplaySlot; each
 // record is session id ‖ call number (8 bytes, big endian). A retry the

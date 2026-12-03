@@ -37,7 +37,7 @@ type Pins struct {
 	Root, Recovery string
 	MachineID      string
 	// Name is the machine's name in the member log for a join by an
-	// invite under one (JoinSignIn; lane RH3); one ending in "-" takes the
+	// invite under one (JoinSignIn); one ending in "-" takes the
 	// first <Name><n> no live machine of the log holds (as the issuer's
 	// names for an app's devices: <app>-<n>).
 	Name string
@@ -58,7 +58,7 @@ const JoinKeyFile = "join.key"
 // again (a timeout, or another process), the renewal is for the same key,
 // so an answer the machine never took (late, lost, or its process ended
 // first) is answered again rather than superseding the certificate it
-// holds (Enrol.tla Request, mutant new-key-per-retry; lane CANARYCERT).
+// holds (Enrol.tla Request, mutant new-key-per-retry).
 const RenewKeyFile = "renew.key"
 
 // joinKey is the key kept in dir for tokenID and the id of the first
@@ -208,7 +208,7 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 
 // Trust is the organisation orgID as pins name it: its root and recovery
 // from the relay, checked against pins, its issuer's current CRL and the
-// member log it published (lane RH3: a verifier holding no log admits no
+// member log it published (a verifier holding no log admits no
 // one; the log is pinned to the root) taken; wait bounds each read. The
 // root holder checks a machine it keys under it (a machine-key holder
 // checking a machine).
@@ -227,7 +227,7 @@ func Trust(ctx context.Context, mb Mailbox, orgID string, pins Pins, wait time.D
 		}
 	}
 	if cp != nil {
-		_, _ = ver.TakeCheckpoint(cp, now()) // one it does not take: it admits no one (lane CHECKPOINT)
+		_, _ = ver.TakeCheckpoint(cp, now()) // one it does not take: it admits no one
 	}
 	return ver, nil
 }
@@ -346,7 +346,7 @@ func followCRL(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every tim
 	if cp, ok := mb.(CRLCopy); ok {
 		wg.Go(func() { readCopy(ctx, "CRL", cp.OrgCRL, m.OrgID(), every, apply("copy"), m.Changed, logger) })
 	}
-	// The access rules ride in the issuer's status (relay-server
+	// The access rules ride in the issuer's status (the relay server
 	// spec/GroupMirror.tla PeerTake); the CRL push the issuer sends when
 	// it takes a policy wakes this read (m.Changed).
 	if sc, ok := mb.(orgid.StatusCopy); ok {
@@ -421,7 +421,7 @@ func (k Keeper) defaults() Keeper {
 // from the first session that brought it until ctx ends: the vendor's
 // removal of its engineer (nfltr machines revoke, people remove) lists
 // the key on its CRL, which ends the engineer's held sessions here in
-// seconds (nfltr docs/decisions/vendor-access-2026-11-30.md section 3).
+// seconds.
 // Withheld, the vendor's CRL this machine holds lapses in 24 h and every
 // session of that vendor ends.
 func followVendors(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every time.Duration, now func() time.Time, logger *slog.Logger) {
@@ -582,7 +582,7 @@ func (k Keeper) renew(ctx context.Context, move string) error {
 	if err != nil {
 		return err
 	}
-	if m.HoldsLog() { // the log admits this machine's key, not a new one (orgpki logGate; lane RH3)
+	if m.HoldsLog() { // the log admits this machine's key, not a new one (orgpki logGate)
 		key = curKey
 	}
 	csr, err := csrOf(key)
@@ -645,7 +645,7 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 	}
 	// A sign-in names no token, so no root NotBefore: it is held to the
 	// pinned root, a rotation since refused, an older root too (Join.tla
-	// SignIn, mutant signin-any-recovery; lane SECFIX2, review S9). A
+	// SignIn, mutant signin-any-recovery). A
 	// sign-in link made after a rotation pins the new root.
 	if orgid.Fingerprint(root) != pins.Root {
 		return nil, fmt.Errorf("the organisation's root (of %s) is not the pinned one: a sign-in takes only the root its link names (sign in again with a link made since the rotation)", root.NotBefore.UTC().Format(time.RFC3339))
@@ -664,7 +664,7 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 		}
 	}
 	var l *orglog.Log
-	if invite != "" { // under a member log the invite's key signs the join entry (lane RH3)
+	if invite != "" { // under a member log the invite's key signs the join entry
 		if l, err = ReadLog(ctx, mb, orgID, root.PublicKey, 0); err != nil { // what the relay holds now: none, the roster's invite
 			return nil, err
 		}

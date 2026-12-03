@@ -3,7 +3,7 @@
 
 package orgid
 
-// The bindings of spec/proverif/crossgrant.pv (lane VENDORFLOW2): each row
+// The bindings of spec/proverif/crossgrant.pv: each row
 // changes what a relay, either issuer or an organisation of the
 // attacker's own can change in an honest admission and requires a
 // refusal; the honest admission passes. `make spec-bindings`.

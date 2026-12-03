@@ -17,7 +17,7 @@ root=$(git rev-parse --show-toplevel)
 cd "$root"
 if [ "$(git rev-parse --is-shallow-repository)" = false ] && ! git rev-parse -q --verify HEAD^ >/dev/null; then
 	# The repository's root commit (its history was re-published as one
-	# commit, lane RPCRENAME): its first release, nothing before it.
+	# commit): its first release, nothing before it.
 	echo "check-api: HEAD is the root commit: the first release, nothing to compare"
 	exit 0
 fi

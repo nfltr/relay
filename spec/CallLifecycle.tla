@@ -19,9 +19,9 @@
    transaction (AtMostOneCall).
 
    Mutants (scripts/spec.sh mutants): "late-new-call" (any data frame of an
-   unknown transaction starts a call: the code before lane CONFORM6-RELAY),
+   unknown transaction starts a call: the earlier code),
    "old-caller" (callers that do not mark continuation frames: relay/client
-   before lane CONFORM6-RELAY), "tombstone" (an ended call keeps its entry
+   previously), "tombstone" (an ended call keeps its entry
    so its later frames are dropped: the fix that pulls against
    NoEndedEntry), "refused-first-kept" (a call refused at its start keeps
    its entry: the code before, for a first frame past the call's window),
@@ -29,7 +29,7 @@
    AllServed), "retry-runs-again" (an E2EE retry of a call that ran starts
    it again: AtMostOneCall), "cancel-unreached" (a caller that leaves
    before any frame of its call went sends a cancel all the same: the code
-   before lane A2AFINAL, for a call refused at the caller, a revoked key
+   previously, for a call refused at the caller, a revoked key
    say: CancelKnown). *)
 EXTENDS Naturals, Sequences, FiniteSets
 

@@ -1,8 +1,7 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// The script-free view of an HTTP service (nfltr
-// docs/decisions/browser-peer-2026-11-16.md section 1): one request per nf1
+// The script-free view of an HTTP service: one request per nf1
 // stream; HTML goes into a sandbox iframe (no allow-scripts, no
 // allow-same-origin) under CSP default-src 'none', so no script of the
 // agent's runs and none reaches the extension's storage or other addresses;

@@ -3,15 +3,15 @@
 
 //go:build js && wasm
 
-// Command extension is the nf1 client of the browser extension (nfltr
-// docs/decisions/browser-peer-2026-11-16.md, lane BP4; relay browser/):
-// client/nf1's handshake, the CLI's own code, on a transport the page
-// made (a WebSocket to wss://R/nf1/v1, or an RTCDataChannel of the direct
-// path), exported to the page's script as globalThis.nf1go. Each call that
-// waits returns a Promise; a refusal rejects with {name, exit, code,
-// reason, message}: the class and exit the CLI gives the same answer
-// (jsconn.Classify), the WebSocket's close code and reason. The page owns
-// the policy (paths, retries, reopening); this owns the bytes.
+// Command extension is the nf1 client of the browser extension (relay
+// browser/): client/nf1's handshake, the CLI's own code, on a
+// transport the page made (a WebSocket to wss://R/nf1/v1, or an
+// RTCDataChannel of the direct path), exported to the page's script as
+// globalThis.nf1go. Each call that waits returns a Promise; a refusal
+// rejects with {name, exit, code, reason, message}: the class and exit the
+// CLI gives the same answer (jsconn.Classify), the WebSocket's close code
+// and reason. The page owns the policy (paths, retries, reopening); this
+// owns the bytes.
 package main
 
 import (

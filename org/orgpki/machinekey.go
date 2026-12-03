@@ -128,7 +128,7 @@ func (i *Issuer) sealSigned(c *x509.Certificate, cert []byte, id, keyID string, 
 
 // MoveKeyID is what a move's sealed key is signed with in place of a
 // token id: the move request's signature, which only the name's current
-// key makes (a2a_keytransfer.pv Move, mv.key; lane CERTGAPS).
+// key makes (a2a_keytransfer.pv Move, mv.key).
 func MoveKeyID(req RenewRequest) string {
 	sum := sha256.Sum256(req.Sig)
 	return "move." + hex.EncodeToString(sum[:])
@@ -165,7 +165,7 @@ func (i *Issuer) SealMovedKey(req RenewRequest, cert []byte, keyID string, km []
 // EntryKeyID is what a code's or an invite's enrolment (EnrolByLog) has
 // its sealed key signed with in place of a token id: its entry, which the
 // one-shot key signed over the machine's key, as a token's MAC covers its
-// CSR (a2a_keytransfer.pv Token: tid; lane ADMINANY2).
+// CSR (a2a_keytransfer.pv Token: tid).
 func EntryKeyID(entry []byte) string {
 	sum := sha256.Sum256(entry)
 	return "entry." + hex.EncodeToString(sum[:])

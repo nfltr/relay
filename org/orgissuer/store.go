@@ -29,8 +29,8 @@ import (
 // The files of the issuer's directory, and the PEM kinds of its keys.
 const (
 	LogFile        = "audit.jsonl"
-	MemberLogFile  = "log.jsonl"  // the member log the issuer sequences (orgpki.TakeMemberLog; lane RH3), 0600
-	CheckpointFile = "checkpoint" // the newest checkpoint of the member log the issuer carries (orgpki.TakeCheckpoint; lane CHECKPOINT), 0600
+	MemberLogFile  = "log.jsonl"  // the member log the issuer sequences (orgpki.TakeMemberLog), 0600
+	CheckpointFile = "checkpoint" // the newest checkpoint of the member log the issuer carries (orgpki.TakeCheckpoint), 0600
 	IssuerKeyFile  = "issuer.key"
 	CRLFile        = "crl.der"
 	IssuersFile    = "issuers.crl"        // the root's CRL of issuers (orgpki.SignIssuerCRL), once the owner revoked an issuer

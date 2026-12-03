@@ -28,7 +28,7 @@ func grantAct(t *testing.T, iss *Issuer, a GrantAct, key crypto.Signer, cert *x5
 	return r, ans, err
 }
 
-// Grant.tla AnyApprovers at the issuer (lane ADMINANY2; found live on
+// Grant.tla AnyApprovers at the issuer (found live on
 // nfltr.xyz: the owner's machine, enrolled before people, was refused as
 // "\"\" is not an approver"): the issuer takes the approver from the
 // member log it sequences; an admin the root delegated (the owner's own
@@ -87,7 +87,7 @@ func TestOwnerOrAdminApprovesAnyAtTheIssuer(t *testing.T) {
 	}
 }
 
-// An issuer holding no member log (an organisation from before lane RH3)
+// An issuer holding no member log (an organisation from before the member log)
 // names what to run for a machine of no person, never "".
 func TestPersonlessApproverIsToldWhatToRun(t *testing.T) {
 	o := newGrantOrg(t)

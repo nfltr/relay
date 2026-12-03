@@ -3,14 +3,12 @@
 
 package agent
 
-// Port mapping (nfltr docs/decisions/portmap-2026-11-16.md,
-// hardnat-2026-11-25.md; spec/PortMap.tla): with a direct mode on, the
-// endpoint asks the LAN's default gateway to map its UDP port, PCP (RFC
-// 6887, direct_pcp.go) first, then NAT-PMP (RFC 6886), then UPnP-IGD
-// (direct_upnp.go), and offers the mapped address as one more candidate. Under an endpoint-dependent (symmetric) NAT whose router
-// maps, that address answers every peer, so the pair goes direct where the
-// reflexive candidate cannot. The punch's certificate and token checks
-// authenticate whoever comes through it, as for every candidate.
+// Port mapping (spec/PortMap.tla): with a direct mode on, the endpoint asks
+// the LAN's default gateway to map its UDP port, PCP (RFC 6887, direct_pcp.go) first, then NAT-PMP
+// (RFC 6886), then UPnP-IGD (direct_upnp.go), and offers the mapped address as one more candidate.
+// Under an endpoint-dependent (symmetric) NAT whose router maps, that address answers every peer,
+// so the pair goes direct where the reflexive candidate cannot. The punch's certificate and token
+// checks authenticate whoever comes through it, as for every candidate.
 
 import (
 	"cmp"
@@ -83,7 +81,7 @@ type portMap struct {
 	// closing check): Close never waits on mu, which a round holds over
 	// its asks (a silent gateway's silentBound); the last round to end
 	// after it takes the close (spec/PortMap.tla Close while an ask is in
-	// flight, then Mapped's closed branch; lane CATCP2).
+	// flight, then Mapped's closed branch).
 	cmu     sync.Mutex
 	closing bool
 	rounds  int

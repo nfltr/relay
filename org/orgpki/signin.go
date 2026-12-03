@@ -24,8 +24,7 @@ import (
 )
 
 // AuthLife is how long a person's sign-in lets the key it enrolled renew
-// by itself (spec/appenrol/AppEnrol.tla; nfltr
-// docs/decisions/app-device-identity-2026-11-16.md, open question 1:
+// by itself (spec/appenrol/AppEnrol.tla;
 // 30 days). Then the person signs in again on the device (EnrolSignIn
 // with the same key).
 const AuthLife = 30 * 24 * time.Hour
@@ -57,7 +56,7 @@ type SignInRequest struct {
 	CSR      []byte       `json:"csr"`
 	RelayKey []byte       `json:"relay_key"`
 	Invite   *InviteProof `json:"invite,omitempty"`
-	// Entry, under a member log (lane RH3), is the device's join entry
+	// Entry, under a member log, is the device's join entry
 	// over the CSR's key, signed by the invite's one-shot key: the log's
 	// invite admits it, for the person the IdP signed in.
 	Entry []byte `json:"entry,omitempty"`
@@ -293,7 +292,7 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		}
 		groups = n.groups
 	} else if req.Entry != nil && i.held() {
-		// A join entry (People.tla AppendJoin; lane RH3): the log's
+		// A join entry (People.tla AppendJoin): the log's
 		// invite, for the person the IdP signed in, names the machine.
 		var why string
 		if name, why = i.joinEntry(req.Entry, pub, dev.Person); why == "" {

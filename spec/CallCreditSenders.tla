@@ -1,6 +1,5 @@
 ---------------------- MODULE CallCreditSenders ----------------------
-(* Several senders on one call's credit (lane FLAKECC, 2026-11-05; lane
-   CREDITMU; spec/README.md "CallCreditSenders.tla"). CallCredit.tla's
+(* Several senders on one call's credit (spec/README.md "CallCreditSenders.tla"). CallCredit.tla's
    Send(c) is enabled whenever the call has credit: it assumes a sender
    waiting for credit takes it once credit is there. A handler may Send
    from several goroutines at once (serverStream.Send: a remote-exec
@@ -13,7 +12,7 @@
    and no token, and no grant came, since the receiver grants only for
    frames it read (TestConcurrentServerStreamSend, relay 582038b7: 427 of
    500 frames, every sender waiting). Relay worked around it with a lock
-   per call (serverStream.creditMu, lane FLAKECC; deleted, lane CREDITMU).
+   per call (serverStream.creditMu; deleted).
 
    The design: link.Credit guarantees (link v0.12.3, link's
    spec/CreditWaiters.tla) that a grant wakes every waiter, each checking

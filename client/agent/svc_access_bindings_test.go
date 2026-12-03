@@ -7,8 +7,7 @@ package agent
 // (queries 5 and 6), against the real code: what the target of an
 // organisation-mode service is told of its caller (Service.Identity).
 // Each BIND:svc.* the model lists has a row here or an entry in
-// modelbind.Pending (the rules' and grants' rows come with lanes SA3 and
-// SA4). `make spec-bindings`.
+// modelbind.Pending (the rules' and grants' rows come with their code). `make spec-bindings`.
 
 import (
 	"bufio"
@@ -232,8 +231,7 @@ func verifyJWT(jwt string, jwks []byte, aud string, now time.Time) (assertionCla
 
 // verifyOnce is verifyJWT with the app's replay check, the one the
 // organisation guide asks of an app beyond loopback: seen keeps the jti of
-// each assertion taken until its exp; a jti taken before is refused
-// (lane SECFIX2, review S17).
+// each assertion taken until its exp; a jti taken before is refused.
 func verifyOnce(seen map[string]int64, jwt string, jwks []byte, aud string, now time.Time) (assertionClaims, error) {
 	cl, err := verifyJWT(jwt, jwks, aud, now)
 	if err != nil {

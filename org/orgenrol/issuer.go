@@ -53,7 +53,7 @@ const copyEvery = 5 * time.Minute
 const statusEvery = time.Minute
 
 // CRLCopyWriter is a Mailbox that also keeps the relay's own copy of the
-// organisation's CRL (mailboxclient.Client.PutOrgCRL; relay-server
+// organisation's CRL (mailboxclient.Client.PutOrgCRL; the relay server's
 // /api/v1/org-crl/<org id>): the CRL's carrier apart from the mailbox
 // service, which members read too (orgid.CRLCopy). The issuer puts the
 // same orgid.CRLMessage it publishes.
@@ -63,8 +63,7 @@ type CRLCopyWriter interface {
 
 // StatusCopyWriter is a Mailbox that also keeps the relay's copy of the
 // organisation's signed status (mailboxclient.Client.PutOrgStatus;
-// relay-server /api/v1/org-status/<org id>; nfltr
-// docs/decisions/org-dashboard-2026-11-21.md): what the dashboard and
+// the relay server's /api/v1/org-status/<org id>): what the dashboard and
 // `nfltr org status --relay` read. The issuer puts it when it changes and
 // every minute (the copy is in the relay's process, and a machine's
 // access rules need a status signed within orgid.RulesLife).
@@ -92,7 +91,7 @@ func Serving(dir string) bool {
 // ErrServing: another process serves this issuer directory already.
 var ErrServing = errors.New("the organisation's issuer is served by another process already")
 
-// ShareRelease is the mailbox declaration (relay-server
+// ShareRelease is the mailbox declaration (the relay server
 // mailbox.ShareRelease, on an ack) by which a machine gives its hold of a
 // shared mailbox up; on a hold that is not the caller's it changes
 // nothing.
@@ -124,7 +123,7 @@ func HoldServeLock(ctx context.Context, dir string) (unlock func(), err error) {
 // ReleaseHolds gives this machine's holds of the organisation's shared
 // mailboxes up (mb declares ShareRelease): the root, CRL and answers
 // broadcasts and the enrol drop box stay, with their messages, vacant
-// until the next issuer's holder declaration takes them (relay-server
+// until the next issuer's holder declaration takes them (the relay server
 // spec/Reach.tla GiveUp; spec/orgmove/OrgHolds.tla Release). Run again,
 // it changes nothing.
 func ReleaseHolds(ctx context.Context, mb Mailbox, orgID string) error {
@@ -454,7 +453,7 @@ func (s *service) wrongMachine(ctx context.Context, req orgpki.Request, sender s
 // MoveOnlyOwnAccount): the default for the account that holds the
 // issuer. nil (no MachineOf): only a rebind token moves a name. With an
 // A2A root (MachineKey) the move's answer carries the new id's key
-// (decide; nfltr spec/proverif a2a_keytransfer.pv Move, lane CERTGAPS).
+// (decide; nfltr spec/proverif a2a_keytransfer.pv Move).
 func (s *service) movePolicy(ctx context.Context) orgpki.MovePolicy {
 	if s.MachineOf == nil {
 		return nil
@@ -543,7 +542,7 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 				return st.TakeIssuers(iss.Root(), req.IssuerRenewal.Issuers)
 			}
 			return nil
-		case req.Checkpoint != nil: // a checkpoint the root or an admin signed: carried, never signed (lane CHECKPOINT)
+		case req.Checkpoint != nil: // a checkpoint the root or an admin signed: carried, never signed
 			took, err := iss.TakeCheckpoint(req.Checkpoint.Line)
 			if err != nil {
 				a.Refused = err.Error()
@@ -589,7 +588,7 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 			a.TokenMAC = iss.AnswerMAC(req.Enrol.TokenID, der, a.Issuer) // Join.tla JoinedByIssuer
 		}
 		a.MemberLog = iss.MemberLog()   // the machine's log.jsonl: what admits it (orgmachine)
-		a.Checkpoint = iss.Checkpoint() // its checkpoint file (lane CHECKPOINT): without one it admits no one
+		a.Checkpoint = iss.Checkpoint() // its checkpoint file: without one it admits no one
 		// The host certificate (nfltr cat serve --ssh) restates the certificate
 		// just logged, so it is never refused; only a failed random read
 		// errs, as the certificate's own signature would.
@@ -600,7 +599,7 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 		// before is not sealed again) leaves the answer without it, never unanswered.
 		switch {
 		case s.MachineKey == nil:
-		case req.Enrol != nil && req.Enrol.Entry != nil: // a code's or an invite's (lane ADMINANY2)
+		case req.Enrol != nil && req.Enrol.Entry != nil: // a code's or an invite's
 			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
 				return iss.SealLoggedKey(*req.Enrol, der, keyID, km)
 			}); err != nil {
@@ -651,7 +650,7 @@ func (s *service) sealMachineKey(der []byte, now time.Time, seal func(keyID stri
 func (s *service) maintain(ctx context.Context, now time.Time) error {
 	var root, rec, crl, issuer, issuers []byte
 	var members [][]byte
-	var cp []byte // the checkpoint carried (lane CHECKPOINT)
+	var cp []byte // the checkpoint carried
 	var rootCert *x509.Certificate
 	var crlErr error // ErrIssuerExpired: the root is still published
 	err := s.with(func(iss *orgpki.Issuer, st *orgissuer.Store) error {
@@ -694,7 +693,7 @@ func (s *service) maintain(ctx context.Context, now time.Time) error {
 		// itself (a revoke this issuer did not publish): kept, not
 		// overwritten.
 		data, err := latest(ctx, s.Mailbox, orgpki.RootMailbox(s.org), 0)
-		if err != nil { // a read that fails (EOF) publishes nothing: it saw no newer one (lane ISSUERPUB)
+		if err != nil { // a read that fails (EOF) publishes nothing: it saw no newer one
 			return fmt.Errorf("root: %w", err)
 		}
 		if newerIssuers(data, rootCert, issuers) != nil {
@@ -826,8 +825,7 @@ func (s *service) putStatus(ctx context.Context, now time.Time, force bool) {
 // checkPublishedHead holds the log, before the first round, to the head
 // of the status the relay holds (orgpki.Issuer.CheckPublishedHead): a log
 // that lost lines at its tail (a disk rolled back) does not serve, so its
-// lower CRL Numbers and undone revocations never go out (lane SECFIX2,
-// review S19). A relay without the copy, or one that cannot be read now,
+// lower CRL Numbers and undone revocations never go out. A relay without the copy, or one that cannot be read now,
 // is no evidence: the service starts.
 func (s *service) checkPublishedHead(ctx context.Context) error {
 	sc, ok := s.Mailbox.(orgid.StatusCopy)

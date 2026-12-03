@@ -1,9 +1,8 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   orggroup.pv: one set of groups (nfltr docs/decisions/one-group-2026-11-25.md,
-   lane ONEGROUP; the state machine, freshness and the relay's mirror are
-   relay-server spec/GroupMirror.tla). spec/proverif/README.md.
+   orggroup.pv: one set of groups (the state machine, freshness and the
+   relay's mirror are the relay server's GroupMirror spec). spec/proverif/README.md.
 
    With an organisation, a machine's groups come from the issuer only: the
    token the owner made (`nfltr org token --groups`) or a move the owner
@@ -18,7 +17,7 @@
    honest, and the relay's mirror code (it pins the account's organisation
    root) runs as written for its own operator.
 
-   Bindings (make spec-bindings; rows to add with the code lane, ONEGROUP-C1,
+   Bindings (make spec-bindings; rows to add with the code,
    each changing that field of the honest message and requiring a refusal):
      BIND:group.movesig  the issuer applies only a move the root signed (checksign(o, pk(kroot)))
      BIND:group.ou       the peer takes the groups from the member certificate the issuer signed, no other field
@@ -92,7 +91,7 @@ let Apply =
     event Moved(n, g);
     out(c, place(n, s2, g, k))).
 
-(* The relay's mirror (relay-server org_status.go with the pin): a status
+(* The relay's mirror (the relay server org_status.go with the pin): a status
    whose issuer certificate chains to the pinned root, signed by that
    issuer. *)
 let Mirror =

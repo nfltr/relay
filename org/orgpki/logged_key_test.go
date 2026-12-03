@@ -26,7 +26,7 @@ func (o *logOrg) redeemAs(t *testing.T) (EnrolRequest, []byte, []byte) {
 	return req, der, k
 }
 
-// a2a_keytransfer.pv Token for a code (lane ADMINANY2): an issuer with an
+// a2a_keytransfer.pv Token for a code: an issuer with an
 // A2A root seals the machine's key into a redeem's answer, to the key it
 // certified for that entry, signed with the entry (EntryKeyID: the code's
 // signature over the machine's key, as a token's MAC over its CSR); the

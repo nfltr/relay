@@ -241,8 +241,7 @@ func TestRestoreAdoptsNothingElse(t *testing.T) {
 	}
 }
 
-// IssuerNotBehindFleet (OrgMove.tla OfferAny, mutant restore-older-crl;
-// lane SECFIX2, review S8): the relay offers the restore an older CRL
+// IssuerNotBehindFleet (OrgMove.tla OfferAny, mutant restore-older-crl): the relay offers the restore an older CRL
 // than a member holds; the restore takes the member's, so a revocation
 // after the copy stays listed and the restored issuer's next CRL is one
 // the fleet takes. A member CRL of another issuer is refused.

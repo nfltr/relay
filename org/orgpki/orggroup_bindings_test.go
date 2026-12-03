@@ -3,12 +3,11 @@
 
 package orgpki
 
-// The bindings of spec/proverif/orggroup.pv (lane ONEGROUP-C1, nfltr
-// docs/decisions/one-group-2026-11-25.md): the issuer applies only a move
+// The bindings of spec/proverif/orggroup.pv: the issuer applies only a move
 // the root signed (BIND:group.movesig, query 5) and a peer takes a
 // member's groups from the certificate the issuer signed, no other field
 // (BIND:group.ou, query 3). Each row changes that field of the honest
-// message and requires a refusal. BIND:group.pin is relay-server's (the
+// message and requires a refusal. BIND:group.pin is the relay server's (the
 // mirror's root pin, ONEGROUP-C2). `make spec-bindings`.
 
 import (

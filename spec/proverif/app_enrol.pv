@@ -2,11 +2,11 @@
    SPDX-License-Identifier: Apache-2.0
 
    app_enrol.pv: an app's device enrolled for a person into an organisation
-   (nfltr docs/decisions/app-device-identity-2026-11-16.md; lifecycle in
+   (lifecycle in
    spec/appenrol/AppEnrol.tla).
 
    An app on a person's device makes two keys: kr for the relay (the
-   account machine certificate, relay-server services/accounts) and ko for
+   account machine certificate, the relay server services/accounts) and ko for
    the organisation (the org machine certificate, org/orgenrol). It enrols
    ko one of two ways:
 

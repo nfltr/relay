@@ -1,13 +1,11 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   people.pv: the people layer (nfltr docs/decisions/people-layer-2026-11-25.md;
-   the state machine is spec/people/People.tla). spec/proverif/README.md.
+   people.pv: the people layer (the state machine is spec/people/People.tla). spec/proverif/README.md.
 
    A person joins through an invite: the inviter makes a key pair t, the
    issuer's log holds pk(t) for (person, role) and the person's device
-   proves t with sign(commit(key), t), a signature over its keys (lane
-   PEOPLE2: the issuer and the relay never hold t, so no secret needs
+   proves t with sign(commit(key), t), a signature over its keys (the issuer and the relay never hold t, so no secret needs
    sealing to the issuer; org/orgpki people.go NewInvite, ProveInvite),
    beside an ID token from the organisation's IdP whose nonce commits to
    the device's key (app_enrol.pv's sign-in). The sign-in only authenticates the request;
@@ -43,7 +41,7 @@
      BIND:people.removed the issuer refuses a removed person's join, renewal and admin requests
      BIND:people.head    an act names the issuer log's head; the issuer refuses one whose head is before the roster's last change (a replay)
 
-   The head (lane SECFIX, review S7): the issuer's log head after the
+   The head: the issuer's log head after the
    roster's last change, which the signer read from the status, is a
    value the issuer takes once: the act that is applied changes the
    roster, so its head is then stale. Modelled as a fresh value each
@@ -248,7 +246,7 @@ query b: bool; event(AdminActed(b, carol)).
 query k: pkey; event(Issued(true, bob, rMember, k)).
 query b: bool, k: pkey; event(Issued(b, lc, rMember, k)).
 (* 14. no replay: each of carol's acts is applied at most once per
-   signature (mutant act-no-head; lane SECFIX, review S7) *)
+   signature (mutant act-no-head, review S7) *)
 query r: bitstring; inj-event(AdminApplied(carol, r)) ==> inj-event(AdminSigned(carol, r)).
 
 process

@@ -56,7 +56,7 @@ func TestBirthdaySprayOncePerPairPerBound(t *testing.T) {
 	}
 }
 
-// TestBirthdaySecondObserverIsTheNextPort: relay-server's second QAD
+// TestBirthdaySecondObserverIsTheNextPort: the relay's second QAD
 // observer, the agent link's port + 1.
 func TestBirthdaySecondObserverIsTheNextPort(t *testing.T) {
 	for in, want := range map[string]string{"relay:8443": "relay:8444", "[2001:db8::1]:443": "[2001:db8::1]:444", "relay": "", "relay:65535": ""} {

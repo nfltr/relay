@@ -22,7 +22,7 @@ func benchLog(t testing.TB) *Log {
 }
 
 // BenchmarkAuditOpen is one session's open on the serving machine's log,
-// what an organisation session's first byte waits for (lane CATSPEED):
+// what an organisation session's first byte waits for:
 // spare, the owner file listed its id ahead (Reserve, then each close);
 // listed, its id listed at the open (the code before: three fsyncs).
 func BenchmarkAuditOpen(b *testing.B) {

@@ -1,6 +1,5 @@
 ---------------------------- MODULE People ----------------------------
-\* A people layer over an organisation (spec/people/README.md; nfltr
-\* docs/decisions/people-layer-2026-11-25.md).
+\* A people layer over an organisation (spec/people/README.md).
 \*
 \* A person signs in (OIDC) to join through an invite, owns machines, has
 \* a role (owner, admin, member) and is offboarded in one act. Authority
@@ -10,14 +9,14 @@
 \* who may forge what is spec/proverif/people.pv. Here: who may do what,
 \* that no machine of a removed person keeps a credential, and that the
 \* offboard, or one machine's revoke (a lost laptop), reaches every
-\* credential within Bound (lane ONEREVOKE).
+\* credential within Bound.
 \*
 \* A machine holds three credentials: the organisation certificate
 \* (verifiers learn its revoke from the CRL push, or refuse it once the
 \* CRL they hold lapses: Enrol.tla's RevocationBound), the relay machine
-\* credential (relay-server MachineAuth) and the nf1 addresses it serves
+\* credential (the relay server MachineAuth) and the nf1 addresses it serves
 \* through the relay. The issuer files a revoke in its signed status; the
-\* relay applies the status it takes (relay-server PersonEnrol.tla
+\* relay applies the status it takes (the relay server PersonEnrol.tla
 \* ApplyStatus: a joined device by its person row, a code's machine by its
 \* relay machine id): the credential revoked and the machine's link cut,
 \* which ends its sessions through the relay and the addresses it served
@@ -58,7 +57,7 @@ VARIABLES
     kind,       \* kind[m]: how m got its relay credential: "none", "join" (a person row), "code" (a relay machine id)
     grants,     \* grants in force: [h |-> holder, a |-> approver]
     pend        \* a join or redeem entry its one-shot key signed, not appended yet;
-                \* fresh while the issuer's log (it is its sequencer: lane RH3) is
+                \* fresh while the issuer's log (it is its sequencer) is
                 \* still on the head it was signed on
 
 vars == <<now, status, role, invite, code, owner, cert, crl, sess, relay, addr, revAt, audit, kind, grants, pend>>
@@ -251,12 +250,12 @@ ChangeRole(a, p, r) ==
     /\ UNCHANGED <<now, status, invite, code, owner, cert, crl, sess, relay, addr, revAt, kind, grants>>
     /\ Bump
 
-\* The relay applies a revoke the issuer's status lists (relay-server
+\* The relay applies a revoke the issuer's status lists (the relay server
 \* PersonEnrol.tla ApplyStatus): a removed person's joined devices by
 \* their person rows, any other revoked name by its relay machine id or,
 \* for a joined device, by its name's person row. Mutants:
-\* relay-persons-only (only removed persons' person rows: the relay before
-\* lane ONEREVOKE), relay-ids-only (relay machine ids and removals only: a
+\* relay-persons-only (only removed persons' person rows: the earlier
+\* relay), relay-ids-only (relay machine ids and removals only: a
 \* joined device revoked alone is missed). The issuer puts its status at
 \* once on the change and the relay applies it as it takes it, within
 \* Bound (environment, README): here in the act's own step.
@@ -302,7 +301,7 @@ Offboard(a, p) ==
 \* the issuer's status, which the relay applies (RelayCut), in one act.
 \* (Its revoked log line is the audit's; AuditComplete does not read it,
 \* so it is not kept here.) Mutant revoke-relay-only: the relay's revoke
-\* alone (nfltr machines revoke before lane ONEREVOKE: the account machine
+\* alone (nfltr machines revoke previously: the account machine
 \* deleted, the organisation certificate left live).
 RevokeOne(m) ==
     /\ owner[m] # NoOne /\ cert[m] = "live" /\ relay[m] = "live"

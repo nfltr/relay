@@ -171,7 +171,7 @@ func TestResetBeforeVerdictIsNotARefusal(t *testing.T) {
 	}
 }
 
-// TestOlderDirectHintIsNoDirect (lane DIRECTONCE: the layering a framed
+// TestOlderDirectHintIsNoDirect (the layering a framed
 // session has changed): an answer signing "d1", the older hint, takes no
 // direct path here, so an older listener's sessions stay plain and
 // relayed; this listener signs "d2", which an older client ignores.

@@ -29,11 +29,11 @@
 # or the CPUs this process may use when fewer: the cgroup's cpu.max quota,
 # else the online CPUs; CI_JOBS=1 runs them one after another; a job's go
 # test and TLC pools use every CPU, so ten jobs at once held a 10-CPU Mac
-# at load 51, lane CIFAST), started in workflow order;
+# at load 51), started in workflow order;
 # under a memory limit (CI_MEM_MB, default the cgroup's memory.max; 0:
-# none) also at most one job per CI_JOB_MEM_MB (3072: relay-server's static
+# none) also at most one job per CI_JOB_MEM_MB (3072: the relay server's static
 # job peaked at 2.9 GiB, its deadcode step, and three jobs at once in a
-# 5 GiB runner were OOM-killed, lane CIMEM), each job told its share,
+# 5 GiB runner were OOM-killed), each job told its share,
 # CI_MEM_BUDGET_MB (scripts/fetch-tla.sh's java sizes TLC's heap from it),
 # and its share of the CPUs, CI_JOB_CPUS (go-mutants' -P);
 # a job's steps run in order, each as GitHub runs it: bash -eo pipefail.
@@ -48,13 +48,12 @@
 # later `make ci` or push of the identical tree skips the run (CI_FORCE=1
 # runs it anyway). Stamps older than 30 days are pruned.
 #
-# The Mac is the gate (owner 2026-11-25: the build box is deleted; lane
-# CIMAC). A run on a clean tree appends one JSON line (repo, sha, ok,
+# The Mac is the gate (the build box is deleted). A run on a clean tree appends one JSON line (repo, sha, ok,
 # failed_step, failed_tests, log) to NFLTR_CI_RESULTS (default
 # ~/.local/state/nfltr-ci/results.jsonl) and its output to a log beside it;
 # a stamp hit records the sha too. The pre-push hooks, the land train and
 # the release's ci-green read that file. Runs never overlap: CI_LOCK
-# (default ~/nfltr-evidence/ci-mac.lock, a directory taken with mkdir) is
+# (default ci.lock beside the results file, a directory taken with mkdir) is
 # held for the run and waited for while another run holds it; one older
 # than 2 h is stale and taken over.
 set -uo pipefail
@@ -137,7 +136,7 @@ stamp_key() { # stamp_key <rev>
 }
 STAMPS="$(git rev-parse --git-common-dir 2>/dev/null)/ci-verified"
 RESULTS="${NFLTR_CI_RESULTS:-$HOME/.local/state/nfltr-ci/results.jsonl}"
-LOCK="${CI_LOCK:-$HOME/nfltr-evidence/ci-mac.lock}"
+LOCK="${CI_LOCK:-$(dirname "$RESULTS")/ci.lock}"
 
 # lock: take LOCK, waiting while another run holds it; released on exit.
 lock() {

@@ -22,9 +22,9 @@ import (
 	"github.com/nfltr/relay/org/orgpki"
 )
 
-// TestUpgradeAdmitsAPreLogFleetWithNoMemberCommand (lane RH6): machines an
+// TestUpgradeAdmitsAPreLogFleetWithNoMemberCommand: machines an
 // issuer with no member log enrolled by tokens (an organisation made before
-// lane RH3) refuse each other, naming the fix; once the root's RosterLog
+// the member log) refuse each other, naming the fix; once the root's RosterLog
 // and a checkpoint are appended on the issuer's machine, the serving
 // issuer publishes the log, every member's keeper takes it on its next
 // check and they admit each other again; nothing runs on a member.

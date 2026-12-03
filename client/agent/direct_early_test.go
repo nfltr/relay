@@ -17,8 +17,7 @@ import (
 	"time"
 )
 
-// Early candidates (lane FASTDIRECT; nfltr docs/decisions/iroh-lab-2026-11-29.md
-// "Lane FASTDIRECT", link spec/DirectPath.tla Early): the client's
+// Early candidates (link spec/DirectPath.tla Early): the client's
 // candidates go with its control exchange's first message.
 
 // TestDirectFirstMessageCarriesCandidates: an agent that has read the

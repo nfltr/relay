@@ -21,7 +21,7 @@ func (a countAcker) WaitAcked(n uint64, _ time.Duration) bool {
 	return true
 }
 
-// TestAckedEndWaitsForTheEnd (lane ENDACK; link spec/DirectPath.tla
+// TestAckedEndWaitsForTheEnd (link spec/DirectPath.tla
 // EndTruth): a direct path's acked end waits for the peer's
 // acknowledgement of every byte and of the END (position Written()+1),
 // which pathswitch gives only once the peer's program read it; waiting

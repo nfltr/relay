@@ -57,7 +57,7 @@ restored log).
 
 The relay may hand the restore an older CRL than a member holds
 (`OrgMoveRestoreOlder.cfg`, `OfferAny`: any published CRL not below the
-copy's own; lane SECFIX2, review S8): the restore takes the newest of the
+copy's own, review S8): the restore takes the newest of the
 relay's and the members' it is given (`orgissuer.Restore`: this machine's
 member `crl.der`, and `nfltr org move send --restored --crl` a member's),
 so the restore resumes at or above the Number the fleet holds when it
@@ -94,7 +94,7 @@ is not imported).
 | LoseHost | a host's disk is gone, at any point |
 | Crash | the new host crashes before it imports; its receive key is a 0600 file and survives |
 | Take | a fleet verifier takes a CRL the relay delivers, a newer Number only (`Enrol.tla` Take) |
-| Revive | a restore from a backup (MaxRevive > 0, `OrgMoveRestore.cfg`; nfltr's `nfltr-backup.sh restore-secrets`, then `org-issuer.sh restored send` (`nfltr org move send --restored`: `orgissuer.Restore`, `orgpki.Issuer.Restore`) and the move's receive, nfltr `docs/decisions/backup-secrets-2026-11-19.md` "The issuer from a backup"): with the organisation lost (no host holds it, no fenced bundle still importable) a backup copy of any age takes the newest published CRL (the `restored` log line: its Number resumed, its serials listed in every CRL until they expire, the copy's tokens void), then is fenced for a host's receive key and imported there, in one step (the copy is aside and never serves) |
+| Revive | a restore from a backup (MaxRevive > 0, `OrgMoveRestore.cfg`; nfltr's `nfltr-backup.sh restore-secrets`, then `org-issuer.sh restored send` (`nfltr org move send --restored`: `orgissuer.Restore`, `orgpki.Issuer.Restore`) and the move's receive): with the organisation lost (no host holds it, no fenced bundle still importable) a backup copy of any age takes the newest published CRL (the `restored` log line: its Number resumed, its serials listed in every CRL until they expire, the copy's tokens void), then is fenced for a host's receive key and imported there, in one step (the copy is aside and never serves) |
 
 LoseBundle, Import and Take range over a variable (`bundles`, `pub`), so
 TLC's coverage lists them as `Next`'s disjuncts at their lines.
@@ -103,9 +103,9 @@ TLC's coverage lists them as `Next`'s disjuncts at their lines.
 
 The issuer writes the organisation's shared mailboxes (`root`, `crl`,
 `answers`, a broadcast each; `enrol`, a drop box), each held by one relay
-machine (the relay's shared mailboxes, relay-server `spec/Reach.tla`).
+machine (the relay's shared mailboxes, the relay server's Reach spec).
 `OrgHolds.tla` checks that the hold follows the fence: `nfltr org move
-send` releases (relay-server `spec/Reach.tla` GiveUp) only after the fence
+send` releases (the relay server's Reach spec GiveUp) only after the fence
 and once no issuer service runs (it takes the serve lock), and the new
 machine's holder declaration takes the vacant hold; a move back's receive
 takes a bundle that extends the fenced log even while the moved keys are
@@ -117,7 +117,7 @@ which may take a vacant hold once and is revoked by the owner).
 | HolderKeeps (action) | a serving issuer's hold is neither taken nor vacated by another machine | `handover-to-anyone` |
 | OldCannotWrite | once its send ran, the old machine holds nothing | `old-keeps-writing`, `release-without-fence` |
 | FinishAfterPublish | finish deletes the moved keys only after the other machine published | `finish-early` |
-| RootReadable | the root box is never a drop box: the issuer's read-back before a publish is a member's, so on a fresh relay it makes the broadcast members read (relay-server `spec/Reach.tla` KindOf) | `holder-read` (relay org v0.1.3 to v0.1.6: no machine could join an organisation made on a fresh relay) |
+| RootReadable | the root box is never a drop box: the issuer's read-back before a publish is a member's, so on a fresh relay it makes the broadcast members read (the relay server's Reach spec KindOf) | `holder-read` (relay org v0.1.3 to v0.1.6: no machine could join an organisation made on a fresh relay) |
 | MoveCompletes (LiveSpec) | a bundle in flight ends with its machine serving, holding the box and publishing (or moving it on) | `old-keeps-writing`, `release-without-fence`, `refuse-own-tombstone`, `refuse-finished-tombstone` (the VM wrapper's receive before) |
 
 | Action | code |
@@ -135,11 +135,11 @@ which may take a vacant hold once and is revoked by the owner).
 witnesses `WitnessMoved`, `WitnessMovedBack`, `WitnessBackUnpublished`,
 `WitnessTakenVacant`, `WitnessLateWrite`, `WitnessFinished`, `WitnessReturnToFinished`, `WitnessReadFirst`. The
 issuer's steps are traced (`TraceOrgHolds.tla`, "Traces"); the hold itself
-is the relay's (relay-server `spec/Reach.tla`).
+is the relay's (the relay server's Reach spec).
 
-## `OrgHosted.tla`: the opt-in hosted issuer (verifier side and the root's CRL of issuers built, lane ORGH1; the hosting itself is design)
+## `OrgHosted.tla`: the optional hosted issuer (verifier side and the root's CRL of issuers built; the hosting itself is design)
 
-The design is nfltr's `docs/decisions/org-hosted-issuer-2026-11-16.md`.
+The design is.
 The owner keeps the root and the recovery key; the issuer key moves onto a
 machine the hosting service runs (and back) by the fenced move above, and
 the root renews it monthly (at most `DelegLife`). k1 is the organisation's
@@ -156,7 +156,7 @@ and the operator's commands are `spec/proverif/orghosted.pv`.
 | AtMostOneIssuer | at most one issuer serves | `auto-takeover` (the hosted side activates the standby because it no longer hears the owner's issuer) |
 | ServingAuthorized | an issuer serves only where the owner put it: genesis, a fence naming that host, a signed activation | `auto-takeover` |
 | DelegationBound | no session under an issuer key outlives the NotAfter the root signed for it, whoever holds the key | `self-renew` (the hosted issuer extends its own certificate), `until-leaf-only` (a session's admission ends at the leaf's NotAfter alone: a stolen issuer key signs a leaf that outlives it; relay client `orgid` `Checked.Until` today, finding F1 of the design doc) |
-| RevokedIssuerRefused | a verifier that took the root's revocation of an issuer admits nothing under it and holds no session under it | `ignore-root-crl`, `keep-sessions` (taken, sessions not cut), `sign-forgets` (the root's machine does not keep a certificate it signed for a remote renewal, `nfltr org issuer sign`, so its revocation does not list it: lane ORGH1R) |
+| RevokedIssuerRefused | a verifier that took the root's revocation of an issuer admits nothing under it and holds no session under it | `ignore-root-crl`, `keep-sessions` (taken, sessions not cut), `sign-forgets` (the root's machine does not keep a certificate it signed for a remote renewal, `nfltr org issuer sign`, so its revocation does not list it) |
 | RootCRLCurrent | the root's CRL of issuers, once signed, outlives every delegation it does not revoke: it is re-signed with each renewal to the new delegation's end, so a machine past its NextUpdate holds no issuer certificate that counts (F1's Until refuses there); its revocations never lapse | `no-resign` (a renewal leaves the CRL of issuers as it was) |
 | RevokeTakesEffect (LiveSpec) | a revocation the root signed reaches the verifier once the relay carries it | `no-push` |
 
@@ -195,14 +195,14 @@ line of `hosted-mutants.txt`, the witnesses and `-coverage 1`:
 
 | assumption | relied on by | source |
 |---|---|---|
-| verifiers check the chain at admission with the issuer's NotAfter (x509 Verify), end it at the chain's earliest NotAfter, and take the root's CRL of issuers by a higher Number only | Admit, Deliver | relay `client/orgid/verify.go` (`check`'s Until, `TakeIssuerCRL`; lane ORGH1, bindings `hosted.until`, `hosted.rootcrl`) |
+| verifiers check the chain at admission with the issuer's NotAfter (x509 Verify), end it at the chain's earliest NotAfter, and take the root's CRL of issuers by a higher Number only | Admit, Deliver | relay `client/orgid/verify.go` (`check`'s Until, `TakeIssuerCRL`, bindings `hosted.until`, `hosted.rootcrl`) |
 | the root signs a renewal only for the issuer key it pins | Renew | `spec/proverif/orgmove.pv` 5-7 |
 | the hosted machine holds no root key and no recovery key | Compromise | `spec/proverif/orghosted.pv` 2, 3 |
 | the relay may withhold the root's CRL indefinitely; liveness assumes it carries it in the end | Deliver, RevokeTakesEffect | the threat model |
 
-## `OrgDash.tla`: the organisation in the dashboard (lane ORGDESIGN)
+## `OrgDash.tla`: the organisation in the dashboard
 
-The design is nfltr's `docs/decisions/org-dashboard-2026-11-21.md`. The
+The design is. The
 issuer signs a status (its certificate, members, unused tokens, CRL) and
 puts it on the relay's copy; a pinned reader (`nfltr org status --relay`,
 the dashboard page's check) shows it. Revoke and Renew in the dashboard
@@ -227,7 +227,7 @@ are `spec/proverif/orgdash.pv`.
 | OneOrgPerAccount, AccountGroupsOneBound | an account holds one organisation, so one bound names its groups | `two-orgs` |
 | RevokeTakesEffect, RenewCompletes (LiveSpec) | the owner's request takes effect once the relay carries the order | `no-apply-orders` |
 
-| Action | design (org-dashboard-2026-11-21.md "Flows") |
+| Action | design |
 |---|---|
 | Token, Enrol | `nfltr org token --groups` (within the bound, `MakeToken`), a machine's enrolment (a new one only after a revocation: a rebind) |
 | Publish | `orgenrol` `putStatus`: `orgpki.Issuer.SignedStatus` put on the relay's copy |
@@ -236,7 +236,7 @@ are `spec/proverif/orgdash.pv`.
 | Approve | `orgpki.RevokeOrder` (the root's signature), run by `nfltr org approve` on the root's machine; the renewal's one-touch answer is code order 3 |
 | Apply | `orgpki.Issuer.ApplyOrder` (the root's signature, the organisation, the order's life, a serial of the name's current enrolment), from a request on the enrol drop box (`orgenrol` decide, `Request.Order`); answers: code order 3 (`InstallRenewal`) |
 | Forge, Replay, RelayWish, Move | the relay: a status of its own, an older one with its wrapper edited, any wish, a machine's account group |
-| PutOther | a second organisation's status put into the account: refused (relay-server `org_status.go`) |
+| PutOther | a second organisation's status put into the account: refused (the relay server `org_status.go`) |
 | WishRevoke, WishRenew | mutants only; coverage skips them |
 
 `OrgDash.cfg` (one name enrolled twice, groups g1 g2 with g1 in the bound,
@@ -253,7 +253,7 @@ in `ci`.
 | the owner approves on the root's machine only an act they asked for: the prompt names organisation, act, name and serial (or groups and head) | Approve | the design; the helper's batch prompt (hosted `deploy/release/approval-signer.swift`) |
 | the root's and the issuer's machines are honest; the relay and the dashboard's code are not | every action | the threat model; `orgdash.pv` |
 | Ed25519 and the root's ECDSA are unforgeable | Read, Apply | `orgdash.pv` |
-| a reader pins the organisation root (a member's `trust`, the CLI); the browser only checks the signature, as it runs the relay's code | Read | org-dashboard-2026-11-21.md "What a relay can and cannot do" |
+| a reader pins the organisation root (a member's `trust`, the CLI); the browser only checks the signature, as it runs the relay's code | Read |  |
 
 Not traced yet: the status's put and read are code (orgenrol, orgpki) but
 the acts (Approve, Apply) are not; the trace recorder comes with code
@@ -268,11 +268,11 @@ crash: 600264 states), every line of `mutants.txt` (MoveCompletes' mutants
 under LiveSpec too), every witness, and
 `-coverage 1` (fails on an action never taken; in `ci` that run is each
 config's invariant check too, so it runs once; mutants and witnesses side
-by side, `scripts/pool.sh`, lane CIFAST). `scripts/spec-orgmove.sh
+by side, `scripts/pool.sh`). `scripts/spec-orgmove.sh
 repeat` (`make spec-orgmove-repeat`, not in ci): two moves in a
 row, `OrgMoveRepeat.cfg` (5478532 states, about a minute).
 `scripts/spec-orgmove.sh live` (nightly, `make spec-traces`; about six
-minutes, out of `ci` since lane SPECFAST): `OrgMoveLive.cfg`
+minutes, out of `ci`): `OrgMoveLive.cfg`
 (MoveCompletes under LiveSpec, no host lost: 98436 states).
 `scripts/spec-orgmove.sh holds` (also in `ci`, seconds): `OrgHolds.tla`'s
 two configs, its mutants, witnesses and coverage.
@@ -290,9 +290,9 @@ then `OrgMoveRestoreOlder.cfg`, its witness and `-coverage 1`.
 | the issuer directory's lock orders every act and the fence (`orgissuer.Lock`); the log is synced before an act takes effect (`Store.Sink`) | Fence, the acts | `org/orgissuer/store.go` |
 | the old host is honest when it fences: a copy of its keys taken before (a disk image, malware) is a stolen issuer, bounded by the issuer certificate's 30 days | OldCannotIssue | the threat model: an issuer key is a key the owner protects |
 | the move completes within the fresh CRL's life (1 h), or the fleet fails closed until it does | MoveCompletes (untimed here) | the design: a move is the owner at both machines |
-| a shared mailbox's hold is decided by the mailbox service in one statement per touch; a release vacates only the caller's own hold; its kind (broadcast or drop box) is set by its first declared touch and never changes | OrgHolds SvcRead, SvcWrite, Release, XTake | relay-server `spec/Reach.tla` (GiveUp, ReleaseOnlyOwn), `internal/application/mailbox/scope.go` |
+| a shared mailbox's hold is decided by the mailbox service in one statement per touch; a release vacates only the caller's own hold; its kind (broadcast or drop box) is set by its first declared touch and never changes | OrgHolds SvcRead, SvcWrite, Release, XTake | the relay server's Reach spec (GiveUp, ReleaseOnlyOwn), `internal/application/mailbox/scope.go` |
 | a running issuer service holds the serve lock (`flock`) for as long as it may publish; the lock is released when its process ends | OrgHolds Lock | `orgenrol/issuer.go` (`Run`), `org/internal/orgfiles` |
-| a restore runs only with the organisation lost: the old host deleted, no move under way, and no CRL published for `orgpki.RestoreQuiet` (2 h: two missed hourly re-signs; `orgpki.Issuer.Restore` refuses a CRL signed less long ago. Until lane ISSUEROUT the signal was the CRL's lapse, an hour then, a day since) | Revive (Lost) | nfltr `deploy/standalone/org-issuer-remote.sh` (`restored check`), its runbook "The organisation issuer from a backup" |
+| a restore runs only with the organisation lost: the old host deleted, no move under way, and no CRL published for `orgpki.RestoreQuiet` (2 h: two missed hourly re-signs; `orgpki.Issuer.Restore` refuses a CRL signed less long ago. Earlier the signal was the CRL's lapse, an hour then, a day since) | Revive (Lost) | nfltr `deploy/standalone/org-issuer-remote.sh` (`restored check`), its runbook "The organisation issuer from a backup" |
 | the honest relay's `crl` broadcast keeps the newest publish, and every CRL a restore takes is verified under the issuer's own key (`orgpki.Issuer.Restore`: no relay's forged CRL); a relay that withholds the newest one (`OfferAny`) is outvoted only by a member CRL the restore is given: the operator gives the CRL of a member that holds the fleet's newest (any running member's `crl.der`; members take only newer CRLs, so any one that was online holds it) | Revive (Offers, Fleet, Taken) | `orgenrol.PublishedRevocationList`, relay client `orgid` (`CRLMailbox`), `orgissuer.Restore` |
 | the owner revokes a machine that takes a vacant hold (denial of service is outside the threat model) | OrgHolds Revoke (fair) | the mailbox service: a vacant hold is taken by the first holder declaration |
 
@@ -382,10 +382,10 @@ Conforms (a CRL of issuers taken by a higher Number only).
 `scripts/spec-orgmove.sh htraces` (in `traces`) runs every test of
 `client/orgid`, `org/orgmachine` and `org/orgenrol` that way and checks
 each trace that holds an `itake` or a `check`, then the fixtures
-`traces/hosted/<Invariant>-*.ndjson` (also in `ci`). The time steps of
+`<Invariant>-*.ndjson` in `traces/hosted` (also in `ci`). The time steps of
 OrgHosted.tla (Tick) and its hosted-side actions (Fence, Import,
 Compromise, OwnerActivate) have no line: nothing in the code does them
-yet (the hosting lanes H2, H3).
+yet (the hosting is design).
 
 ## Code map
 

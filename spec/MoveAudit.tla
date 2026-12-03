@@ -1,7 +1,6 @@
 ---------------------------- MODULE MoveAudit ----------------------------
 \* The session audit across an organisation move (relay org/orgissuer
-\* bundle.go, org/orgenrol audit.go; nfltr
-\* docs/decisions/service-access-2026-11-25.md "SA5 gaps" (d)): a machine
+\* bundle.go, org/orgenrol audit.go; (d)): a machine
 \* posts its audit lines to the issuer and moves its cursor (sessions.sent)
 \* past the lines an answer acknowledges; the issuer's held lines and per
 \* log positions (sessions.jsonl, sessions-heads.json) are issuer state, so

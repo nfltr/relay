@@ -31,7 +31,7 @@ func (s *endingSession) CloseWrite() error           { return nil }
 func (s *endingSession) Close() error                { return s.Reset() }
 func (s *endingSession) Reset() error                { close(s.ended); return nil }
 
-// TestCloseEventCountsInFlightCalls (lane UDPLOSS, as nfltr's Pump in lane
+// TestCloseEventCountsInFlightCalls (as nfltr's Pump in lane
 // NF1PROXYRACE): a Write and a Read that return after the session's end
 // are counted in its close event. The counters were added after the call
 // returned, and the event, emitted at the end, read them first: bytes

@@ -11,7 +11,7 @@ import (
 )
 
 // ForwarderConfig is a datagram listener's admission and amplification
-// budget (nfltr docs/decisions/nf1-udp-2026-11-14.md section 3).
+// budget.
 type ForwarderConfig struct {
 	// Allow admits a source before any lookup (allow_sources); nil admits
 	// every source: a loopback listen only.

@@ -12,7 +12,7 @@ import (
 )
 
 // The files `nfltr config login` writes and every program reads (moved
-// from nfltr's machinecred, lane ORCHX1): their names, the certificate
+// from nfltr's machinecred): their names, the certificate
 // file's 0600 mode, a round trip through machinecert.Load, the relay match, and the
 // refusal users read, unchanged.
 func TestFilesAndMessagesUnchanged(t *testing.T) {

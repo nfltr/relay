@@ -2,8 +2,7 @@
 # Copyright 2026 nfltr
 # SPDX-License-Identifier: Apache-2.0
 #
-# browser-bundle.sh: the nf1 browser extension (browser/; nfltr
-# docs/decisions/browser-peer-2026-11-16.md section 3, lane BP4), built
+# browser-bundle.sh: the nf1 browser extension (browser/), built
 # reproducibly: the wasm client (client/nf1/internal/extension) with the
 # toolchain go.work pins, -trimpath, no VCS stamp; the toolchain's
 # wasm_exec.js; the page's TypeScript bundled by the esbuild

@@ -1,4 +1,4 @@
-(* A2A E2EE wire v2 (nfltr docs/decisions/a2a-machine-identity-2026-11-07.md),
+(* A2A E2EE wire v2,
    as client/rpcclient implements it: a2a_e2ee.go (handshake, frames),
    a2a_e2ee_agent.go (the responder), client_stream.go and server_stream.go
    (frames on the streams), a2a.go (the end of a served call); each rule
@@ -46,7 +46,7 @@
    no-target-check, drop-role, mach-resp-clear, and wire v1's findings put back: one-key (F1: one key
    both ways), clear-end (F2: the end of a stream in the clear).
 
-   Sessions (lane A2ASESS, a2a_e2ee_session.go): a keyed handshake leaves
+   Sessions (a2a_e2ee_session.go): a keyed handshake leaves
    both ends a session secret S = HKDF(k_i2r, k_r2i) (sess), its id
    hsid(S); a later call between the pair skips the handshake: resume =
    sid, call number c (fresh: unique per session, the code's counter; the
@@ -60,7 +60,7 @@
    state property (get/insert on a table is not atomic in ProVerif):
    spec/A2ASession.tla AtMostOnce, its mutant AS:no-window.
 
-   Warm (lane A2AWARM, a2a.go WarmA2AE2EE, a2a_e2ee_agent.go
+   Warm (a2a.go WarmA2AE2EE, a2a_e2ee_agent.go
    handleE2EEWarm): R runs the handshake with a machine alone, no call;
    both keep the session, the machine starts no handler. A warm's
    message 1 carries the payload WARM (a2aWarmMark), a call's none, so
@@ -284,8 +284,7 @@ query t: bitstring, k: bitstring, h: bitstring;
    takes on call t under key id k is R's on t (9 the other way; every
    call; mutant mach-resp-clear: the machine takes R's response in the
    clear). With 1-4 and 9 this is "a relay cannot read or alter a call
-   between the owner's machines" (nfltr
-   docs/decisions/orch-public-app-plan-2026-11-19.md L1). *)
+   between the owner's machines" L1). *)
 query v: bitstring, t: bitstring, k: bitstring, x: bitstring;
   event(MachRecvResp(v, t, k, x)) ==> event(RootSendResp(t, k, x)).
 (* Witnesses (F): B takes R's response, on a handshake call and a resumed one. *)

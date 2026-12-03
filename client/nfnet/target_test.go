@@ -17,8 +17,8 @@ import (
 // nfltrCat is nfltr's parse of a cat verb's one target at nfltr 4134b83ad,
 // copied verbatim (connectcli.CatTarget, transportcli.ParseNF1, then
 // transportcli.ParseTarget, cliutil.IsValidAgentName and IsValidPortStr):
-// the reference ParseTarget must match until nfltr calls ParseTarget
-// (lane P2PSDK5). agent is the relay's agent name ("pg@db" for a group).
+// the reference ParseTarget must match until nfltr calls ParseTarget.
+// agent is the relay's agent name ("pg@db" for a group).
 func nfltrCat(target string) (agentName, remote string, isNF1 bool, err error) {
 	args := []string{target}
 	if len(args) != 1 || (!strings.ContainsAny(args[0], "/@") && !strings.HasPrefix(args[0], "nf1")) {

@@ -42,7 +42,7 @@ const (
 	IssuerLife  = 30 * 24 * time.Hour
 	MachineLife = 24 * time.Hour
 	// HostLife: an SSH host certificate's longest life after its issue
-	// (Issuer.HostCert, CheckHostCert), a day, its own (lane ORGCERT72b):
+	// (Issuer.HostCert, CheckHostCert), a day, its own:
 	// OpenSSH reads no CRL, so it bounds how long ssh trusts a revoked
 	// machine when a relay withholds every CRL (spec/enrol/CertRide.tla
 	// HostRevokeBound; guard TestHostCertLifeIsItsOwn). The machine renews
@@ -53,8 +53,7 @@ const (
 	issueBackdate = time.Minute
 	// CRLLife: a CRL's NextUpdate after its ThisUpdate. A day, well beyond
 	// CRLEvery (RFC 5280 5.1.2.5), so an issuer outage of up to about 22 h
-	// 45 min refuses no session (spec/enrol/CrlCarriers.tla RideOutage;
-	// nfltr docs/decisions/issuer-outage-2026-11-25.md). A revoke still
+	// 45 min refuses no session (spec/enrol/CrlCarriers.tla RideOutage). A revoke still
 	// reaches members within seconds by its push and the copy's read
 	// (PushBound); CRLLife is only the worst case, every carrier withheld
 	// (RevocationBound).
@@ -68,8 +67,7 @@ const (
 	// through the renewal window (its mailbox down, the 2026-11-19 outage)
 	// or a machine off for days renews by itself; a superseded serial's key
 	// is retired and never renews once expired (enrol.pv 2).
-	// 90 days, as the relay's account certificates (lane SEAMLESS, nfltr
-	// docs/decisions/seamless-certificates-2026-11-20.md): a revoked name is
+	// 90 days, as the relay's account certificates: a revoked name is
 	// refused whatever the grace (renew-revoked).
 	// ponytail: one fixed value; a per-organisation policy if an owner asks.
 	RenewGrace = 90 * 24 * time.Hour
@@ -123,8 +121,7 @@ func validGroups(groups []string) error {
 	return nil
 }
 
-// Device is the person and the app a device's certificate is for (nfltr
-// docs/decisions/app-device-identity-2026-11-16.md): the person as an
+// Device is the person and the app a device's certificate is for: the person as an
 // rfc822Name SAN, the app as the URI SAN nfltr://<org domain>/app/<app>.
 // Either may be "" (none); a plain machine has neither.
 type Device struct {
@@ -169,8 +166,7 @@ func serial() (*big.Int, error) {
 	return rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 128))
 }
 
-// validShort checks an organisation's short name (nfltr
-// docs/decisions/service-access-2026-11-25.md D2): "" (none) or one
+// validShort checks an organisation's short name: "" (none) or one
 // lowercase DNS label starting with a letter, not "o-" (the id's prefix).
 func validShort(s string) error {
 	if s != "" && (!shortRE().MatchString(s) || strings.HasPrefix(s, "o-")) {
@@ -301,7 +297,7 @@ func CertifyIssuer(root *x509.Certificate, rootSigner crypto.Signer, issuer ed25
 		BasicConstraintsValid: true, IsCA: true, MaxPathLen: 0, MaxPathLenZero: true,
 		PermittedDNSDomainsCritical: true, PermittedDNSDomains: []string{orgid.Domain(orgID)},
 		// URI SANs (machine and app ids) too: the DNS constraint does not
-		// cover them (finding F1, docs/decisions/app-device-identity-2026-11-16.md).
+		// cover them (finding F1).
 		PermittedURIDomains: []string{orgid.Domain(orgID)},
 	}
 	return create(t, root, issuer, rootSigner)

@@ -35,7 +35,7 @@ func (a *account) set(name, id string) {
 	a.id[name] = id
 }
 
-// Enrol.tla Move (lane SEAMLESS): web-1 enrolled with the relay again (a
+// Enrol.tla Move: web-1 enrolled with the relay again (a
 // new relay machine id, same name, the issuer's account) while it was off
 // for 20 days, its organisation certificate expired: the keeper moves its
 // name to the new id with no command, and renews under it.
@@ -88,7 +88,7 @@ func TestKeeperMoveRefusedKeepsTheOldID(t *testing.T) {
 
 // An issuer with an A2A root moves the name too, and its answer carries
 // the new id's A2A key, which the keeper takes (spec/proverif in nfltr
-// a2a_keytransfer.pv Move; lane CERTGAPS: before, such an issuer moved no
+// a2a_keytransfer.pv Move: before, such an issuer moved no
 // name and the machine needed a rebind token).
 func TestKeeperMoveCarriesTheA2AKey(t *testing.T) {
 	const newID = "m-nnnnnnnnnnnnnnnnnnnnnnnnnn"

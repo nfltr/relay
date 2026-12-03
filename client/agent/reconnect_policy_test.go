@@ -212,8 +212,8 @@ func credentialEnded(t *testing.T) error {
 // The relay ends a connection at the expiry of the certificate it was
 // opened with, whatever the holder renewed since (relay-core
 // identity.Hold): the agent connects again, presenting its newest
-// certificate, and goes on (lane SVCRENEW: an agent that stopped on this
-// cut stayed disconnected with a renewed certificate; relay-server spec/MachineAuth.tla
+// certificate, and goes on (an agent that stopped on this
+// cut stayed disconnected with a renewed certificate; the relay server's MachineAuth spec
 // AgentStopsOnlyRefused).
 func TestReconnectAfterCredentialExpiryCut(t *testing.T) {
 	t.Parallel()
@@ -243,7 +243,7 @@ func TestReconnectAfterCredentialExpiryCut(t *testing.T) {
 
 // After an expiry cut the redial decides: a relay that refuses it (the
 // certificate expired unrenewed) stops the agent with the refusal, so its
-// process exits and is restarted (relay-server spec/MachineAuth.tla
+// process exits and is restarted (the relay server's MachineAuth spec
 // Refused).
 func TestReconnectStopsWhenTheRedialIsRefused(t *testing.T) {
 	t.Parallel()

@@ -3,8 +3,7 @@
 
 package orgpki
 
-// Session audit at the issuer (nfltr docs/decisions/service-access-2026-11-25.md
-// "SA5: the record, its check, the names"; spec/proverif/svc_access.pv
+// Session audit at the issuer (spec/proverif/svc_access.pv
 // query 7, BIND:svc.auditsig): a machine's keeper posts its audit lines
 // (client/orgaudit) on the enrol drop box sealed to the issuer's key, so
 // the relay carries ciphertext only; the issuer takes a line only when

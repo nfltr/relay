@@ -3,13 +3,12 @@
 
 package orgid
 
-// The serving machine's check once it holds the organisation's member log
-// (lane RH2, nfltr docs/decisions/root-held-membership-2026-11-28.md
-// section 2): the log admits the key (step 1), a rule or an approval the
-// log binds (step 3), the issuer's CRL held and fresh, and its leaf naming
-// what the log names (step 4). The issuer's key alone admits no member
-// and grants nothing (make smoke-test-moat rows 13 and 14). Logs are built
-// with client/orglog directly: the issuer writes none before lane RH3.
+// The serving machine's check once it holds the organisation's member log:
+// the log admits the key (step 1), a rule or an approval the log binds
+// (step 3), the issuer's CRL held and fresh, and its leaf naming what the
+// log names (step 4). The issuer's key alone admits no member and grants
+// nothing (make smoke-test-moat rows 13 and 14). Logs are built with
+// client/orglog directly: the issuer writes none.
 
 import (
 	"bytes"
@@ -149,7 +148,7 @@ func (l *memberLog) write(dir string) {
 }
 
 // checkpoint is the root's checkpoint of the head, signed an hour before
-// the test runs (lane CHECKPOINT: a machine with none admits no one): it
+// the test runs (a machine with none admits no one): it
 // holds for the tests at t0 and at the wall clock.
 func (l *memberLog) checkpoint() []byte {
 	l.t.Helper()
@@ -262,7 +261,7 @@ func TestOrgLogAdmitsOnlyLoggedKeys(t *testing.T) {
 	at := t0.Add(time.Minute)
 	ana, _ := o.person(t, "ana-1", "ana@acme.com", "ci")
 	rogue, _ := o.person(t, "rogue-1", "", "ci")
-	if _, err := o.ver.Check(rogue, o.iss, Peer{}, at); err == nil { // lane RH3: no log held, no one admitted
+	if _, err := o.ver.Check(rogue, o.iss, Peer{}, at); err == nil { // no log held, no one admitted
 		t.Fatal("a machine holding no member log admitted a leaf")
 	}
 	l := o.memberLog(t)

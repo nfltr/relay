@@ -12,9 +12,7 @@ code the owner made for that person and app (an organisation token,
 to the device's keys. A key enrolled by sign-in renews by itself only
 until its sign-in ends (`authUntil`); then the person signs in again on
 the device (Reauth). Revoking a person or an app revokes every name it
-holds. The design is nfltr's
-`docs/decisions/app-device-identity-2026-11-16.md`; `AppEnrol.tla` is that
-design, checked before any code (`make spec-appenrol-ci`). Who can forge
+holds. `AppEnrol.tla` is the design, checked before any code (`make spec-appenrol-ci`). Who can forge
 or replay what over the relay is `spec/proverif/app_enrol.pv`; how a CRL
 reaches verifiers is `spec/enrol/Enrol.tla`'s (here a certificate whose
 `rev` is set is listed, the end of that model's delivery).
@@ -88,7 +86,7 @@ person's or app's enrolments from now, a code made before included). The
 sign-in: the owner's rules in the issuer's log (`AddSignInRule`),
 `EnrolSignIn` (EnrolSSO and Reauth: the ID token verified with go-oidc
 against the rule, the nonce, the deny lists, a name the issuer picks;
-since lane PEOPLE2 a new key's EnrolSSO also needs an invite for the
+a new key's EnrolSSO also needs an invite for the
 token's person, `spec/people/People.tla` Join, and the rules' email
 domains are gone: a guard this model does not state, so the code's
 steps stay a subset of EnrolSSO's),

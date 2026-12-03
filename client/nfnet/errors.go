@@ -80,8 +80,7 @@ func (e *Error) Error() string {
 
 func (e *Error) Unwrap() error { return e.Err }
 
-// codeOfCause maps the errors of nf1.Dial and capaddr (nfltr
-// docs/decisions/nf1-rendezvous-2026-11-13.md section 6) and tlsend onto
+// codeOfCause maps the errors of nf1.Dial and capaddr and tlsend onto
 // the table; the first match wins.
 var codeOfCause = []struct {
 	err  error

@@ -3,7 +3,7 @@
 
 package agent
 
-// Direct paths (nfltr docs/decisions/direct-paths-2026-11-11.md, lanes
+// Direct paths (lanes
 // DIRECTPATH and DIRECTPATH3): a tcp session moves between the relayed
 // path and a QUIC connection straight between its two machines (link
 // pathswitch, checked as link spec/DirectPath.tla). This file holds what
@@ -11,20 +11,18 @@ package agent
 // token and the path streams. direct_server.go is the agent's half,
 // direct_client.go the client's.
 //
-// Layering. An organisation-mode session keeps pathswitch under its own
-// end-to-end TLS (e2ee_tcp.pv: whether it asks is its relayed stream's
-// first byte, a TLS record (no) or a pathswitch frame (yes); the client
-// certificate is that TLS's, and direct_once.pv does not cover it yet:
-// Start). A capability-address (nf1) session runs pathswitch over
-// per-epoch channels, each byte sealed once (relay
-// spec/proverif/direct_once.pv; nfltr docs/decisions/direct-once-2026-11-22.md;
-// StartNF1, direct_nf1.go): epoch 0 is the session's TLS on the relayed
-// stream (framed by ALPN nf1.ALPNFramed, the proof first), a direct epoch the QUIC
-// connection (pinned key, both tokens) under QUIC's keys alone, a relayed
-// re-attach a fresh TLS handshake to the pinned key with its token over
-// that handshake's exporter. Which channel an epoch has is this end's own
-// fact (a QUIC connection it verified, else a TLS it ran), never a word
-// read from the path (BIND:once.plain).
+// Layering. An organisation-mode session keeps pathswitch under its own end-to-end
+// TLS (e2ee_tcp.pv: whether it asks is its relayed stream's first byte, a TLS
+// record (no) or a pathswitch frame (yes); the client certificate is that TLS's,
+// and direct_once.pv does not cover it yet: Start). A capability-address (nf1)
+// session runs pathswitch over per-epoch channels, each byte sealed once (relay
+// spec/proverif/direct_once.pv; StartNF1, direct_nf1.go): epoch 0 is the session's
+// TLS on the relayed stream (framed by ALPN nf1.ALPNFramed, the proof first), a
+// direct epoch the QUIC connection (pinned key, both tokens) under QUIC's keys
+// alone, a relayed re-attach a fresh TLS handshake to the pinned key with its
+// token over that handshake's exporter. Which channel an epoch has is this end's
+// own fact (a QUIC connection it verified, else a TLS it ran), never a word read
+// from the path (BIND:once.plain).
 
 import (
 	"bufio"
@@ -91,9 +89,8 @@ const DirectServiceName = "nfltr-direct"
 
 // directControlMark is the first byte of a control exchange on a direct
 // service's own route (a group dial's first exchange toward an instance,
-// whose agent's name the client does not know yet: nfltr
-// docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
-// group dial"): neither a TLS record (tlsRecordHandshake) nor a path
+// whose agent's name the client does not know yet):
+// neither a TLS record (tlsRecordHandshake) nor a path
 // frame. The exchange's TLS follows, bound as the route's sessions.
 const directControlMark = 'C'
 
@@ -194,14 +191,13 @@ func (e *DirectEndpoint) QAD(ctx context.Context, addr string, tc *tls.Config) (
 	return e.candidate(string(b))
 }
 
-// gather is this end's candidates, trickled (RFC 8838; nfltr
-// docs/decisions/direct-paths-2026-11-11.md "Trickle", spec/DirectPunch.tla
+// gather is this end's candidates, trickled (RFC 8838, spec/DirectPunch.tla
 // NoWait): first the host candidates at once (with none, the first slow
 // source's answer), late each later slow source's answer as it comes (the
-// relay's address check, up to 3 s; the port mapping, up to 500 ms),
-// closed once every source ended. first is empty only when every source
-// ended with none; it leaves room for one candidate per slow source
-// within MaxCandidates.
+// relay's address check, up to 3 s; the port mapping, up to 500 ms), closed
+// once every source ended. first is empty only when every source ended with
+// none; it leaves room for one candidate per slow source within
+// MaxCandidates.
 func (e *DirectEndpoint) gather(slow ...func() []netip.AddrPort) (first []netip.AddrPort, late <-chan []netip.AddrPort) {
 	ch := trickle(slow...)
 	// Room kept for the slow ones, which once led the list: a machine
@@ -426,7 +422,7 @@ func (s pathStream) Read(p []byte) (int, error) {
 // (a quiclink Session, under its TLS for an nf1 session), 0 on any other
 // (a relayed one): pathswitch grows a session's window from
 // tcpDataWindow to directMaxWindow only on a stream that has one
-// (pathswitch.RoundTripper, lane LINKLEFT).
+// (pathswitch.RoundTripper).
 func (s pathStream) MinRTT() time.Duration {
 	for c := s.Conn; c != nil; {
 		if r, ok := c.(pathswitch.RoundTripper); ok {
@@ -494,7 +490,7 @@ func (c *peekConn) CloseWriteSync() error {
 // CloseWriteSyncReceived is the session's: tlsend's reports the next
 // hop's receipt through it, so a peerlink.Join onto the TLS ends its hold
 // there, not at the far end's ENDACK (link spec/HopHold.tla, mutant
-// hold-until-ack; lane ENDTRACE: hidden, tlsend fell back to
+// hold-until-ack: hidden, tlsend fell back to
 // CloseWriteSync). On a conn without one, CloseWriteSync's, then received.
 func (c *peekConn) CloseWriteSyncReceived(received func()) error {
 	if s, ok := c.Conn.(interface{ CloseWriteSyncReceived(func()) error }); ok {
@@ -569,28 +565,28 @@ func newPSConn(c *pathswitch.Conn, first net.Conn) *psConn { return &psConn{Conn
 // close_notify after this end's, crossing), the session can end only
 // reset: Close sends that reset before it returns, so a caller that ends
 // the transport next leaves the peer no Detach to wait out
-// (TestDatagramDirectMovesAndFallsBack's leak; lane ENDACK). When the
+// (TestDatagramDirectMovesAndFallsBack's leak). When the
 // peer's END came (pathswitch PeerEnded), Close returns once the session
 // is done (its ACK of that END and its FIN written), at most psResetBound:
 // the peer's END comes with its own Close (crypto/tls ends both reads
 // above at close_notify), and a caller that exits right after a Close that
 // returned at its own END's ACK dropped the ACK of that END still queued;
 // the peer's Close failed with this error
-// (TestPSConnCloseThenExitAcknowledgesThePeersEnd; lane CATRELIABLE).
+// (TestPSConnCloseThenExitAcknowledgesThePeersEnd).
 func (c *psConn) Close() error {
 	c.closed.Store(true)
-	_ = c.CloseWrite() // the END first, then CloseRead's ACK of the peer's: the peer has the END once that ACK ends its WaitAcked (pathswitch PeerEnded; lane CATRELIABLE)
+	_ = c.CloseWrite() // the END first, then CloseRead's ACK of the peer's: the peer has the END once that ACK ends its WaitAcked (pathswitch PeerEnded)
 	_ = c.CloseRead()
 	if !c.WaitAcked(c.Written()+1, psCloseBound) { // +1: the END
 		c.Abort()
 		return fmt.Errorf("close: the peer did not acknowledge the stream's end: %w", pathswitch.ErrReset)
 	}
-	if c.Dropped() { // the peer's bytes dropped unread: its end is a reset, sent now while the stream is up (lane ENDACK)
+	if c.Dropped() { // the peer's bytes dropped unread: its end is a reset, sent now while the stream is up
 		c.Abort()
 		return nil
 	}
 	go func() { _ = c.Conn.Close() }()
-	if c.PeerEnded() { // the session ends now: this end's ACK of the peer's END and its FIN out before a caller that exits next drops the stream (lane CATRELIABLE)
+	if c.PeerEnded() { // the session ends now: this end's ACK of the peer's END and its FIN out before a caller that exits next drops the stream
 		t := time.NewTimer(psResetBound)
 		defer t.Stop()
 		select {
@@ -601,26 +597,25 @@ func (c *psConn) Close() error {
 	return nil
 }
 
-// directMaxWindow is a direct session's window at most: pathswitch's
-// (the bytes a sender keeps until its peer acknowledged them) and its QUIC
-// stream's, each starting at tcpDataWindow and growing while the reader
-// keeps up (pathswitch and quiclink Config.MaxWindow; pathswitch's on a
-// stream with a round trip, pathStream.MinRTT: a relayed one keeps
-// tcpDataWindow, link's window there). One session's rate is at most its window per round
-// trip: 16 MiB held one Helsinki -> Singapore connection (260 ms) at
-// 0.35-0.45 Gbit/s; 64 MiB carries about 1.5 Gbit/s there (lane LONGFAT,
-// TestDirectSessionWindowCoversALongFatPath). A session buffers at most
-// its window unacknowledged at its sender and that plus tcpDataWindow / 2
-// at its receiver: a slow reader's (its ACKs gated on its reads) 16 MiB and
-// 24 MiB, not 64 and 96 (lane LINKLEFT, TestDirectPathWindowIsTheDataWindow).
+// directMaxWindow is a direct session's window at most: pathswitch's (the bytes a sender
+// keeps until its peer acknowledged them) and its QUIC stream's, each starting at
+// tcpDataWindow and growing while the reader keeps up (pathswitch and quiclink
+// Config.MaxWindow; pathswitch's on a stream with a round trip, pathStream.MinRTT: a
+// relayed one keeps tcpDataWindow, link's window there). One session's rate is at most
+// its window per round trip: 16 MiB held one Helsinki -> Singapore connection (260 ms) at
+// 0.35-0.45 Gbit/s; 64 MiB carries about 1.5 Gbit/s there
+// (TestDirectSessionWindowCoversALongFatPath). A session buffers at most its window
+// unacknowledged at its sender and that plus tcpDataWindow / 2 at its receiver: a slow
+// reader's (its ACKs gated on its reads) 16 MiB and 24 MiB, not 64 and 96
+// (TestDirectPathWindowIsTheDataWindow).
 const directMaxWindow = 4 * tcpDataWindow
 
 // psCloseBound: how long Close waits for the peer to acknowledge its end
 // while acknowledgements keep advancing: a full window (tcpDataWindow,
 // 16 MiB) at 256 kbit/s. A gone peer ends the wait at Linger, one that
-// acknowledges nothing at Detach; a 30 s bound on the whole wait reset
-// a lossy direct session still delivering its tail (lane DIRECTCLOSE:
-// net-100mbit-150ms-loss1-direct, 4 MiB took 33 s).
+// acknowledges nothing at Detach; a 30 s bound on the whole wait reset a
+// lossy direct session still delivering its tail
+// (net-100mbit-150ms-loss1-direct, 4 MiB took 33 s).
 const psCloseBound = 10 * time.Minute
 
 func (c *psConn) LocalAddr() net.Addr  { return c.first.LocalAddr() }

@@ -1,6 +1,6 @@
 ---------------------------- MODULE AppEnrol ----------------------------
 \* An app's device enrolled for a person into an organisation
-\* (spec/appenrol/README.md; nfltr docs/decisions/app-device-identity-2026-11-16.md).
+\* (spec/appenrol/README.md).
 \*
 \* The organisation's issuer (org/orgenrol) certifies one key per app per
 \* device: a name (a device slot), the person (an rfc822Name SAN) and the

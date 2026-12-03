@@ -1,8 +1,7 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// open.html: one address, one stream at a time, as text lines (nfltr
-// docs/decisions/browser-peer-2026-11-16.md section 1). The address comes
+// open.html: one address, one stream at a time, as text lines. The address comes
 // from the page's fragment (never sent to a server: RFC 3986 3.5) or the
 // form; the page reads it once and clears it from the URL and the history
 // entry. Nothing is stored. The status line carries the session's state
