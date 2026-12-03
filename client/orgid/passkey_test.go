@@ -17,6 +17,7 @@ import (
 	"encoding/json"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nfltr/relay/client/orglog"
 )
@@ -139,18 +140,43 @@ func TestPasskeyActVerified(t *testing.T) {
 	}
 }
 
-// A passkey's act is no machine's approval: a serving machine admits no
-// grant by it (Approve ships later, the design's ship order).
-func TestPasskeyApprovalNotAdmitted(t *testing.T) {
+// An approval a passkey signs admits as a machine key's does (nfltr
+// spec/phoneapprove Approve, RootChained, ApproverOnly, RemovedBound): by
+// an approver key the log binds to a person the root named approver of
+// the service, over the request the session's key signed; not on another
+// origin, not by a key the log never bound, not for the person's own
+// request, and no more once the log removes the key.
+func TestPasskeyApprovalAdmitted(t *testing.T) {
 	g := newGrantOrg(t)
-	p := newSoftPasskey(t)
+	p, stranger := newSoftPasskey(t), newSoftPasskey(t)
 	p.enrol(t, g.l)
-	_, err := g.o.ver.TakeLog(g.l.lines())
+	_, err := g.l.take(g.o.ver)
 	check(t, err)
+	req := testRequest(g.o.orgID, "", "")
 	body := mustJSON(t, GrantAct{OrgID: g.o.orgID, Act: GrantApproveAct, ID: "r-12345678", Who: "person:bob@acme.com", Where: "machine:db-1", Service: "pg",
-		Until: g.until, NotAfter: g.until, Digest: digestOf(testRequest(g.o.orgID, "", ""))})
-	if err := g.admit(t, mustJSON(t, p.sign(t, body, nil))); err == nil {
-		t.Fatal("a passkey's approval admitted a session")
+		Until: g.until, NotAfter: g.until, Digest: digestOf(req)})
+	carried := func(sa SignedAct) []byte { return withRequest(t, mustJSON(t, sa), req, g.bob) }
+	if err := g.admit(t, carried(p.sign(t, body, nil))); err != nil {
+		t.Fatalf("the passkey's approval: %v", err)
+	}
+	other := mustJSON(t, GrantAct{OrgID: g.o.orgID, Act: GrantApproveAct, ID: "r-12345678", Who: "person:bob@acme.com", Where: "machine:db-1", Service: "pg",
+		Until: g.until.Add(time.Minute), NotAfter: g.until, Digest: digestOf(req)})
+	swapped := p.sign(t, body, nil)
+	swapped.Body = other
+	for what, sa := range map[string]SignedAct{
+		"signed on another origin":  p.sign(t, body, func(a *assertion) { a.origin = "https://nfltr.xyz" }),
+		"a key the log never bound": stranger.sign(t, body, nil),
+		"another body than signed":  swapped,
+	} {
+		if err := g.admit(t, carried(sa)); err == nil {
+			t.Errorf("%s: admitted", what)
+		}
+	}
+	g.l.sign(g.o.rootKey, orglog.OpApproverKeyRemove, orglog.ApproverKeyRemove{Key: p.id(t)})
+	_, err = g.l.take(g.o.ver)
+	check(t, err)
+	if err := g.admit(t, carried(p.sign(t, body, nil))); err == nil {
+		t.Error("a removed passkey's approval admitted")
 	}
 }
 

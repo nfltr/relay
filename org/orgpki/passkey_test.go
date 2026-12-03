@@ -3,12 +3,11 @@
 
 package orgpki
 
-// Deny and revoke from a phone at the issuer (nfltr
-// docs/design/phone-approve.md "Deny / Revoke", ship order: before
-// Approve; spec/phoneapprove Revoke, RevokeBound, RevokeTakes): an
-// approver key of the service (revoke: also the holder's) denies or
-// revokes exactly as a machine key does; it approves and requests
-// nothing; a revoke of a request lists every grant carrying it, and an
+// Approve, deny and revoke from a phone at the issuer (nfltr
+// docs/design/phone-approve.md; spec/phoneapprove Approve, Revoke,
+// RevokeBound, RevokeTakes): an approver key of the service (revoke: also
+// the holder's) answers exactly as a named approver's machine key does;
+// it requests nothing and is no admin; a revoke of a request lists every grant carrying it, and an
 // open one is carried no more; a replayed act, a removed key's, a
 // non-approver's are refused. A software P-256 authenticator signs as a
 // phone's platform passkey does.
@@ -87,10 +86,9 @@ func TestPasskeyDenies(t *testing.T) {
 	alice, carol := o.enrolPhone(t, "alice@acme.com"), o.enrolPhone(t, "carol@acme.com")
 	r := o.ask(t, "req-00000001", time.Hour, at)
 	for what, a := range map[string]GrantRequest{
-		"carol, no approver":     carol.sign(t, o, GrantAct{Act: GrantDeny, ID: r.ID, Digest: r.Digest}, at),
-		"an approval by passkey": alice.sign(t, o, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest, Who: r.Who, Where: r.Where, Service: r.Service, Until: at.Add(time.Hour)}, at),
-		"a request by passkey":   alice.sign(t, o, GrantAct{Act: GrantAsk, ID: "req-00000009", Where: "machine:crm", Service: "web", ForS: 60}, at),
-		"over another digest":    alice.sign(t, o, GrantAct{Act: GrantDeny, ID: r.ID, Digest: "00"}, at),
+		"carol, no approver":   carol.sign(t, o, GrantAct{Act: GrantDeny, ID: r.ID, Digest: r.Digest}, at),
+		"a request by passkey": alice.sign(t, o, GrantAct{Act: GrantAsk, ID: "req-00000009", Where: "machine:crm", Service: "web", ForS: 60}, at),
+		"over another digest":  alice.sign(t, o, GrantAct{Act: GrantDeny, ID: r.ID, Digest: "00"}, at),
 	} {
 		if _, err := o.iss.ApplyGrant(a, at); !errors.Is(err, ErrRefused) {
 			t.Errorf("%s: %v", what, err)
@@ -113,6 +111,59 @@ func TestPasskeyDenies(t *testing.T) {
 	o.holdLog(t)
 	if _, err := o.iss.ApplyGrant(alice.sign(t, o, GrantAct{Act: GrantDeny, ID: r2.ID, Digest: r2.Digest}, at), at); !errors.Is(err, ErrRefused) {
 		t.Errorf("a removed key's deny: %v", err)
+	}
+}
+
+// Approve from a phone (the design's "Approve"; spec/phoneapprove Approve,
+// ApproverOnly, RequestedOnly, RemovedBound): the passkey of a person the
+// root named approver of the service approves, and the serving machine
+// admits the requester by the grant carrying it; a passkey is no admin
+// (the owner's own approves nothing it is not named for), never approves
+// its person's own request nor another Who than the request's; once the
+// root removes the key the serving machine admits nothing by its approval.
+func TestPasskeyApproves(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	alice, carol, bob := o.enrolPhone(t, "alice@acme.com"), o.enrolPhone(t, "carol@acme.com"), o.enrolPhone(t, "bob@acme.com")
+	owner := o.enrolPhone(t, "owner@example.com")
+	takeLog := func() {
+		t.Helper()
+		if _, err := o.ver.TakeLog(o.vlog.log.Lines()); err != nil {
+			t.Fatal(err)
+		}
+		o.vlog.checkpoint(t, o.ver, o.root)
+	}
+	takeLog()
+	r := o.ask(t, "req-00000001", time.Hour, at)
+	approve := func(p phone, who string) GrantRequest {
+		return p.sign(t, o, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest, Who: who, Where: r.Where, Service: r.Service, Until: at.Add(time.Hour)}, at)
+	}
+	for what, a := range map[string]GrantRequest{
+		"carol, no approver":      approve(carol, r.Who),
+		"the owner's passkey":     approve(owner, r.Who),
+		"the requester's passkey": approve(bob, r.Who),
+		"another Who":             approve(alice, "person:carol@acme.com"),
+	} {
+		if _, err := o.iss.ApplyGrant(a, at); !errors.Is(err, ErrRefused) {
+			t.Errorf("%s: %v", what, err)
+		}
+	}
+	g, err := o.iss.ApplyGrant(approve(alice, r.Who), at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gc := o.grantCert(t, g.Serial, at)
+	if _, err := o.admit(t, o.bob, gc, "web", at); err != nil {
+		t.Fatalf("the grant a passkey approved: %v", err)
+	}
+	if _, err := o.admit(t, o.carol, gc, "web", at); err == nil {
+		t.Error("carol admitted by bob's grant")
+	}
+	id, _ := orglog.KeyID(alice.key.Public())
+	o.vlog.sign(t, o.root, orglog.OpApproverKeyRemove, orglog.ApproverKeyRemove{Key: id})
+	takeLog()
+	if _, err := o.admit(t, o.bob, gc, "web", at); err == nil {
+		t.Error("a removed passkey's approval admitted")
 	}
 }
 
