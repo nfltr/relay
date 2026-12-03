@@ -1316,3 +1316,15 @@ func TestKeeperRenewOnlyIsSilentBetweenRenewals(t *testing.T) {
 		t.Fatalf("a renew-only keeper used the mailbox %d times after its renewal", n)
 	}
 }
+
+// A renew-only keeper reads the clock every 10 minutes, not every minute
+// (a phone's idle forward wakes for nothing else); its renewal, due at
+// half the certificate's day, is at most that late after a sleep.
+func TestKeeperRenewOnlyWakesEveryTenMinutes(t *testing.T) {
+	if got := (Keeper{RenewOnly: true}).defaults().WakeEvery; got != 10*time.Minute {
+		t.Fatalf("renew-only WakeEvery %s, want 10m", got)
+	}
+	if got := (Keeper{}).defaults().WakeEvery; got != time.Minute {
+		t.Fatalf("WakeEvery %s, want 1m", got)
+	}
+}
