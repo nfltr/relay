@@ -373,7 +373,8 @@ type Keeper struct {
 	Now                                func() time.Time
 	AnswerWait, RetryWait, FollowEvery time.Duration
 	// WakeEvery bounds the wait for the renewal: the keeper reads the
-	// clock again at least this often (zero: a minute).
+	// clock again at least this often (zero: a minute; RenewOnly: 10
+	// minutes).
 	WakeEvery time.Duration
 	// RenewOnly runs the renewal alone: no follows (CRL, vendors, root,
 	// member log, audit), so no traffic between renewals, except an admin
@@ -396,6 +397,9 @@ func (k Keeper) defaults() Keeper {
 	}
 	if k.FollowEvery <= 0 {
 		k.FollowEvery = FollowEvery
+	}
+	if k.WakeEvery <= 0 && k.RenewOnly {
+		k.WakeEvery = renewOnlyWakeEvery
 	}
 	if k.WakeEvery <= 0 {
 		k.WakeEvery = wakeEvery
@@ -448,6 +452,11 @@ func followVendors(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every
 // certificate's lifetime is wall clock (guard
 // TestKeeperRenewsOnTimeAfterTheHostSlept).
 const wakeEvery = time.Minute
+
+// renewOnlyWakeEvery is wakeEvery for a RenewOnly keeper: it wakes for
+// nothing else, and its renewal, due at half the certificate's life, is
+// at most this late after the host slept.
+const renewOnlyWakeEvery = 10 * time.Minute
 
 // Run keeps the machine until ctx ends; it returns once its follows did.
 func (k Keeper) Run(ctx context.Context) {
