@@ -30,8 +30,8 @@ github.com/nfltr/link/peerlink/quiclink v0.10.3 h1:p2z4uFLN0DG+di/1Y7d2al9XkhV/U
 github.com/nfltr/link/peerlink/quiclink v0.10.3/go.mod h1:24x86fAZ9WqbhFcl/WOVRV4DaeVNIiI3haqX38SD5J0=
 github.com/nfltr/quic-go v0.63.1-nfltr.11 h1:ODa52zros4c+8jP1Dvo55lii78lspVV2XUaoEyQMK7E=
 github.com/nfltr/quic-go v0.63.1-nfltr.11/go.mod h1:aCcZDnvYqlhb79qzzyvg5+pkAVu3JCsGDEKOoYKqnTk=
-github.com/nfltr/relay/client v0.31.1 h1:Xm7WLAcQShHw8Bk3cP9mnE0OPDsZPQr69qY4x5dxXz8=
-github.com/nfltr/relay/client v0.31.1/go.mod h1:j/xqcj/aUzM8GPk0rGWcUU1cokOhzK+VWsrVLDBWM4M=
+github.com/nfltr/relay/client v0.32.0 h1:QEuG8J6VP/1Kc3HmTQd9CAuA1znxjke/nSQm5R1Ra0c=
+github.com/nfltr/relay/client v0.32.0/go.mod h1:j/xqcj/aUzM8GPk0rGWcUU1cokOhzK+VWsrVLDBWM4M=
 github.com/nfltr/relay/proto v0.23.4 h1:Xe59lMmYac71SPZH2nDGE3bojvjH6YWR6iUbAAo5v+M=
 github.com/nfltr/relay/proto v0.23.4/go.mod h1:zk2DVrZ6TM7GSWVbHdTkejwajLU5+6vUjQhqNBgd8+Q=
 github.com/stripe/krl v0.0.0-20250403164848-fcf8101b2f53 h1:+t8tvRqwYsJyN2t9/ZA0D96X9RfN/iFA+uSMX0mOdsA=
