@@ -192,14 +192,14 @@ spec-mutants:
 # spec-traces runs as two shards, one CI job each (lane ROUNDFAST: the round
 # waited on one long job); check-meta checks that together they are
 # spec-traces' steps, each once (scripts/check-spec-traces-shards.sh).
-# Balanced by measured time (c8359c7 on the VM: shard 1 2028 s, shard 2
-# 415 s): spec-enrol's replicas, fresh and live TLC runs (527 + 85 + 217 s
-# in that log) moved to shard 2, about 1200 s each.
+# Balanced by measured time on the VM (c8359c7: shard 1 2028 s, shard 2
+# 415 s; 8fa5aed, its TLC results cached: spec.sh traces 389 s, appenrol
+# traces 111 s, enrol traces 323 s, orgmove 256 s, shard 2 326 s): shard 1
+# about 650 s of steps, shard 2 about 700 s, and the spec-enrol TLC runs
+# (527 + 85 + 217 s when not cached) in shard 2.
 spec-traces: spec-traces-1 spec-traces-2
 spec-traces-1:
 	./scripts/spec.sh traces
-	./scripts/spec-appenrol.sh traces
-	./scripts/spec-enrol.sh traces
 	./scripts/spec-orgmove.sh live
 	./scripts/spec-orgmove.sh traces
 spec-traces-2:
@@ -213,6 +213,8 @@ spec-traces-2:
 	./scripts/spec-enrol.sh replicas
 	./scripts/spec-enrol.sh fresh
 	./scripts/spec-enrol.sh live
+	./scripts/spec-appenrol.sh traces
+	./scripts/spec-enrol.sh traces
 spec-cltraces:
 	./scripts/spec.sh cltraces
 spec-astraces:
