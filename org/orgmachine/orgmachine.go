@@ -778,7 +778,10 @@ func (m *Machine) GroupClientTLS(group string, admitted func(certs []*x509.Certi
 
 func (m *Machine) clientTLS(serverName string, check func([]*x509.Certificate, time.Time) (time.Time, error), admitted func([]*x509.Certificate, time.Time)) *tls.Config {
 	return &tls.Config{
-		MinVersion:             tls.VersionTLS13,
+		MinVersion: tls.VersionTLS13,
+		// The hybrid key exchange only, as the client module's
+		// relaytrust.RequireHybrid (nfltr-to-nfltr TLS).
+		CurvePreferences:       []tls.CurveID{tls.X25519MLKEM768},
 		ServerName:             serverName,
 		GetClientCertificate:   func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return m.Certificate() },
 		InsecureSkipVerify:     true, // #nosec G402 -- VerifyConnection runs the organisation's check (chain, name or group, CRL) instead

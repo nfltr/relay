@@ -50,7 +50,7 @@ func dialConn(ctx context.Context, proxy *url.URL, secure bool, tlsCfg *tls.Conf
 	if err := tc.Conn.(*tls.Conn).HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
 		if !pinned {
-			return nil, err
+			return nil, relaytrust.ExplainHybrid(err)
 		}
 		return nil, relaytrust.Explain(err)
 	}
@@ -72,7 +72,7 @@ func RelayTLS(secure bool, tlsCfg *tls.Config, host string) *tls.Config {
 	if tlsCfg.ServerName == "" {
 		tlsCfg.ServerName = host
 	}
-	return tlsCfg
+	return relaytrust.RequireHybrid(tlsCfg)
 }
 
 // dialThrough connects to addr directly (proxy nil) or through an http://

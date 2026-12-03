@@ -40,6 +40,7 @@ import (
 	"github.com/nfltr/relay/client/capaddr"
 	"github.com/nfltr/relay/client/dgram"
 	"github.com/nfltr/relay/client/nf1"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/wire/dataplane"
@@ -300,12 +301,12 @@ func reattachMatch(o pathswitch.Open, x []byte, l *nf1.Listener) func(*directSes
 // nf1ReattachTLS is a re-attach's TLS at the agent: l's certificate (the
 // address's key, which the client pins), no client certificate.
 func nf1ReattachTLS(l *nf1.Listener) *tls.Config {
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		Certificates:           []tls.Certificate{l.Certificate()},
 		NextProtos:             []string{nf1ReattachALPN},
 		SessionTicketsDisabled: true,
-	}
+	})
 }
 
 // nf1ReattachALPN names a re-attach's TLS (a session's TLS offers none).
@@ -462,12 +463,12 @@ func (d *directServer) nf1ListenTLS(hello *tls.ClientHelloInfo) (*tls.Config, er
 	if s == nil {
 		return nil, errors.New("nf1 direct path: no session asked for this name")
 	}
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		Certificates:           []tls.Certificate{s.nf1.Certificate()},
 		NextProtos:             nf1DirectALPNs(),
 		SessionTicketsDisabled: true,
-	}, nil
+	}), nil
 }
 
 // nf1DirectALPNs is what an nf1 direct listener offers, in its order of
@@ -698,14 +699,14 @@ func (d *DirectClient) nf1Reattach(ctx context.Context, p *directPair, key []byt
 // nf1ReattachClientTLS is a re-attach's TLS at the client: the address's
 // key pinned (as its session's TLS, nf1.ClientTLS), no certificate.
 func nf1ReattachClientTLS(addr capaddr.Address) *tls.Config {
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:         tls.VersionTLS13,
 		MaxVersion:         tls.VersionTLS13,
 		ServerName:         "nf1",
 		NextProtos:         []string{nf1ReattachALPN},
 		InsecureSkipVerify: true, // #nosec G402 -- the pin replaces the CA: VerifyConnection
 		VerifyConnection:   addr.VerifyConnection,
-	}
+	})
 }
 
 // nf1PunchTLS is a direct connection's TLS toward an address: the server
@@ -714,7 +715,7 @@ func nf1ReattachClientTLS(addr capaddr.Address) *tls.Config {
 // certificate of the client's.
 func (d *DirectClient) nf1PunchTLS(p *directPair) *tls.Config {
 	addr := p.nf1.Addr
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:         tls.VersionTLS13,
 		ServerName:         p.sni,
 		InsecureSkipVerify: true, // #nosec G402 -- the pin replaces the CA: VerifyConnection
@@ -725,5 +726,5 @@ func (d *DirectClient) nf1PunchTLS(p *directPair) *tls.Config {
 			}
 			return nil
 		},
-	}
+	})
 }

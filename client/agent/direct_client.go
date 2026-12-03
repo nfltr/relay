@@ -27,6 +27,7 @@ import (
 	"github.com/nfltr/link/peerlink/quiclink"
 	"github.com/nfltr/quic-go"
 	"github.com/nfltr/relay/client/dgram"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 	"github.com/nfltr/relay/proto/wire/dataplane"
@@ -955,7 +956,7 @@ func (d *DirectClient) punchTLS(p *directPair) *tls.Config {
 	if p.nf1 != nil {
 		return d.nf1PunchTLS(p)
 	}
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:           tls.VersionTLS13,
 		GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return d.cfg.Machine.Certificate() },
 		InsecureSkipVerify:   true, // #nosec G402 -- VerifyConnection checks the organisation's chain and the name
@@ -966,7 +967,7 @@ func (d *DirectClient) punchTLS(p *directPair) *tls.Config {
 			}
 			return nil
 		},
-	}
+	})
 }
 
 // controlTLS is the control session's TLS: organisation mode, as any
@@ -1004,7 +1005,7 @@ func (d *DirectClient) control(ctx context.Context, p *directPair) (*tls.Conn, e
 	err := errors.New("direct path: no instance answered as the session's machine")
 	for range groupControlTries {
 		var other string
-		cfg := &tls.Config{
+		cfg := relaytrust.RequireHybrid(&tls.Config{
 			MinVersion:           tls.VersionTLS13,
 			GetClientCertificate: func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return d.cfg.Machine.Certificate() },
 			InsecureSkipVerify:   true, // #nosec G402 -- VerifyConnection checks the organisation's chain and the session's machine
@@ -1015,7 +1016,7 @@ func (d *DirectClient) control(ctx context.Context, p *directPair) (*tls.Conn, e
 				}
 				return err
 			},
-		}
+		})
 		BindServiceTLS(cfg, proto)
 		tc, herr := d.handshake(ctx, func() (net.Conn, error) {
 			raw, err := d.cfg.RelayedGroup(ctx, p.group, exclude)
@@ -1053,7 +1054,7 @@ func (d *DirectClient) handshake(ctx context.Context, open func() (net.Conn, err
 	defer stop()
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = raw.Close()
-		return nil, err
+		return nil, relaytrust.ExplainHybrid(err)
 	}
 	return tc, nil
 }

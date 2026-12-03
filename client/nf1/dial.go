@@ -19,6 +19,7 @@ import (
 
 	"github.com/nfltr/link"
 	"github.com/nfltr/relay/client/capaddr"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/pb"
@@ -54,7 +55,7 @@ func dialRelay(ctx context.Context, relay string) (net.Conn, error) {
 	if err != nil {
 		return nil, err
 	}
-	tc := tls.Client(nc, &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12})
+	tc := tls.Client(nc, relaytrust.RequireHybrid(&tls.Config{MinVersion: tls.VersionTLS13, ServerName: host}))
 	if err := tc.HandshakeContext(ctx); err != nil {
 		_ = nc.Close()
 		return nil, err

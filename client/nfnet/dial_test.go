@@ -417,7 +417,7 @@ func TestConfigRefusesKeyAndCert(t *testing.T) {
 	}
 }
 
-// TestDialerUsage: a group dial or a direct path without organisation
+// TestDialerUsage: a target of no kind, a direct path without organisation
 // mode, or a relay target with no Relay, is a usage error before anything
 // is dialled.
 func TestDialerUsage(t *testing.T) {
@@ -425,7 +425,7 @@ func TestDialerUsage(t *testing.T) {
 	for _, tc := range []struct {
 		target Target
 		o      DialOptions
-	}{{Target{Kind: GroupTarget, Service: "pg", Group: "db"}, DialOptions{}}, {web("echo"), DialOptions{Direct: DirectOn}}} {
+	}{{Target{Service: "pg"}, DialOptions{}}, {web("echo"), DialOptions{Direct: DirectOn}}} {
 		if _, err := d.DialTarget(context.Background(), tc.target, tc.o); CodeOf(err) != CodeUsage {
 			t.Errorf("%s %+v: %v, want usage", tc.target, tc.o, err)
 		}

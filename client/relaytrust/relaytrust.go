@@ -98,25 +98,67 @@ func WithPin(cfg *tls.Config, pin string) *tls.Config {
 
 // Transport is the HTTP transport of calls to the relay whose certificate
 // is pin (PinEnv; "": none): Go's default transport's settings, trusting
-// the pinned certificate as WithPin does. Without a pin it is
-// http.DefaultTransport itself. One transport per pin, so connections are
+// the pinned certificate as WithPin does, and requiring the hybrid key
+// exchange (RequireHybrid). One transport per pin, so connections are
 // kept and reused; a later pin (nfltr config set-relay) gets its own, and
 // no other client trusts it (lane PINSCOPE: a process-wide pin kept the
 // first one it was given).
 func Transport(pin string) http.RoundTripper {
 	pin = strings.TrimSpace(pin)
-	if pin == "" {
-		return http.DefaultTransport
-	}
 	pinned.Lock()
 	defer pinned.Unlock()
 	t, ok := pinned.m[pin]
 	if !ok {
 		t = http.DefaultTransport.(*http.Transport).Clone()
-		t.TLSClientConfig = WithPin(t.TLSClientConfig, pin)
+		t.TLSClientConfig = RequireHybrid(WithPin(t.TLSClientConfig, pin))
 		pinned.m[pin] = t
 	}
 	return t
+}
+
+// RequireHybrid sets cfg (nil: a new config) to what every connection
+// between nfltr processes, and from one to a relay, requires: TLS 1.3 with
+// the hybrid key exchange X25519MLKEM768 (ML-KEM-768 with X25519,
+// draft-ietf-tls-ecdhe-mlkem) and no other group, so a peer cannot settle
+// on a classical exchange. It changes cfg and returns it. A listener a
+// browser reaches (share links, the site, approval pages) never uses it.
+func RequireHybrid(cfg *tls.Config) *tls.Config {
+	if cfg == nil {
+		cfg = &tls.Config{}
+	}
+	cfg.MinVersion = tls.VersionTLS13
+	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
+	return cfg
+}
+
+// hybridMissing are the handshake failures of a peer that RequireHybrid's
+// configuration refuses, or that refuses it: TLS 1.2 or older on either
+// side, or no X25519MLKEM768 (crypto/tls's messages and alerts).
+var hybridMissing = []string{
+	"tls: handshake failure",                    // the peer's alert: no group in common
+	"tls: protocol version not supported",       // the peer's alert: no TLS 1.3
+	"tls: server selected unsupported protocol", // the server chose TLS 1.2
+	"tls: server selected unsupported group",
+	"tls: client offered only unsupported versions",
+	"tls: no ECDHE curve supported by both client and server",
+	"tls: no key exchanges supported by both client and server",
+	"tls: no supported versions satisfy MinVersion and MaxVersion",
+}
+
+// ExplainHybrid adds why to err when it is a handshake that failed for
+// want of TLS 1.3 with X25519MLKEM768 (RequireHybrid); any other error
+// comes back unchanged.
+func ExplainHybrid(err error) error {
+	if err == nil {
+		return nil
+	}
+	msg := err.Error()
+	for _, m := range hybridMissing {
+		if strings.Contains(msg, m) {
+			return fmt.Errorf("%w (nfltr requires TLS 1.3 with the hybrid key exchange X25519MLKEM768 between its processes and to its relay, and the other side does not offer it: update the relay or the other nfltr)", err)
+		}
+	}
+	return err
 }
 
 // pinned holds Transport's transports, one per pin.
@@ -137,10 +179,12 @@ func CloseIdleConnections() {
 }
 
 // Explain adds what to do to err when it is a TLS handshake that refused
-// the relay's certificate (untrusted, expired or for another name); any
-// other error comes back unchanged. For connections that honour the pin
+// the relay's certificate (untrusted, expired or for another name), and
+// ExplainHybrid's reason to a missing hybrid key exchange; any other error
+// comes back unchanged. For connections that honour the pin
 // (PinEnv, `nfltr config set-relay --cert-sha256`).
 func Explain(err error) error {
+	err = ExplainHybrid(err)
 	var cv *tls.CertificateVerificationError
 	if !errors.As(err, &cv) || len(cv.UnverifiedCertificates) == 0 {
 		return err

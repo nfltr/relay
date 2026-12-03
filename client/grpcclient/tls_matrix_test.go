@@ -6,7 +6,11 @@ package grpcclient
 import (
 	"context"
 	"crypto/tls"
+	"io"
+	"log"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"strconv"
 	"strings"
 	"testing"
@@ -83,5 +87,41 @@ func TestNewClientConnRefusalNamesTheFix(t *testing.T) {
 	err = conn.Invoke(ctx, "/nfltr.test.Probe/Call", struct{}{}, new(struct{}))
 	if err == nil || !strings.Contains(err.Error(), "--cert-sha256 "+relaytrust.Fingerprint(set.Kinds[2].Cert.Leaf.Raw)) {
 		t.Fatalf("err = %v, want the refusal to name nfltr config set-relay --cert-sha256", err)
+	}
+}
+
+// TestDialConnRequiresHybrid: the relay dial requires TLS 1.3 with
+// X25519MLKEM768 (relaytrust.RequireHybrid), on the relay's own config and
+// on an explicit one: a relay that offers only a classical group or only
+// TLS 1.2 is refused, and the refusal says why.
+func TestDialConnRequiresHybrid(t *testing.T) {
+	set := relaytrusttest.New(t)
+	good := set.Kinds[0]
+	for name, restrict := range map[string]func(*tls.Config){
+		"classical": func(c *tls.Config) { c.CurvePreferences = []tls.CurveID{tls.X25519, tls.CurveP256} },
+		"TLS 1.2":   func(c *tls.Config) { c.MaxVersion = tls.VersionTLS12 },
+	} {
+		srv := httptest.NewUnstartedServer(http.NotFoundHandler())
+		srv.Config.ErrorLog = log.New(io.Discard, "", 0) // refused handshakes are the point
+		srv.TLS = &tls.Config{Certificates: []tls.Certificate{good.Cert}}
+		restrict(srv.TLS)
+		srv.StartTLS()
+		t.Cleanup(srv.Close)
+		_, p, _ := net.SplitHostPort(srv.Listener.Addr().String())
+		port, _ := strconv.Atoi(p)
+		for _, cfg := range []*tls.Config{nil, {RootCAs: set.CA}} {
+			t.Setenv(relaytrust.PinEnv, relaytrust.Fingerprint(good.Cert.Leaf.Raw))
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			conn, err := DialConn(ctx, true, cfg, relaytrusttest.Host, port)
+			cancel()
+			if err == nil {
+				_ = conn.Close()
+				t.Errorf("%s relay, explicit config %v: accepted", name, cfg != nil)
+				continue
+			}
+			if !strings.Contains(err.Error(), "X25519MLKEM768") {
+				t.Errorf("%s relay, explicit config %v: refusal %q does not say why", name, cfg != nil, err)
+			}
+		}
 	}
 }

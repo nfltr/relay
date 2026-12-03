@@ -701,7 +701,7 @@ func agentLinkALPNs() []string {
 func (l *agentLink) dialQUIC(ctx context.Context, qc *quic.Config) (*quic.Conn, error) {
 	dctx, cancel := context.WithTimeout(ctx, dataHelloTimeout)
 	defer cancel()
-	tc := l.dial.QUIC.TLS.Clone()
+	tc := relaytrust.RequireHybrid(l.dial.QUIC.TLS.Clone())
 	tc.NextProtos = agentLinkALPNs()
 	addr := net.JoinHostPort(l.dial.QUIC.Host, strconv.Itoa(l.offer.QUICPort))
 	var q *quic.Conn

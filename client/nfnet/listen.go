@@ -18,6 +18,7 @@ import (
 
 	"github.com/nfltr/relay/client/agent"
 	"github.com/nfltr/relay/client/nf1"
+	"github.com/nfltr/relay/client/relaytrust"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 	"google.golang.org/genproto/googleapis/rpc/errdetails"
@@ -66,6 +67,7 @@ type Listener struct {
 	q       *agent.SessionQueue
 	table   *agent.ServiceTable // its direct paths end with it (Close)
 	addr    Addr
+	target  Target // an accepted Conn's: <agent>/<service>
 	address string
 	e2ee    bool
 	events  func(Event)
@@ -107,7 +109,8 @@ func listen(ctx context.Context, cfg Config, service string, o ListenOptions, ki
 		table.Close(context.Background())
 		return nil, err
 	}
-	l := &Listener{q: q, table: table, addr: Addr{Target: cfg.Agent + "/" + service}, e2ee: svc.E2EE == agentservices.E2EEOn,
+	l := &Listener{q: q, table: table, addr: Addr{Target: cfg.Agent + "/" + service},
+		target: Target{Kind: NameTarget, Where: cfg.Agent, Service: service}, e2ee: svc.E2EE == agentservices.E2EEOn,
 		events: cfg.Events, conns: map[*Conn]struct{}{}, ended: make(chan struct{})}
 	if o.Address != nil {
 		l.address = o.Address.Address().String()
@@ -234,10 +237,7 @@ func agentConfig(cfg Config) (agent.Config, error) {
 	if cfg.Plaintext {
 		return a, nil
 	}
-	t := &tls.Config{MinVersion: tls.VersionTLS12}
-	if cfg.RelayTLS != nil {
-		t = cfg.RelayTLS.Clone()
-	}
+	t := relaytrust.RequireHybrid(cfg.RelayTLS.Clone())
 	if cfg.ClientCert != nil {
 		get := cfg.ClientCert
 		t.GetClientCertificate = func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return get() }
@@ -335,7 +335,7 @@ func (l *Listener) Accept() (net.Conn, error) {
 	qc := nc.(*agent.QueueConn)
 	var b [4]byte
 	_, _ = rand.Read(b[:])
-	c := &Conn{s: qc, done: qc.Done(), id: "s-" + hex.EncodeToString(b[:]), events: l.events, e2ee: l.e2ee, target: Target{Kind: AgentTarget, Agent: l.addr.Target}}
+	c := &Conn{s: qc, done: qc.Done(), id: "s-" + hex.EncodeToString(b[:]), events: l.events, e2ee: l.e2ee, target: l.target}
 	if cl, ok := qc.Caller(); ok {
 		c.caller = &cl
 		c.remote = cl.MachineName

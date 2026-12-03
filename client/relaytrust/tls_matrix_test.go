@@ -10,6 +10,7 @@ import (
 	"crypto/x509"
 	"net"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/nfltr/relay/client/relaytrust"
@@ -80,7 +81,7 @@ func TestPinnedIPTargetRefusalNamesTheFix(t *testing.T) {
 
 // TestExplainLeavesOtherErrors: only certificate refusals get the hint.
 func TestExplainLeavesOtherErrors(t *testing.T) {
-	plain := &net.OpError{Op: "dial"}
+	plain := &net.OpError{Op: "dial", Net: "tcp", Err: syscall.ECONNREFUSED} // Error() of an OpError without Err panics
 	if got := relaytrust.Explain(plain); got != error(plain) {
 		t.Fatalf("Explain changed a non-certificate error: %v", got)
 	}

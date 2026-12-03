@@ -345,17 +345,15 @@ func (c *Credential) Name() string { return c.name }
 // RelayTLS is the relay TLS configuration presenting the certificate (the
 // relay's pin, as the SDK's own configuration has it).
 func (c *Credential) RelayTLS(skipVerify bool) *tls.Config {
-	base := &tls.Config{MinVersion: tls.VersionTLS12, NextProtos: []string{"h2"}, InsecureSkipVerify: skipVerify} // #nosec G402 -- --skip-verify is the operator's choice
+	base := relaytrust.RequireHybrid(&tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"}, InsecureSkipVerify: skipVerify}) // #nosec G402 -- --skip-verify is the operator's choice
 	return c.TLSConfig(relaytrust.WithPin(base, os.Getenv(relaytrust.PinEnv)))
 }
 
 // TLSConfig is base (cloned) presenting the certificate: the newest at
-// each handshake.
+// each handshake; the relay's TLS, so with the hybrid key exchange
+// required (relaytrust.RequireHybrid).
 func (c *Credential) TLSConfig(base *tls.Config) *tls.Config {
-	cfg := base.Clone()
-	if cfg == nil {
-		cfg = &tls.Config{MinVersion: tls.VersionTLS12}
-	}
+	cfg := relaytrust.RequireHybrid(base.Clone())
 	cfg.GetClientCertificate = func(cri *tls.CertificateRequestInfo) (*tls.Certificate, error) {
 		ctx := context.Background() // a CertificateRequestInfo made outside a handshake has none
 		if cri != nil && cri.Context() != nil {

@@ -1,0 +1,10 @@
+Incompatible changes:
+- ./nfnet.AgentTarget: removed
+- ./nfnet.GroupTarget: removed
+- ./nfnet.MachineTarget: removed
+- ./nfnet.Target.Agent: removed
+- ./nfnet.Target.Group: removed
+- ./nfnet.Target.Machine: removed
+Compatible changes:
+- ./relaytrust.ExplainHybrid: added
+- ./relaytrust.RequireHybrid: added

@@ -20,8 +20,8 @@ import (
 )
 
 // Organisation mode: TLS with the organisation's machine the target names
-// (its certificate's chain, name and CRL), or for a group dial any machine
-// of the group, never the relay's word for it (relay
+// (its certificate's chain, name and CRL), or when the relay resolved it to
+// a group any machine of the group, never the relay's word for it (relay
 // spec/proverif/e2ee_tcp.pv; mutant downgrade-plain: the relay's answer
 // never changes the mode). Direct paths (nfltr
 // docs/decisions/direct-paths-2026-11-11.md): a session that asks is
@@ -64,8 +64,8 @@ func (c *Conn) useOrgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-cha
 	c.s, c.done = c.tc, done
 }
 
-// orgTLS is the session's TLS client to t: the machine t names, or for a
-// group dial (<service>@<group>) any machine of the group. Either way the
+// orgTLS is the session's TLS client to t (nameTLS): the machine t names,
+// or any machine of the group it names. Either way the
 // session is bound to the service dialled by ALPN (agent.BindServiceTLS:
 // BIND:org.service), which the server's certificate alone does not do (it
 // names the machine, which serves every service on it). A session ends at
@@ -74,43 +74,10 @@ func (c *Conn) useOrgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-cha
 // reset then (cutRaw), at both ends.
 func (c *Conn) orgTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan struct{}) *tls.Config {
 	changed := org.Changed() // before the check: a change after it is seen
-	admitted := func(check func([]*x509.Certificate, time.Time) (time.Time, error)) func([]*x509.Certificate, time.Time) {
-		return func(certs []*x509.Certificate, until time.Time) {
-			go org.Hold(until, changed, func(now time.Time) (time.Time, error) { return check(certs, now) },
-				func() { cutRaw(raw) }, done)
-		}
+	if corg := org.CrossFor(t.Where, t.Service, time.Now()); corg != "" {
+		return c.crossTLS(raw, t, org, corg, t.Where, done, changed)
 	}
-	if where := crossWhere(t); where != "" {
-		if corg := org.CrossFor(where, t.Service, time.Now()); corg != "" {
-			return c.crossTLS(raw, t, org, corg, where, done, changed)
-		}
-	}
-	if t.Kind == NameTarget {
-		return c.nameTLS(raw, t, org, done, changed)
-	}
-	var cfg *tls.Config
-	if t.Kind == GroupTarget {
-		cfg = org.GroupClientTLS(t.Group, admitted(func(certs []*x509.Certificate, now time.Time) (time.Time, error) {
-			return org.CheckServerGroup(certs, t.Group, now)
-		}))
-		cfg.NextProtos = []string{agent.GroupALPN(t.Service, t.Group)}
-		cfg.GetClientCertificate = org.ClientCertificate(t.Service, orgid.KindGroup+":"+t.Group) // a grant for it rides after the chain
-	} else {
-		name := orgServerName(t)
-		cfg = org.ClientTLS(name, admitted(func(certs []*x509.Certificate, now time.Time) (time.Time, error) {
-			return org.CheckServer(certs, name, now)
-		}))
-		cfg.NextProtos = []string{agent.MachineALPN(agentID(t), t.Service)}
-		cfg.GetClientCertificate = org.ClientCertificate(t.Service, orgid.KindMachine+":"+name)
-	}
-	proto := cfg.NextProtos[0]
-	if t.datagram {
-		agent.BindServiceTLS(cfg, agent.DatagramALPN(proto)) // BIND:org.kind
-	} else {
-		agent.BindServiceTLSGossip(cfg, proto) // the head exchange (gossip), when the server speaks it
-	}
-	c.recordRefused(cfg, nil)
-	return cfg
+	return c.nameTLS(raw, t, org, done, changed)
 }
 
 // nameTLS is orgTLS of an open by name, <where>/<service>
@@ -144,19 +111,6 @@ func (c *Conn) nameTLS(raw net.Conn, t Target, org *orgid.Identity, done <-chan 
 	return cfg
 }
 
-// crossWhere is the machine a session to t reaches when it is another
-// organisation's (a cross-organisation grant names one machine): the
-// name of an open by name or a machine dial's, "" for a group dial.
-func crossWhere(t Target) string {
-	switch t.Kind {
-	case NameTarget:
-		return t.Where
-	case GroupTarget:
-		return ""
-	}
-	return orgServerName(t)
-}
-
 // crossTLS is orgTLS of a session to machine where of the customer's
 // organisation corg, on the cross-organisation grant this machine holds
 // for it (orgid.Identity.CrossFor; nfltr vendor access): the server
@@ -168,10 +122,7 @@ func (c *Conn) crossTLS(raw net.Conn, t Target, org *orgid.Identity, corg, where
 		go org.Hold(until, changed, func(now time.Time) (time.Time, error) { return org.CrossCheckServer(corg, where, certs, now) },
 			func() { cutRaw(raw) }, done)
 	})
-	proto := agent.MachineALPN(agentID(t), t.Service)
-	if t.Kind == NameTarget {
-		proto = agent.MachineALPN(t.Where, t.Service)
-	}
+	proto := agent.MachineALPN(t.Where, t.Service)
 	if t.datagram {
 		agent.BindServiceTLS(cfg, agent.DatagramALPN(proto))
 	} else {
@@ -197,26 +148,13 @@ func negotiated(cs tls.ConnectionState) string {
 }
 
 // directName is the name a direct path's pair dials for t's session cs:
-// t's own, or for an open by name the form the server negotiated, the
-// group dial <service>@<where> or the name <where>/<service>.
+// the form the server negotiated, the group dial <service>@<where> or the
+// name <where>/<service>.
 func directName(t Target, cs tls.ConnectionState) string {
-	if t.Kind != NameTarget {
-		return agentID(t)
-	}
 	if _, groupP := nameProtos(t); negotiated(cs) == groupP {
 		return t.Service + "@" + t.Where
 	}
 	return t.String()
-}
-
-// orgServerName is the organisation machine a machine dial checks: the
-// machine of <machine>.<agent> (another relay machine's agent), else the
-// agent itself.
-func orgServerName(t Target) string {
-	if t.Kind == MachineTarget {
-		return t.Machine
-	}
-	return t.Agent
 }
 
 // cutRaw ends raw as a reset: a direct-path session's (its Reset: the

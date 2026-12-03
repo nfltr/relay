@@ -178,6 +178,9 @@ func (d *Dialer) dialData(ctx context.Context) (net.Conn, error) {
 		tc := tlsbatch.Client(nc, cfg)
 		if err := tc.Conn.(*tls.Conn).HandshakeContext(ctx); err != nil {
 			_ = tc.Close()
+			if h := relaytrust.ExplainHybrid(err); h != err { // not the machine's refusal
+				return nil, h
+			}
 			return nil, d.certRefusal(err)
 		}
 		nc = tc
@@ -229,12 +232,10 @@ func (d *Dialer) certRefusal(err error) error {
 var ErrMachineRefused = errors.New("the relay no longer accepts this machine (revoked, or offline for more than 90 days)")
 
 // relayTLS is the TLS configuration for the relay at addr: RelayTLS's (or
-// the system roots), its ServerName addr's host when unset.
+// the system roots), its ServerName addr's host when unset; the hybrid
+// key exchange required (relaytrust.RequireHybrid).
 func (d *Dialer) relayTLS(addr string) *tls.Config {
-	cfg := &tls.Config{MinVersion: tls.VersionTLS12}
-	if d.cfg.RelayTLS != nil {
-		cfg = d.cfg.RelayTLS.Clone()
-	}
+	cfg := relaytrust.RequireHybrid(d.cfg.RelayTLS.Clone())
 	if cfg.ServerName == "" {
 		host, _, err := net.SplitHostPort(addr)
 		if err != nil {

@@ -8,6 +8,8 @@ import (
 	"crypto/x509"
 	"fmt"
 	"os"
+
+	"github.com/nfltr/relay/client/relaytrust"
 )
 
 // NewMTLSClientConfig builds a *tls.Config suitable for a gRPC or HTTP client
@@ -20,11 +22,11 @@ func NewMTLSClientConfig(certFile, keyFile, caFile string) (*tls.Config, error) 
 		return nil, fmt.Errorf("grpcclient: load client keypair: %w", err)
 	}
 
-	tlsCfg := &tls.Config{
+	tlsCfg := relaytrust.RequireHybrid(&tls.Config{
+		MinVersion:   tls.VersionTLS13,
 		Certificates: []tls.Certificate{cert},
-		MinVersion:   tls.VersionTLS12,
 		NextProtos:   []string{"h2"},
-	}
+	})
 
 	if caFile != "" {
 		caPEM, err := os.ReadFile(caFile)

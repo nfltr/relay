@@ -224,6 +224,9 @@ func NewListener(addr capaddr.Address, key ed25519.PrivateKey) (*Listener, error
 	}
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
+		// The hybrid key exchange only, as relaytrust.RequireHybrid (not
+		// imported: the js/wasm build stays without net/http).
+		CurvePreferences:       []tls.CurveID{tls.X25519MLKEM768},
 		Certificates:           []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}},
 		SessionTicketsDisabled: true, // every session shows the certificate (README environment assumptions)
 	}
@@ -450,6 +453,9 @@ func ClientTLSFramed(ctx context.Context, conn net.Conn, addr capaddr.Address) (
 func clientTLS(ctx context.Context, conn net.Conn, addr capaddr.Address, kind byte) (*tls.Conn, error) {
 	cfg := &tls.Config{
 		MinVersion: tls.VersionTLS13, MaxVersion: tls.VersionTLS13,
+		// The hybrid key exchange only, as relaytrust.RequireHybrid (not
+		// imported: the js/wasm build stays without net/http).
+		CurvePreferences:   []tls.CurveID{tls.X25519MLKEM768},
 		InsecureSkipVerify: true, // #nosec G402 -- the pin replaces the CA: VerifyConnection
 		VerifyConnection:   addr.VerifyConnection,
 		ServerName:         "nf1",

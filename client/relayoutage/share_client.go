@@ -29,7 +29,7 @@ func ShareClient() *http.Client {
 		Timeout: shareClientTimeout,
 		Transport: Throttled(&http.Transport{
 			Proxy:                 http.ProxyFromEnvironment,
-			TLSClientConfig:       relaytrust.WithPin(nil, os.Getenv(relaytrust.PinEnv)),
+			TLSClientConfig:       relaytrust.RequireHybrid(relaytrust.WithPin(nil, os.Getenv(relaytrust.PinEnv))),
 			ForceAttemptHTTP2:     true,
 			DisableKeepAlives:     true,
 			ResponseHeaderTimeout: shareHeaderTimeout,

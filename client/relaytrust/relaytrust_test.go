@@ -126,7 +126,7 @@ func TestTransportScopesThePin(t *testing.T) {
 	if Transport(pin) != Transport(" "+pin) {
 		t.Error("one pin, two transports: connections are not reused")
 	}
-	if Transport("") != http.DefaultTransport {
-		t.Error("no pin: not http.DefaultTransport")
+	if Transport("") == http.DefaultTransport || Transport("") != Transport("") {
+		t.Error("no pin: not one transport of its own (RequireHybrid)")
 	}
 }

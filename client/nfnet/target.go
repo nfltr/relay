@@ -20,21 +20,14 @@ import (
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
 
-// TargetKind is which form a Target is. ParseTarget returns NameTarget
-// or AddressTarget; AgentTarget, MachineTarget and GroupTarget are built
-// as structs by a caller that resolved the name itself.
+// TargetKind is which form a Target is: ParseTarget returns NameTarget
+// or AddressTarget.
 type TargetKind int
 
 const (
-	// AgentTarget is an agent's service, the agent named by Agent.
-	AgentTarget TargetKind = iota + 1
-	// MachineTarget is the service of agent Agent of machine Machine.
-	MachineTarget
-	// GroupTarget is one instance of the service Service an organisation
-	// group Group publishes.
-	GroupTarget
-	// AddressTarget is a capability address nf1...
-	AddressTarget
+	// AddressTarget is a capability address nf1... (values 1 to 3 were
+	// kinds since removed).
+	AddressTarget TargetKind = iota + 4
 	// NameTarget is <machine>/<service> (nfltr's dial name), which the
 	// relay resolves at the open (pb.TCPData.Name): a machine of the
 	// account, else an organisation group. Its session checks the server
@@ -43,15 +36,10 @@ const (
 )
 
 // Target is a target (nfltr docs/decisions/cli-cat-2026-11-12.md section
-// 2). Where is set for NameTarget, Address for AddressTarget, Agent for
-// AgentTarget and MachineTarget, Machine for MachineTarget, Group for
-// GroupTarget.
+// 2). Where and Service are set for NameTarget, Address for AddressTarget.
 type Target struct {
 	Kind    TargetKind
-	Machine string
-	Agent   string
 	Service string
-	Group   string
 	Address capaddr.Address
 	Where   string
 
@@ -107,12 +95,6 @@ func (t Target) String() string {
 	switch t.Kind {
 	case AddressTarget:
 		return "nf1:" + hex.EncodeToString(t.Address.RID[:4]) + "@" + t.Address.Relay
-	case GroupTarget:
-		return t.Service + "@" + t.Group
-	case MachineTarget:
-		return t.Machine + "." + t.Agent + "/" + t.Service
-	case AgentTarget:
-		return t.Agent + "/" + t.Service
 	case NameTarget:
 		return t.Where + "/" + t.Service
 	}

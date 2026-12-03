@@ -19,6 +19,7 @@ import (
 
 	"github.com/nfltr/relay/client/orgaudit"
 	"github.com/nfltr/relay/client/pairfile"
+	"github.com/nfltr/relay/client/relaytrust"
 )
 
 // The files of a machine's directory, as enrolment and renewal write them.
@@ -557,7 +558,7 @@ func (m *Identity) NameClientTLS(where string, group func(tls.ConnectionState) b
 }
 
 func (m *Identity) clientTLS(serverName string, check func([]*x509.Certificate, time.Time) (time.Time, error), admitted func([]*x509.Certificate, time.Time)) *tls.Config {
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		ServerName:             serverName,
 		GetClientCertificate:   func(*tls.CertificateRequestInfo) (*tls.Certificate, error) { return m.Certificate() },
@@ -571,7 +572,7 @@ func (m *Identity) clientTLS(serverName string, check func([]*x509.Certificate, 
 			admitted(cs.PeerCertificates, until)
 			return nil
 		},
-	}
+	})
 }
 
 // Hold ends a session at its admission's end: cut at until, or at a

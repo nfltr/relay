@@ -38,8 +38,8 @@ func orgServer(t *testing.T, srv *orgid.Identity, protos ...string) (net.Conn, c
 	return b, done
 }
 
-// webPG is agent web's pg, a machine dial.
-var webPG = Target{Kind: AgentTarget, Agent: "web", Service: "pg"}
+// webPG is machine web's pg.
+var webPG = Target{Kind: NameTarget, Where: "web", Service: "pg"}
 
 // orgClient is a Conn of org's TLS client to t on raw.
 func orgClient(raw net.Conn, t Target, org *orgid.Identity, done <-chan struct{}) *Conn {
@@ -72,16 +72,6 @@ func TestOrgClientNamesMachineAndCutsOnRevoke(t *testing.T) {
 	c := orgClient(raw, webPG, cli, done)
 	if err := echo(c); err != nil {
 		t.Fatalf("cli to web: %v", err)
-	}
-	// Another relay machine's agent (<machine>.<agent>): the machine part
-	// is checked.
-	raw, done = orgServer(t, eve, agent.MachineALPN("access", "pg"))
-	if err := echo(orgClient(raw, Target{Kind: MachineTarget, Machine: "web", Agent: "access", Service: "pg"}, cli, done)); err == nil {
-		t.Error("the client took eve for web.access")
-	}
-	raw, done = orgServer(t, web, agent.MachineALPN("access", "pg"))
-	if err := echo(orgClient(raw, Target{Kind: MachineTarget, Machine: "web", Agent: "access", Service: "pg"}, cli, done)); err != nil {
-		t.Errorf("cli to web.access: %v", err)
 	}
 	o.revoke("web")
 	_ = c.SetReadDeadline(time.Now().Add(10 * time.Second))
@@ -177,21 +167,6 @@ func tcpPair(t *testing.T) (net.Conn, net.Conn) {
 	return c, s
 }
 
-func TestOrgServerName(t *testing.T) {
-	for _, tc := range []struct {
-		t    Target
-		want string
-	}{
-		{webPG, "web"},
-		{Target{Kind: MachineTarget, Machine: "ops-vm", Agent: "access", Service: "pg"}, "ops-vm"},
-		{Target{Kind: AgentTarget, Agent: "m-abc-access", Service: "pg"}, "m-abc-access"},
-	} {
-		if got := orgServerName(tc.t); got != tc.want {
-			t.Errorf("orgServerName(%v) = %q, want %q", tc.t, got, tc.want)
-		}
-	}
-}
-
 type resetConn struct {
 	net.Conn
 	reset, closed bool
@@ -217,12 +192,12 @@ func TestCutRawResetsADirectSession(t *testing.T) {
 	}
 }
 
-// A group dial opens again on a refusal of the end-to-end check (7),
+// An open by name the relay resolved to a group opens again on a refusal of the end-to-end check (7),
 // excluding each refused certificate's machine; any other answer (10 among
 // them) ends it at once; ctx's end answers the instances tried (nfltr
 // docs/decisions/service-discovery-2026-11-12.md sections 3, 6).
 func TestRetryGroup(t *testing.T) {
-	group := Target{Kind: GroupTarget, Service: "pg", Group: "db"}
+	group := Target{Kind: NameTarget, Where: "db", Service: "pg"}
 	refused := func(peer string) error {
 		return &Error{Code: CodeE2EEPinMismatch, Message: "end-to-end TLS with the agent failed", peer: peer}
 	}
@@ -265,11 +240,11 @@ func TestRetryGroup(t *testing.T) {
 			t.Fatalf("%d opens, %v", n, err)
 		}
 	})
-	t.Run("machine dial is one open", func(t *testing.T) {
+	t.Run("machine form refusal is final", func(t *testing.T) {
 		n := 0
-		_ = retryGroup(t.Context(), Target{Kind: MachineTarget, Machine: "web", Agent: "db", Service: "pg"}, func([]string) error { n++; return refused("eve") })
+		_ = retryGroup(t.Context(), group, func([]string) error { n++; return refused("") })
 		if n != 1 {
-			t.Fatalf("%d opens of a machine dial", n)
+			t.Fatalf("%d opens after a refusal naming no instance", n)
 		}
 	})
 	t.Run("timeout names the instances tried", func(t *testing.T) {
@@ -278,11 +253,11 @@ func TestRetryGroup(t *testing.T) {
 		var excludes []int
 		err := retryGroup(ctx, group, func(ex []string) error {
 			excludes = append(excludes, len(ex))
-			return refused("") // no certificate seen: nothing to exclude, so spaced
+			return refused("mal") // excluded already: nothing new to exclude, so spaced
 		})
 		e, _ := errors.AsType[*Error](err)
 		if e == nil || e.Code != CodeE2EEPinMismatch || !strings.Contains(e.Message, "not a machine of group db serving pg") ||
-			len(excludes) > 4 || slices.Max(excludes) != 0 {
+			len(excludes) > 4 || slices.Max(excludes) != 1 {
 			t.Fatalf("%d opens (excludes %v): %v", len(excludes), excludes, err)
 		}
 	})
@@ -316,28 +291,6 @@ func TestNameDialThroughTheRelay(t *testing.T) {
 	case o := <-r.opens:
 		t.Fatalf("a second open %v after the old relay's refusal", o)
 	default:
-	}
-}
-
-// TestGroupDialThroughTheRelay: a group dial's open names <service>@<group>
-// and the service; the session reaches a machine of the group.
-func TestGroupDialThroughTheRelay(t *testing.T) {
-	r := newDataRelay(t, true)
-	cfg := r.config(true)
-	cfg.Org = r.org.cli
-	_, err := dial(t, dialer(t, cfg), Target{Kind: GroupTarget, Service: "pg", Group: "db"}, DialOptions{})
-	// The stand-in serves machine web (group web), not of db: refused, with
-	// web named and excluded.
-	e := wantCode(t, "pg@db served by web", err, CodeE2EEPinMismatch, "")
-	if !strings.Contains(e.Message, "web") {
-		t.Fatalf("%q, want web named", e.Message)
-	}
-	first := <-r.opens
-	if first.GetAgentId() != "pg@db" || first.GetTargetAddr() != "pg" || !first.GetE2Ee() {
-		t.Fatalf("open %v", first)
-	}
-	if second := <-r.opens; !slices.Equal(second.GetExclude(), []string{"web"}) {
-		t.Fatalf("second open %v, want web excluded", second)
 	}
 }
 

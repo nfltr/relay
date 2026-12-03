@@ -334,6 +334,21 @@ func TestE2EETLSNegotiatesPostQuantum(t *testing.T) {
 				t.Fatalf("negotiated %v, want X25519MLKEM768", got)
 			}
 		})
+		// A browser-facing listener does not require the hybrid exchange
+		// (relaytrust.RequireHybrid is for nfltr's own connections): a
+		// classical TLS 1.3 browser still connects.
+		t.Run(name+"/classical client", func(t *testing.T) {
+			clientConn, serverConn := net.Pipe()
+			defer func() { _ = clientConn.Close(); _ = serverConn.Close() }()
+			go func() { _ = tls.Server(serverConn, serverCfg).Handshake() }()
+			client := tls.Client(clientConn, &tls.Config{InsecureSkipVerify: true, MinVersion: tls.VersionTLS13, CurvePreferences: []tls.CurveID{tls.X25519}}) //nolint:gosec // only the key exchange is under test
+			if err := client.Handshake(); err != nil {
+				t.Fatalf("classical TLS 1.3 client refused: %v", err)
+			}
+			if got := client.ConnectionState().CurveID; got != tls.X25519 {
+				t.Fatalf("negotiated %v, want X25519", got)
+			}
+		})
 	}
 }
 

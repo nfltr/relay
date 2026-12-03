@@ -14,18 +14,18 @@ import (
 	"github.com/nfltr/relay/proto/wire/dataplane"
 )
 
-// A group dial names a service by organisation group, <service>@<group>
-// (nfltr docs/decisions/service-discovery-2026-11-12.md section 3): the
-// relay picks one online instance per open, the client checks the server
-// is a machine of the group serving the service (its certificate's OU, the
-// negotiated ALPN), never which machine. Organisation mode only.
+// A group dial is an open by name the relay resolved to an organisation
+// group (nfltr docs/decisions/service-discovery-2026-11-12.md section 3):
+// the relay picks one online instance per open, the client checks the
+// server is a machine of the group serving the service (its certificate's
+// OU, the negotiated ALPN), never which machine. Organisation mode only.
 
 // groupRetryWait spaces the opens of a group dial whose last refusal named
-// no certificate to exclude (the agent ended the handshake before sending
-// one: no_application_protocol), as a held open is.
+// no certificate to add to the exclude (excluded already, or the exclude
+// full), as a held open is.
 const groupRetryWait = 250 * time.Millisecond
 
-// retryGroup runs open for a group dial until it is not a refusal of the
+// retryGroup runs open for an open by name until it is not a refusal of the
 // end-to-end check (CodeE2EEPinMismatch): each refused certificate's
 // machine is excluded from the next open's pick (pb.TCPData.Exclude, at
 // most dataplane.MaxExclude), until ctx ends. When the relay then finds no
@@ -34,17 +34,13 @@ const groupRetryWait = 250 * time.Millisecond
 // agent's answer, the same on every instance, and returned as it is.
 // Another target runs open once.
 //
-// An open by name (NameTarget) retries only a refusal under the group form
-// (its peer recorded, nameTLS): the relay resolved where to a group.
+// Only a refusal under the group form is retried (its peer recorded,
+// nameTLS): the relay resolved where to a group.
 func retryGroup(ctx context.Context, t Target, open func(exclude []string) error) error {
-	group := t.Group
-	switch t.Kind {
-	case GroupTarget:
-	case NameTarget:
-		group = t.Where
-	default:
+	if t.Kind != NameTarget {
 		return open(nil)
 	}
+	group := t.Where
 	var exclude, tried []string
 	var last *Error
 	final := func() error {
@@ -56,7 +52,7 @@ func retryGroup(ctx context.Context, t Target, open func(exclude []string) error
 		err := open(exclude)
 		e, isE := errors.AsType[*Error](err)
 		switch {
-		case isE && e.Code == CodeE2EEPinMismatch && (t.Kind == GroupTarget || e.peer != ""):
+		case isE && e.Code == CodeE2EEPinMismatch && e.peer != "":
 		case last != nil && isE && e.Code == CodeNotFound:
 			return final() // none left but the refused ones
 		case last != nil && isE:

@@ -265,7 +265,7 @@ func (r *dataRelay) serveSession(open *pb.TCPData, s *dataplane.Session) {
 }
 
 // web is machine web's service svc.
-func web(svc string) Target { return Target{Kind: AgentTarget, Agent: "web", Service: svc} }
+func web(svc string) Target { return Target{Kind: NameTarget, Where: "web", Service: svc} }
 
 // dial opens t within 5 s.
 func dial(t *testing.T, d *Dialer, target Target, o DialOptions) (*Conn, error) {

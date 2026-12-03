@@ -115,7 +115,7 @@ func NewClientConn(secureConn bool, serverAddress string, serverPort int, opts .
 // relayTLSConfig is the TLS configuration of a secure connection to the
 // relay without a client certificate.
 func relayTLSConfig(cfg *options) *tls.Config {
-	tlsCfg := &tls.Config{NextProtos: []string{"h2"}}
+	tlsCfg := relaytrust.RequireHybrid(&tls.Config{MinVersion: tls.VersionTLS13, NextProtos: []string{"h2"}})
 	if cfg.insecureSkipVerify {
 		tlsCfg.InsecureSkipVerify = true
 	}
@@ -127,20 +127,21 @@ func relayTLSConfig(cfg *options) *tls.Config {
 // relay's certificate is refused (relaytrust.Explain): gRPC reports them only
 // as text. For credentials that honour the relay pin.
 func explainTLS(creds credentials.TransportCredentials) credentials.TransportCredentials {
-	return explainCreds{TransportCredentials: creds}
+	return explainCreds{TransportCredentials: creds, explain: relaytrust.Explain}
 }
 
 type explainCreds struct {
 	credentials.TransportCredentials
+	explain func(error) error
 }
 
 func (c explainCreds) ClientHandshake(ctx context.Context, authority string, conn net.Conn) (net.Conn, credentials.AuthInfo, error) {
 	tc, info, err := c.TransportCredentials.ClientHandshake(ctx, authority, conn)
-	return tc, info, relaytrust.Explain(err)
+	return tc, info, c.explain(err)
 }
 
 func (c explainCreds) Clone() credentials.TransportCredentials {
-	return explainCreds{TransportCredentials: c.TransportCredentials.Clone()}
+	return explainCreds{TransportCredentials: c.TransportCredentials.Clone(), explain: c.explain}
 }
 
 // NewMTLSClientConn creates a gRPC client connection with mutual TLS.
@@ -154,7 +155,7 @@ func NewMTLSClientConn(serverAddress string, serverPort int, tlsCfg *tls.Config,
 
 	w := &dialWatch{}
 	dialOpts := append(buildDialOpts(&cfg), relayDialer(serverAddress, serverPort, w)...)
-	dialOpts = append(dialOpts, grpc.WithTransportCredentials(tlsbatch.ClientCredentials(credentials.NewTLS(tlsCfg))))
+	dialOpts = append(dialOpts, grpc.WithTransportCredentials(explainCreds{tlsbatch.ClientCredentials(credentials.NewTLS(relaytrust.RequireHybrid(tlsCfg.Clone()))), relaytrust.ExplainHybrid}))
 
 	target := fmt.Sprintf("%s:%d", serverAddress, serverPort)
 	conn, err := grpc.NewClient(target, dialOpts...)

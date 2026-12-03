@@ -175,7 +175,9 @@ func newE2EETLSConfig(cert *tls.Certificate, agentID string) *e2eeTLSConfig {
 			tls.TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305_SHA256,
 		},
 		// CurvePreferences is left to Go's defaults, which put the hybrid
-		// post-quantum X25519MLKEM768 first (TestE2EETLSNegotiatesPostQuantum).
+		// post-quantum X25519MLKEM768 first and still let a classical
+		// browser in: a listener browsers reach, so not
+		// relaytrust.RequireHybrid (TestE2EETLSNegotiatesPostQuantum).
 	}
 
 	return cfg

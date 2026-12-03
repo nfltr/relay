@@ -22,6 +22,7 @@ import (
 	"github.com/nfltr/link"
 	"github.com/nfltr/relay/client/agent"
 	"github.com/nfltr/relay/client/nf1"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/rpcclient"
 	"github.com/nfltr/relay/client/tlsend"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
@@ -366,6 +367,9 @@ func (c *Conn) handshake(ctx context.Context) error {
 		return nil
 	case ctx.Err() != nil:
 		return &Error{Code: CodeUnreachable, Message: "no answer within the open timeout (trace " + c.trace + ")", Err: ctx.Err()}
+	}
+	if h := relaytrust.ExplainHybrid(err); h != err { // no TLS 1.3 with X25519MLKEM768 at the far end
+		return &Error{Code: CodeRefused, Message: "end-to-end TLS with the agent failed: " + h.Error(), Err: err}
 	}
 	return &Error{Code: CodeE2EEPinMismatch, Message: "end-to-end TLS with the agent failed: " + err.Error(), Err: err, peer: c.refusedPeer()}
 }

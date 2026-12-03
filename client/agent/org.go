@@ -18,6 +18,7 @@ import (
 
 	"github.com/nfltr/link/peerlink"
 	"github.com/nfltr/relay/client/orgaudit"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
@@ -145,7 +146,7 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 	if _, ok := o.(orggossip.Gossiper); ok {
 		protos = gossipProtos(protos)
 	}
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		Certificates:           []tls.Certificate{*cert},
 		NextProtos:             protos,
@@ -175,7 +176,7 @@ func orgServerConfig(o Org, services []string, bind serviceBind, adm *orgAdmissi
 			adm.certs, adm.until = cs.PeerCertificates, until
 			return nil
 		},
-	}, nil
+	}), nil
 }
 
 // gossipProtos are protos, each a stream service's offered first with

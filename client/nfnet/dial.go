@@ -180,8 +180,8 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 	switch {
 	case d.cfg.Relay == "":
 		return nil, usage("Config.Relay is empty: only an nf1 address names its own relay")
-	case t.Kind == GroupTarget && org == nil:
-		return nil, usage(fmt.Sprintf("service names (%s) need this machine in an organisation (Config.Org) and no Plain; or dial one machine: <machine>/%s", t, t.Service))
+	case t.Kind != NameTarget:
+		return nil, usage(usageForms)
 	case o.Direct != DirectOff && org == nil:
 		return nil, usage("a direct path needs organisation mode (Config.Org, not Plain) or an nf1 address")
 	}
@@ -223,34 +223,12 @@ func (d *Dialer) orgOf(ctx context.Context, o DialOptions) func() (*orgid.Identi
 	}
 }
 
-// agentID is the open's agent_id: the agent as the relay resolves it, or a
-// group dial's <service>@<group>; none for an open by name.
-func agentID(t Target) string {
-	switch t.Kind {
-	case MachineTarget:
-		return t.Machine + "." + t.Agent
-	case GroupTarget:
-		return t.Service + "@" + t.Group
-	case NameTarget:
-		return ""
-	}
-	return t.Agent
-}
-
-// openName is the open's name: an open by name's target as typed.
-func openName(t Target) string {
-	if t.Kind == NameTarget {
-		return t.String()
-	}
-	return ""
-}
-
 // open is one open of t through the relay, the instances exclude names left
 // out (a group dial): answered before it returns unless o.Early; with org,
 // TLS of organisation mode with the machine t names (or any machine of its
 // group) on it.
 func (d *Dialer) open(ctx context.Context, t Target, loadOrg func() (*orgid.Identity, error), o DialOptions, exclude []string) (*Conn, error) {
-	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: loadOrg != nil, Exclude: exclude})
+	ls, err := d.openData(ctx, &pb.TCPData{Name: t.String(), TargetAddr: t.session(), E2Ee: loadOrg != nil, Exclude: exclude})
 	if err != nil {
 		return nil, err
 	}

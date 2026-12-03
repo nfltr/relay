@@ -48,6 +48,7 @@ import (
 	"github.com/nfltr/link/pathswitch"
 	"github.com/nfltr/link/peerlink/quiclink"
 	"github.com/nfltr/quic-go"
+	"github.com/nfltr/relay/client/relaytrust"
 )
 
 // DirectMode is a service's (or a client's) direct-path setting. The
@@ -176,7 +177,7 @@ func (e *DirectEndpoint) QAD(ctx context.Context, addr string, tc *tls.Config) (
 	if err != nil {
 		return netip.AddrPort{}, err
 	}
-	tc = tc.Clone()
+	tc = relaytrust.RequireHybrid(tc.Clone())
 	tc.NextProtos = []string{QADALPN}
 	q, err := e.tr.Dial(ctx, ua, tc, &quic.Config{HandshakeIdleTimeout: 3 * time.Second})
 	if err != nil {

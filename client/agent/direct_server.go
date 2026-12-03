@@ -30,6 +30,7 @@ import (
 	"github.com/nfltr/quic-go"
 	"github.com/nfltr/relay/client/dgram"
 	"github.com/nfltr/relay/client/nf1"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 )
 
@@ -173,7 +174,7 @@ func newDirectServerOn(ep *DirectEndpoint, org Org, services []string, modes map
 // (nf1ListenTLS). It admits the connection only: a stream on it moves a
 // session only on that session's token (acceptDirect).
 func (d *directServer) listenTLS() *tls.Config {
-	return &tls.Config{
+	return relaytrust.RequireHybrid(&tls.Config{
 		MinVersion:             tls.VersionTLS13,
 		GetConfigForClient:     d.nf1ListenTLS,
 		GetCertificate:         func(*tls.ClientHelloInfo) (*tls.Certificate, error) { return d.org.Certificate() },
@@ -186,7 +187,7 @@ func (d *directServer) listenTLS() *tls.Config {
 			_, err := d.org.CheckClient(cs.PeerCertificates, d.services, time.Now())
 			return err
 		},
-	}
+	})
 }
 
 // servedPeer names a direct connection by its exporter, which the tokens

@@ -16,6 +16,7 @@ import (
 	"github.com/nfltr/relay/client/agent"
 	"github.com/nfltr/relay/client/capaddr"
 	"github.com/nfltr/relay/client/nf1"
+	"github.com/nfltr/relay/client/relaytrust"
 	"github.com/nfltr/relay/client/tlsend"
 	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/pb"
@@ -252,7 +253,7 @@ func (d *Dialer) nf1TLS(hostport string) *tls.Config {
 		return d.relayTLS(hostport)
 	}
 	host, _, _ := net.SplitHostPort(hostport)
-	return &tls.Config{ServerName: host, MinVersion: tls.VersionTLS12}
+	return relaytrust.RequireHybrid(&tls.Config{MinVersion: tls.VersionTLS13, ServerName: host})
 }
 
 // sameRelay: a and b name one relay; the HTTPS port 443 is the same as
@@ -278,7 +279,7 @@ func (d *Dialer) nf1Upgrade(ctx context.Context, addr capaddr.Address) (*datapla
 		tc := tls.Client(nc, d.nf1TLS(hostport))
 		if err := tc.HandshakeContext(ctx); err != nil {
 			_ = nc.Close()
-			return nil, unreachable(err)
+			return nil, unreachable(relaytrust.ExplainHybrid(err))
 		}
 		nc = tc
 	}
@@ -307,7 +308,9 @@ func handshakeError(ctx context.Context, err error) error {
 	if e, ok := errors.AsType[*Error](err); ok { // the relay's answer, already typed
 		return e
 	}
-	switch {
+	switch h := relaytrust.ExplainHybrid(err); {
+	case h != err: // no TLS 1.3 with X25519MLKEM768 at the far end
+		return &Error{Code: CodeRefused, Message: h.Error(), Err: err}
 	case errors.Is(err, capaddr.ErrPin), errors.Is(err, capaddr.ErrRendezvous), errors.Is(err, capaddr.ErrTLS), errors.Is(err, nf1.ErrAnswer):
 		return &Error{Code: CodeE2EEPinMismatch, Message: "the server is not this address's: " + err.Error(), Err: err}
 	case errors.Is(err, nf1.ErrDirectRequired):

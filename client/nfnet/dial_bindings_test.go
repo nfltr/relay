@@ -41,7 +41,7 @@ var dialBindings = map[string]func(t *testing.T){
 			t.Error("web/pg reached a server that negotiated no service")
 		}
 	},
-	// A group dial (pg@db) reaches any machine of group db that negotiates
+	// A group dial (db/pg, resolved to group db) reaches any machine of group db that negotiates
 	// pg@db, whatever its name, and no machine outside db even when it
 	// takes the protocol (mutant group-dial-no-group-check); the refused
 	// machine is named for the next pick's exclude (retryGroup).
@@ -51,17 +51,17 @@ var dialBindings = map[string]func(t *testing.T){
 		cli := o.machine(t, "cli", "db")
 		for _, srv := range []string{"web-1", "web-2"} {
 			raw, done := orgServer(t, ms[srv], agent.GroupALPN("pg", "db"))
-			if err := echo(orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)); err != nil {
+			if err := echo(nameClient(raw, "db", "pg", cli, done)); err != nil {
 				t.Errorf("pg@db to %s: %v", srv, err)
 			}
 		}
 		raw, done := orgServer(t, ms["eve"], agent.GroupALPN("pg", "db"))
-		c := orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)
+		c := nameClient(raw, "db", "pg", cli, done)
 		if err := echo(c); err == nil || c.refusedPeer() != "eve" {
 			t.Errorf("pg@db to eve, outside db: %v, refused %q; want refused, naming eve", err, c.refusedPeer())
 		}
 		raw, done = orgServer(t, ms["web-1"], agent.GroupALPN("vault", "db"))
-		if err := echo(orgClient(raw, Target{Kind: GroupTarget, Service: "pg", Group: "db"}, cli, done)); err == nil {
+		if err := echo(nameClient(raw, "db", "pg", cli, done)); err == nil {
 			t.Error("pg@db reached a server negotiating vault@db")
 		}
 	},
