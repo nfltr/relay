@@ -28,7 +28,6 @@ func TestJoinBindsItsRelayMachineID(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) {
 		f.relay.from = web1
 		f.machineOf = acct.of
-		f.noA2A = true
 	})
 	f.relay.mu.Lock()
 	f.relay.from = web2
@@ -60,7 +59,6 @@ func TestJoinStatingAnotherSendersIDIsRefused(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) {
 		f.relay.from = web1
 		f.machineOf = acct.of
-		f.noA2A = true
 	})
 	pins := f.org.pins
 	pins.MachineID = web2

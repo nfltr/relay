@@ -135,7 +135,7 @@ func Append(ctx context.Context, mb Mailbox, orgID string, l *orglog.Log, sign f
 // root, checked against pins), the issuer appends it and certifies that
 // key (orgpki.Issuer.EnrolByLog); a stale head is caught up and signed
 // again. The machine keeps the log the answer carries (LogFile): what
-// admits it, and opens the A2A machine key the answer seals, if any. Run again, it asks again with the same key (JoinKeyFile).
+// admits it. Run again, it asks again with the same key (JoinKeyFile).
 func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID string, code ed25519.PrivateKey, name string, wait time.Duration, now func() time.Time) (Joined, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
@@ -207,14 +207,8 @@ func JoinByCode(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID st
 	}
 	_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // installed: the machine's key now
 	var jd Joined
-	if jd.Cert, err = x509.ParseCertificate(a.Cert); err != nil || a.MachineKey == nil {
-		return jd, err
-	}
-	if jd.MachineKey, err = orgpki.OpenMachineKey(*a.MachineKey, orgpki.EntryKeyID(entry), a.Cert, a.Issuer, root, key, now()); err != nil {
-		return jd, fmt.Errorf("enrolled, but the A2A machine key: %w", err)
-	}
-	jd.KeyID = a.MachineKey.KeyID
-	return jd, nil
+	jd.Cert, err = x509.ParseCertificate(a.Cert)
+	return jd, err
 }
 
 // followLog takes every chain the issuer publishes into m (catch-up: a

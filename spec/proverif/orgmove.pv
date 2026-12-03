@@ -9,10 +9,7 @@
    the issuer key moves (the root stays with its owner): the bundle never carries root-*.key, the new
    machine refuses one that does and finish keeps it (orgissuer
    TestRootStaysWithItsOwner, Go mutants root-moves, finish-deletes-root).
-   The machine-key root beside it (a2a-root.key) is not the
-   organisation's and never moves with it (the services that use it stay
-   where they run); orgissuer's
-   TestBundleCarriesNoA2ARoot guards that. The new
+   The new
    machine makes a single-use receive key (HPKE, DHKEM X25519) and shows
    its public half; the owner carries it to the old machine out of band
    (typed or pasted, as a pairing link). The old machine writes

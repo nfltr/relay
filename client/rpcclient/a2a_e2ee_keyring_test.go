@@ -3,9 +3,9 @@
 
 package rpcclient
 
-// Per-machine keys (A2AE2EEKeyring): one test per invariant of nfltr's
-// spec/a2akeys/MachineKeys.tla at this layer. PinNeverSilentlyReplaced is
-// structural here: A2AE2EEKeyring has no method that writes.
+// Per-machine keys (A2AE2EEKeyring): a keyring the caller supplies, its
+// revoke and rotation seen by live calls. A2AE2EEKeyring has no method
+// that writes.
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 )
 
 // testStore is a root holder's keyring over a store it changes in place
-// (nfltr's is a2akeys.Keyring over a2a-machines.json).
+// (a caller's keyring, as a test stands it in).
 type testStore struct {
 	root []byte
 	mu   sync.Mutex

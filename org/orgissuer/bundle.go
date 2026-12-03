@@ -124,13 +124,8 @@ func hpkeSuite() (hpke.KDF, hpke.AEAD) { return hpke.HKDFSHA256(), hpke.ChaCha20
 //     owner, so a compromise of the issuer's new machine costs the issuer
 //     only; the root's holder renews the issuer from there (orgpki
 //     renew.go);
-//   - not the machine-key root and store nfltr keeps beside it
-//     (a2a-root.key, a2a-machines.json), which its other services on this
-//     machine use and which stay with them; an issuer without them enrols
-//     machines without a machine key.
 //
-// The new machine refuses a bundle with any other member (an older
-// nfltr's, which carried both).
+// The new machine refuses a bundle with any other member.
 func bundleMember(name string) bool {
 	switch name {
 	case "org/" + LogFile, "org/" + IssuerKeyFile, "org/" + CRLFile, "org/" + MemberLogFile: // the member log moves with its sequencer (lane RH3)
@@ -488,8 +483,8 @@ func lastEntry(lines [][]byte) (orgpki.Entry, bool) {
 // Finish is the old machine's last step, `nfltr org move finish`: it
 // deletes the key the move carried away (the issuer key) and the sealed
 // bundle, and keeps the fenced log as the tombstone `nfltr org status`
-// reads and `nfltr org issuer sign` pins; the root and the machine-key
-// root and store stay (they did not move). Only after a fence.
+// reads and `nfltr org issuer sign` pins; the root stays (it did not
+// move). Only after a fence.
 func Finish(configDir string) ([]string, error) {
 	s, err := Lock(Dir(configDir))
 	if err != nil {

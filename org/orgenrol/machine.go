@@ -105,12 +105,9 @@ func pendingKey(dir, name, header, value, id string) (ed25519.PrivateKey, string
 	return key, id, orgfiles.Write(f, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Headers: map[string]string{header: value, "Request": id}, Bytes: pk}), 0o600)
 }
 
-// Joined is an enrolment's outcome: the certificate, and the machine
-// key when the issuer sealed one (KeyID "<machine id>.<generation>").
+// Joined is an enrolment's outcome: the certificate.
 type Joined struct {
-	Cert       *x509.Certificate
-	KeyID      string
-	MachineKey []byte
+	Cert *x509.Certificate
 }
 
 // Join enrols this machine into dir (orgmachine's layout) with token: the
@@ -118,7 +115,7 @@ type Joined struct {
 // pinned recovery key certifies too: a rotation since); the issuer's CRL;
 // the token's key (JoinKeyFile: a new one the first time), its CSR bound
 // to the token, the issuer's answer checked (for that key, under that
-// root), and the machine key it seals opened (orgpki.OpenMachineKey). It
+// root). It
 // waits up to wait in all; run again with the token, it asks again with
 // the same key. The mailboxes are the token's organisation's
 // (orgpki.TokenOrgID): after a rotation the root's fingerprint no longer
@@ -134,7 +131,7 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 	if err != nil {
 		return Joined{}, err
 	}
-	ver, root, rm, cm, err := trust(ctx, mb, orgID, pins, nb, wait, now)
+	ver, _, rm, cm, err := trust(ctx, mb, orgID, pins, nb, wait, now)
 	if err != nil {
 		return Joined{}, err
 	}
@@ -145,8 +142,7 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 	// The request's id is this run's: the relay keeps a sender's
 	// idempotency key a day, longer than the answer, so a run after an
 	// earlier one's answer is gone must still reach the issuer. The first
-	// run's answer, while the relay holds it, is taken too: it carries the
-	// sealed A2A key, which an answer again may not (Join.tla Install).
+	// run's answer, while the relay holds it, is taken too (Join.tla Install).
 	req := orgpki.Request{ID: randomID()}
 	key, first, err := joinKey(dir, er.TokenID, req.ID)
 	if err != nil {
@@ -194,24 +190,14 @@ func Join(ctx context.Context, mb Mailbox, dir string, pins Pins, token string, 
 	_ = os.Remove(filepath.Join(dir, JoinKeyFile)) // installed: the machine's key now
 	traceJoinEnd(orgID, dir, er.TokenID, "joined", a)
 	var j Joined
-	if j.Cert, err = x509.ParseCertificate(a.Cert); err != nil || a.MachineKey == nil {
-		return j, err
-	}
-	// Enrolled either way (the token is spent); a key that does not open
-	// is refused, never used.
-	if j.MachineKey, err = orgpki.OpenMachineKey(*a.MachineKey, er.TokenID, a.Cert, a.Issuer, root, key, now()); err != nil {
-		return Joined{Cert: j.Cert}, fmt.Errorf("enrolled, but the answer's A2A key is refused: %w", err)
-	}
-	j.KeyID = a.MachineKey.KeyID
-	return j, nil
+	j.Cert, err = x509.ParseCertificate(a.Cert)
+	return j, err
 }
 
 // Trust is the organisation orgID as pins name it: its root and recovery
 // from the relay, checked against pins, its issuer's current CRL and the
 // member log it published (lane RH3: a verifier holding no log admits no
-// one; the log is pinned to the root) taken; wait bounds each read. The
-// root holder checks a machine it keys under it (a machine-key holder
-// checking a machine).
+// one; the log is pinned to the root) taken; wait bounds each read.
 func Trust(ctx context.Context, mb Mailbox, orgID string, pins Pins, wait time.Duration, now func() time.Time) (*orgid.Verifier, error) {
 	ver, root, _, _, err := trust(ctx, mb, orgID, pins, time.Time{}, wait, now)
 	if err != nil {
@@ -377,12 +363,6 @@ type Keeper struct {
 	// RelayMachineID is the machine's relay machine id now (its account
 	// certificate's), "" unknown; nil: no move.
 	RelayMachineID func() string
-	// MachineKey takes the A2A machine key a move's answer seals (an
-	// issuer with an A2A root: the new id's key, its id <machine id>.<gen>),
-	// opened only as this machine's own request's (nfltr
-	// spec/proverif/a2a_keytransfer.pv Move, mv.key); nil: not taken. Its
-	// error is logged: the machine moved, without its key.
-	MachineKey func(keyID string, key []byte) error
 	// Now, AnswerWait, RetryWait, FollowEvery: zero is time.Now and the
 	// package's defaults (tests shorten them).
 	Now                                func() time.Time
@@ -599,27 +579,7 @@ func (k Keeper) renew(ctx context.Context, move string) error {
 		return err
 	}
 	_ = os.Remove(filepath.Join(m.Dir(), RenewKeyFile)) // installed: the machine's key now
-	if move != "" && a.MachineKey != nil && k.MachineKey != nil {
-		if err := k.takeMachineKey(*a.MachineKey, rr, a, key); err != nil {
-			k.Logger.Warn("org: moved to relay machine "+move+" without its A2A key", "error", err)
-		}
-	}
 	return nil
-}
-
-// takeMachineKey opens a move's sealed A2A key as the answer to rr (the
-// certificate just installed, under the organisation's root) and hands it
-// to MachineKey.
-func (k Keeper) takeMachineKey(sk orgpki.SealedKey, rr orgpki.RenewRequest, a orgpki.Answer, key ed25519.PrivateKey) error {
-	root, err := k.Machine.Root()
-	if err != nil {
-		return err
-	}
-	km, err := orgpki.OpenMachineKey(sk, orgpki.MoveKeyID(rr), a.Cert, a.Issuer, root, key, k.Now())
-	if err != nil {
-		return err
-	}
-	return k.MachineKey(sk.KeyID, km)
 }
 
 // JoinSignIn enrols this device into dir by a person's sign-in

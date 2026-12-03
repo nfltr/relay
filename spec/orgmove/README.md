@@ -3,8 +3,7 @@
 The organisation's issuer
 directory (the hash-chained audit log, the issuer key, the CRL, the answers
 spool; not the root, which stays with its owner and renews the issuer from
-there; not the machine-key root and store `a2a-root.key` and
-`a2a-machines.json` beside it) moves from one machine to another as an
+there) moves from one machine to another as an
 encrypted bundle, and a fence line in the log stops the old machine. The old machine
 appends the fence, naming the new machine's single-use receive key, under
 the issuer directory's lock; from then its issuer commits nothing. It sends

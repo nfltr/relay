@@ -7,8 +7,7 @@
 \* issuer key, the CRL, the answers spool) is the issuer's whole state; the
 \* root primary (a file root's root-<label>.key, a Secure Enclave key) stays
 \* with its owner and renews the issuer from there (not state here,
-\* spec/proverif/orgmove.pv), and the machine-key root and store beside it
-\* (a2a-root.key, a2a-machines.json) are not the organisation's and stay.
+\* spec/proverif/orgmove.pv).
 \* A host acts (makes and redeems tokens, revokes, signs CRLs) only
 \* while it holds a directory whose log does not end in a fence. To move,
 \* the old host appends a fence line naming the recipient's receive key

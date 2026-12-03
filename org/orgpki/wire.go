@@ -80,9 +80,7 @@ type Request struct {
 }
 
 // Answer is the issuer's answer to request ID: the certificate and the
-// issuer's (the chain a machine serves), or why it refused. An enrolment's
-// answer may carry the machine key sealed to the certified key
-// (SealMachineKey; OpenMachineKey on the machine). Every certificate comes
+// issuer's (the chain a machine serves), or why it refused. Every certificate comes
 // with its SSH host certificate (HostCert; CheckHostCert on the machine).
 type Answer struct {
 	ID       string `json:"id"`
@@ -93,9 +91,8 @@ type Answer struct {
 	// the join takes no answer the relay made, under a root it holds the
 	// keys of (spec/enrol/Join.tla InstallForged, mutant answer-unmacd;
 	// lane SECFIX2, review S9).
-	TokenMAC   []byte     `json:"token_mac,omitempty"`
-	MachineKey *SealedKey `json:"machine_key,omitempty"`
-	Refused    string     `json:"refused,omitempty"`
+	TokenMAC []byte `json:"token_mac,omitempty"`
+	Refused  string `json:"refused,omitempty"`
 	// SignInEnded: the refusal is ErrSignInEnded (the device signs in again).
 	SignInEnded bool `json:"sign_in_ended,omitempty"`
 	// Revoked is the name an order revoked; Moved the name a move order

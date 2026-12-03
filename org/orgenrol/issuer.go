@@ -139,10 +139,6 @@ type Service struct {
 	Mailbox Mailbox
 	Dir     string
 	Logger  *slog.Logger
-	// MachineKey, when set, makes the machine key of an enrolled machine id
-	// (a new id only); the answer carries it sealed
-	// to the certified key (orgpki.SealMachineKey).
-	MachineKey func(machineID, name string, now time.Time) (keyID string, key []byte, err error)
 	// MachineOf, when set, is the machine id of a machine name of the
 	// relay account ("" when it has none): an enrolment whose token's name
 	// is not the request's sender's account machine name is refused.
@@ -445,9 +441,7 @@ func (s *service) wrongMachine(ctx context.Context, req orgpki.Request, sender s
 // movePolicy admits moving a name to a relay machine id when that id is
 // the issuer's account machine of that name (MachineOf; Enrol.tla Move,
 // MoveOnlyOwnAccount): the default for the account that holds the
-// issuer. nil (no MachineOf): only a rebind token moves a name. With an
-// A2A root (MachineKey) the move's answer carries the new id's key
-// (decide; nfltr spec/proverif a2a_keytransfer.pv Move, lane CERTGAPS).
+// issuer. nil (no MachineOf): only a rebind token moves a name.
 func (s *service) movePolicy(ctx context.Context) orgpki.MovePolicy {
 	if s.MachineOf == nil {
 		return nil
@@ -589,53 +583,12 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 		if a.HostCert, err = iss.HostCert(der, now); err != nil {
 			return err
 		}
-		// The certificate is issued: a key not sealed (an id issued
-		// before is not sealed again) leaves the answer without it, never unanswered.
-		switch {
-		case s.MachineKey == nil:
-		case req.Enrol != nil && req.Enrol.Entry != nil: // a code's or an invite's (lane ADMINANY2)
-			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
-				return iss.SealLoggedKey(*req.Enrol, der, keyID, km)
-			}); err != nil {
-				s.Logger.Warn("org issuer: enrolled without its A2A key", "error", err)
-			}
-		case req.Enrol != nil:
-			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
-				return iss.SealMachineKey(req.Enrol.TokenID, der, keyID, km)
-			}); err != nil {
-				s.Logger.Warn("org issuer: enrolled without its A2A key", "error", err)
-			}
-		case req.Renew != nil && req.Renew.MachineID != "" && iss.NameOfMachine(req.Renew.MachineID) != "":
-			// a move (the renewal's certificate is of the request's id): the
-			// new id's key, its store entry replacing the old id's (a2akeys
-			// RebindMachineKey; a2a_keytransfer.pv Move)
-			if a.MachineKey, err = s.sealMachineKey(der, now, func(keyID string, km []byte) (orgpki.SealedKey, error) {
-				return iss.SealMovedKey(*req.Renew, der, keyID, km)
-			}); err != nil {
-				s.Logger.Warn("org issuer: moved without its A2A key", "error", err)
-			}
-		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 	return json.Marshal(a)
-}
-
-// sealMachineKey is the machine key of an enrolled or moved certificate
-// sealed (by seal) to its key; none for a certificate without a machine id.
-func (s *service) sealMachineKey(der []byte, now time.Time, seal func(keyID string, km []byte) (orgpki.SealedKey, error)) (*orgpki.SealedKey, error) {
-	c, err := x509.ParseCertificate(der)
-	if err != nil || orgid.MachineID(c) == "" {
-		return nil, err
-	}
-	keyID, km, err := s.MachineKey(orgid.MachineID(c), c.Subject.CommonName, now)
-	if err != nil {
-		return nil, fmt.Errorf("the machine's A2A key: %w", err)
-	}
-	k, err := seal(keyID, km)
-	return &k, err
 }
 
 // maintain signs a CRL when none is current (none yet, one orgpki.CRLEvery
