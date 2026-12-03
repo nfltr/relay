@@ -115,3 +115,23 @@ func TestOpenHeaderRefusesABadExclude(t *testing.T) {
 		}
 	}
 }
+
+func TestOpenHeaderOrg(t *testing.T) {
+	const org = "o-abcdefghijklmnopqrstuvwxyz"
+	h, err := OpenHeader(&pb.TCPData{Name: "db/pg", Org: org})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, err := ParseOpenHeader(h); err != nil || f.GetOrg() != org {
+		t.Fatalf("%v %v", f, err)
+	}
+	for _, bad := range []string{"o-1/db", "O-1", "o-1.x", strings.Repeat("a", 64)} {
+		raw, err := proto.Marshal(&pb.TCPData{Name: "db/pg", Org: bad})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ParseOpenHeader(raw); err == nil {
+			t.Errorf("ParseOpenHeader read org %q", bad)
+		}
+	}
+}
