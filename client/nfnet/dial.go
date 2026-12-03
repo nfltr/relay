@@ -250,7 +250,11 @@ func openName(t Target) string {
 // TLS of organisation mode with the machine t names (or any machine of its
 // group) on it.
 func (d *Dialer) open(ctx context.Context, t Target, loadOrg func() (*orgid.Identity, error), o DialOptions, exclude []string) (*Conn, error) {
-	ls, err := d.openData(ctx, &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: loadOrg != nil, Exclude: exclude})
+	open := &pb.TCPData{AgentId: agentID(t), Name: openName(t), TargetAddr: t.session(), E2Ee: loadOrg != nil, Exclude: exclude}
+	if loadOrg != nil {
+		open.Org = crossOrgOf(d.cfg.Org, t) // Config.Org alone: LoadOrg's identity is not read yet
+	}
+	ls, err := d.openData(ctx, open)
 	if err != nil {
 		return nil, err
 	}

@@ -79,8 +79,8 @@ func wantRefused(t *testing.T, err error, why string) {
 func TestCrossGrantAskApprove(t *testing.T) {
 	c := newCrossOrg(t)
 	at := t0.Add(time.Minute)
-	if _, err := c.crossAsk(t, "xreq-0001", at); err != nil {
-		t.Fatal(err)
+	if asked, err := c.crossAsk(t, "xreq-0001", at); err != nil || asked.VID != c.vendor.iss.OrgID() || asked.Cert != nil {
+		t.Fatalf("the ask's answer: %+v, %v (want the vendor's organisation id, where its answer goes)", asked, err)
 	}
 	r := c.request(t, "xreq-0001", at)
 	if r.Who != "person:dan@vendor.example" || r.VOrg != c.vendor.vlog.org || r.VID != c.vendor.iss.OrgID() || string(r.Genesis) != string(c.genesis) {
@@ -103,6 +103,9 @@ func TestCrossGrantAskApprove(t *testing.T) {
 		t.Fatalf("the status's grants: %+v", st.Grants)
 	}
 	g := c.grantCert(t, ans.Serial, at.Add(2*time.Minute))
+	if ans.VID != c.vendor.iss.OrgID() || !bytes.Equal(ans.Cert, g.Raw) { // what the issuer's service sends the vendor (orgenrol)
+		t.Errorf("the approval's answer names vendor %q and carries a grant of %d bytes, want %s and the grant signed", ans.VID, len(ans.Cert), c.vendor.iss.OrgID())
+	}
 	gr, ok := orgid.GrantOf(g)
 	var sa orgid.SignedAct
 	var a GrantAct
@@ -184,8 +187,8 @@ func TestCrossGrantRefusals(t *testing.T) {
 func TestCrossGrantApproveGroup(t *testing.T) {
 	c := newCrossOrg(t)
 	at := t0.Add(time.Minute)
-	if _, err := c.crossAsk(t, "xreq-0001", at); err != nil {
-		t.Fatal(err)
+	if asked, err := c.crossAsk(t, "xreq-0001", at); err != nil || asked.VID != c.vendor.iss.OrgID() || asked.Cert != nil {
+		t.Fatalf("the ask's answer: %+v, %v (want the vendor's organisation id, where its answer goes)", asked, err)
 	}
 	r := c.request(t, "xreq-0001", at)
 	other := c.approval(r, at)

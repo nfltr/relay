@@ -447,6 +447,8 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 	if err != nil {
 		return "", err
 	}
+	var a orgpki.Answer
+	_ = json.Unmarshal(data, &a)
 	o := mailboxclient.AppendOptions{IdempotencyKey: req.ID, ContentType: "application/json", TTL: answerTTL}
 	// An audit's answer replaces the one before it of the same log (a
 	// machine ships a log's batches one after another, each after the
@@ -454,12 +456,44 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 	// however often its machine posts, so the audit cannot fill it and
 	// keep enrolments and renewals unanswered
 	// (TestAuditFloodLeavesJoinAndRenewalAnswered).
-	var a orgpki.Answer
-	if req.Audit != nil && json.Unmarshal(data, &a) == nil && a.Audit != nil {
+	if req.Audit != nil && a.Audit != nil {
 		o.ReplaceKey = "audit-" + a.Audit.Log
 	}
-	_, err = s.Mailbox.Append(ctx, orgpki.AnswersMailbox(s.org), data, o)
-	return f, err
+	box := orgpki.AnswersMailbox(s.org)
+	if vid := crossAsker(req); vid != "" { // another organisation's request: answered where its account alone reads
+		box = orgpki.VendorAnswersMailbox(s.org, vid)
+	}
+	if _, err = s.Mailbox.Append(ctx, box, data, o); err != nil {
+		return f, err
+	}
+	if g := a.Grant; g != nil && g.VID != "" && g.Cert != nil {
+		// An approver signed another organisation's request: the grant and
+		// this issuer's certificate go to that organisation's answers,
+		// kept until the grant ends. Its machine reads them there
+		// (CrossGrants), never in the status.
+		grant, err := json.Marshal(orgpki.Answer{ID: g.Request, Cert: g.Cert, Issuer: a.Issuer, Grant: &orgpki.GrantAnswer{Request: g.Request, Serial: g.Serial, Until: g.Until}})
+		if err != nil {
+			return f, err
+		}
+		_, err = s.Mailbox.Append(ctx, orgpki.VendorAnswersMailbox(s.org, g.VID), grant, mailboxclient.AppendOptions{IdempotencyKey: "grant." + g.Serial, ContentType: "application/json", TTL: g.Until.Sub(now)})
+		return f, err
+	}
+	return f, nil
+}
+
+// crossAsker is the organisation id of the vendor whose machine's request
+// req is (a grant request that names an organisation of its own: orgpki
+// crossAsk), "" for every other request.
+func crossAsker(req orgpki.Request) string {
+	var a orgpki.GrantAct
+	if req.Grant == nil || json.Unmarshal(req.Grant.Body, &a) != nil || a.Act != orgpki.GrantAsk || a.VOrg == "" {
+		return ""
+	}
+	vid, err := orgid.VendorOrgID([]byte(a.Genesis), a.VOrg)
+	if err != nil {
+		return ""
+	}
+	return vid
 }
 
 // answerRefused: the relay refused this answer itself (not valid, too
@@ -583,6 +617,9 @@ func (s *service) decide(ctx context.Context, req orgpki.Request, refuse string,
 				a.Refused = err.Error()
 			} else {
 				a.Grant = &r
+				if r.Cert != nil { // another organisation's grant: its holder presents the issuer beside it
+					a.Issuer = iss.Cert().Raw
+				}
 			}
 			return nil
 		case req.Audit != nil: // a machine's session audit lines (audit.go): no certificate

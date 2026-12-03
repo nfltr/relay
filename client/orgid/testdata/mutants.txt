@@ -85,7 +85,7 @@ clock-unchecked | verify.go | 	if now.Add(clockSkew).Before(v.seen) { | 	if fals
 rules-below-floor | policy.go | 	if r.floorRoot == Fingerprint(h.root) && (h.policy.Number < r.floorNum || h.at.Before(r.floorAt)) { | 	if false { | TestMarksHoldAcrossARestart
 seen-not-moved | verify.go | 	v.seen = maxTime(v.seen, crl.ThisUpdate) | 	_ = v.seen | TestMarksHoldAcrossARestart
 # Root-held membership (spec/proverif/rootheld.pv, spec/rootheld/MemberLog.tla):
-log-ignored | verify.go | 	logged, why, err := v.logAdmits(leaf) | 	logged, why, err := (*orglog.Machine)(nil), "", error(nil) | TestOrgLogAdmitsOnlyLoggedKeys
+log-ignored | verify.go | 		if logged, why, err = v.logAdmits(leaf); err != nil { | 		if logged, why, err = (*orglog.Machine)(nil), "", error(nil); err != nil { | TestOrgLogAdmitsOnlyLoggedKeys
 leaf-unchecked | verify.go | 	case m.Machine != leaf.Subject.CommonName || PersonOf(leaf) != "" && m.Person != PersonOf(leaf) || !sameSet(m.Groups, leaf.Subject.OrganizationalUnit): | 	case false: | TestOrgLeafDisagreesWithTheLog
 grant-issuer | grant.go | 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now) | 	return gr, g.NotAfter, "", nil | TestOrgGrantNeedsALoggedApproval
 approver-unchecked | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false && st != nil && key != "": | TestRootHeldVerifierModelBindings
@@ -106,7 +106,7 @@ ignore-lapse | verify.go | 	case !now.Before(v.cp.Until()): | 	case false: | Tes
 no-checkpoint-admits | verify.go | 	case v.cp == nil: | 	case false && v.cp == nil: | TestCheckpointLapseRefuses
 cp-without-issuers | verify.go | 	if n := c.IssuersNumber(); n.Sign() > 0 && (v.issuers == nil || v.issuers.number.Cmp(n) < 0) { | 	if n := c.IssuersNumber(); false && n.Sign() > 0 { | TestCheckpointWithheldIssuerRevocation
 cp-older-replaces | verify.go | 	if v.cp != nil && !c.Time().After(v.cp.Time()) && v.log.CheckCheckpoint(v.cp) == nil { | 	if false { | TestCheckpointLapseRefuses
-cp-until-uncapped | verify.go | 	if cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
+cp-until-uncapped | verify.go | 	if !v.foreign && cpUntil.Before(until) { // a session ends when the checkpoint lapses (MemberLog.tla Tick) | 	if false { | TestCheckpointLapseRefuses
 admin-unchecked | grant.go | 	_, admin := st.Admins[key] | 	admin := true | TestAdminOrOwnerApprovesAny
 # Cross-organisation grants (spec/proverif/crossgrant.pv
 # Admit; spec/crossgrant/CrossGrant.tla NamedOnly, LogOnly, InWindow,
@@ -146,3 +146,10 @@ passkey-no-sig | passkey.go | 	if !ecdsa.VerifyASN1(k.Pub, sum[:], p.Sig) { | 	i
 rules-warn-never | policy.go | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesWarnAge { | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesLife { | TestRulesStaleWarnsOnce
 rules-warn-again | policy.go | 	r.warned = true | 	r.warned = false | TestRulesStaleWarnsOnce
 rules-stale-unnamed | policy.go | 		return time.Time{}, Rule{}, fmt.Errorf("%s (status of %s, its rules ended at %s)", RulesStale, pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | 		return time.Time{}, Rule{}, fmt.Errorf("lapsed (status of %s, its rules ended at %s)", pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | TestAccessRulesLifeUnderClockSkew
+# A vendor's machine and its customer's organisation (crossdial.go;
+# relay-server docs/decisions/cross-account-org-reach-2026-12-03.md): only a
+# verifier made Foreign checks without the member log, and only the
+# customer's issuer's grants are held.
+xorg-foreign-every-verifier | verify.go | 	if !v.foreign { // another organisation's machine: its log is not this machine's to read (Foreign) | 	if false { | TestForeignVerifierChecksWithoutTheMemberLog
+xorg-cross-any-issuer | crossdial.go | 	_, err := ver.verify(issuer, nil, "", time.Now()) | 	_, err := [][]*x509.Certificate(nil), error(nil) | TestTakeCrossOrgFromTheAnswer
+xorg-cross-unsigned-grant | crossdial.go | 	grants = slices.DeleteFunc(slices.Clone(grants), func(g *x509.Certificate) bool { return g.CheckSignatureFrom(issuer) != nil }) | 	grants = slices.Clone(grants) | TestTakeCrossOrgFromTheAnswer

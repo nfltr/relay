@@ -18,3 +18,8 @@ open-client-any-form | ../agent/service_alpn.go | 			if checkNegotiated(cs, p) =
 # a failed read fails the dial, never a plain session.
 loadorg-before-open | dial.go | 	return func() (*orgid.Identity, error) { | 	<-done; return func() (*orgid.Identity, error) { | TestLoadOrgBesideTheOpen
 loadorg-fail-plain | dial.go | 	org, err := loadOrg() | 	org, err := loadOrg(); if err != nil { c.s, c.done = ls, ls.Done(); return c, nil } | TestLoadOrgBesideTheOpen
+# A dial across accounts (relay-server spec/Reach.tla CrossDialNamesOrg,
+# mutants xorg-bare-name, xorg-no-org): the open names the customer's
+# organisation only for the machine and service of a held grant.
+xorg-open-no-org | org.go | 	return org.CrossFor(where, t.Service, time.Now()) | 	return "" | TestCrossDialCarriesTheOrganisationOfTheHeldGrant
+xorg-open-any-service | org.go | 	return org.CrossFor(where, t.Service, time.Now()) | 	return org.CrossFor(where, "pg", time.Now()) | TestCrossDialCarriesTheOrganisationOfTheHeldGrant

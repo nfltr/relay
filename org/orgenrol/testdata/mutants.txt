@@ -112,3 +112,10 @@ audit-answers-pile-up | issuer.go | 		o.ReplaceKey = "audit-" + a.Audit.Log | 		
 issuer-no-backoff | issuer.go | 			case <-time.After(min(c.Wait/10<<min(failing-1, 10), 6*c.Wait)): | 			default: | TestIssuerBacksOffWhileTheAnswersAreFull
 issuer-stops-at-refused-answer | issuer.go | 					if answerRefused(err) { | 					if false { | TestIssuerAnswersPastARefusedAnswer
 issuer-answers-again | issuer.go | 				posted[e.Seq] = f | 				_ = f | TestIssuerAnswersPastARefusedAnswer
+# Another organisation's requests (relay-server spec/Reach.tla, mutants
+# xorg-shared-answers and xorg-foreign-memberlog): answered in that
+# organisation's own mailbox, the grant sent there, the customer's member
+# log never read.
+xorg-shared-answers | issuer.go | 		box = orgpki.VendorAnswersMailbox(s.org, vid) | 		_ = vid | TestCrossRequestIsAnsweredInTheVendorsOwnMailbox
+xorg-grant-not-sent | issuer.go | 	if g := a.Grant; g != nil && g.VID != "" && g.Cert != nil { | 	if g := a.Grant; false && g != nil { | TestCrossGrantReachesTheVendorByItsAnswers
+xorg-vendor-reads-log | crossorg.go | 	ver.Foreign() | 	if _, _, err := ReadLogCheckpoint(ctx, mb, orgID, ver.Root().PublicKey, wait); err != nil { return nil, err } | TestCrossGrantReachesTheVendorByItsAnswers
