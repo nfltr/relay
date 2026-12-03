@@ -1,4 +1,5 @@
 Compatible changes:
-- ./orgmachine/orgmachinetest.(*Org).PublishStatus: added
 - ./orgpki.GrantEntry.Req: added
 - ./orgmachine.(*Machine).RulesStale: added
+- ./orgenrol.Keeper.RenewOnly: added
+- ./orgmachine/orgmachinetest.(*Org).PublishStatus: added
