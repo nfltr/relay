@@ -66,11 +66,11 @@ const (
 // answer, which the caller's check of the certificate refuses. A refusal
 // is an error carrying the issuer's reason.
 func exchange(ctx context.Context, mb Mailbox, orgID string, req orgpki.Request, wait time.Duration, also ...string) (orgpki.Answer, error) {
-	return exchangeIn(ctx, mb, orgID, orgpki.AnswersMailbox(orgID), req, wait, also...)
+	return exchangeIn(ctx, mb, orgID, orgpki.AnswersMailbox(orgID), pollWait, req, wait, also...)
 }
 
 // exchangeIn is exchange with the answer read in the broadcast answers.
-func exchangeIn(ctx context.Context, mb Mailbox, orgID, answers string, req orgpki.Request, wait time.Duration, also ...string) (orgpki.Answer, error) {
+func exchangeIn(ctx context.Context, mb Mailbox, orgID, answers string, poll time.Duration, req orgpki.Request, wait time.Duration, also ...string) (orgpki.Answer, error) {
 	payload, err := json.Marshal(req)
 	if err != nil {
 		return orgpki.Answer{}, err
@@ -78,21 +78,22 @@ func exchangeIn(ctx context.Context, mb Mailbox, orgID, answers string, req orgp
 	if _, err := mb.Append(ctx, orgpki.EnrolMailbox(orgID), payload, mailboxclient.AppendOptions{IdempotencyKey: req.ID, ContentType: "application/json", TTL: answerTTL}); err != nil {
 		return orgpki.Answer{}, fmt.Errorf("post the request: %w", err)
 	}
-	return answerIn(ctx, mb, answers, append([]string{req.ID}, also...), wait)
+	return answerIn(ctx, mb, answers, poll, append([]string{req.ID}, also...), wait)
 }
 
 // answerOf is the first answer the relay holds to any request of ids.
 func answerOf(ctx context.Context, mb Mailbox, orgID string, ids []string, wait time.Duration) (orgpki.Answer, error) {
-	return answerIn(ctx, mb, orgpki.AnswersMailbox(orgID), ids, wait)
+	return answerIn(ctx, mb, orgpki.AnswersMailbox(orgID), pollWait, ids, wait)
 }
 
-// answerIn is answerOf in the broadcast answers.
-func answerIn(ctx context.Context, mb Mailbox, answers string, ids []string, wait time.Duration) (orgpki.Answer, error) {
+// answerIn is answerOf in the broadcast answers, each long-poll at most
+// poll.
+func answerIn(ctx context.Context, mb Mailbox, answers string, poll time.Duration, ids []string, wait time.Duration) (orgpki.Answer, error) {
 	ctx, cancel := context.WithTimeout(ctx, wait)
 	defer cancel()
 	var cursor uint64
 	for {
-		envs, _, err := member(mb).Pull(ctx, answers, cursor, 0, min(pollWait, wait))
+		envs, _, err := member(mb).Pull(ctx, answers, cursor, 0, min(poll, wait))
 		if ctx.Err() != nil {
 			return orgpki.Answer{}, fmt.Errorf("no answer from the organisation's issuer within %s (is the issuer running: nfltr node or nfltr org serve on the issuer's machine?)", wait)
 		}

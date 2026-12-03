@@ -112,6 +112,43 @@ func TestCrossRequestIsAnsweredInTheVendorsOwnMailbox(t *testing.T) {
 	}
 }
 
+// A request the relay stamped with the organisation its sender's account
+// bound is taken only as that organisation's request for access, and is
+// answered in that organisation's mailbox: a vendor does not ask as
+// another organisation, and another account sends the drop box nothing
+// else.
+func TestStampedRequestIsItsAccountsOrganisations(t *testing.T) {
+	f := newFleet(t)
+	v, w := newVendorOrg(t, f.clk.Now()), newVendorOrg(t, f.clk.Now())
+	s := &service{Service: Service{Mailbox: f.relay, Dir: f.org.dir}, org: f.org.id}
+	post := func(id string, req orgpki.Request, sender string) orgpki.Answer {
+		t.Helper()
+		req.ID = id
+		payload, err := json.Marshal(req)
+		check(t, err)
+		_, err = s.answer(f.ctx, mailboxclient.Envelope{Payload: payload, Sender: sender}, f.clk.Now())
+		check(t, err)
+		for _, a := range answersIn(t, f, orgpki.VendorAnswersMailbox(f.org.id, strings.TrimPrefix(sender, orgpki.OrgSenderPrefix))) {
+			if a.ID == id {
+				return a
+			}
+		}
+		t.Fatalf("no answer to %s in the mailbox of %s", id, sender)
+		return orgpki.Answer{}
+	}
+	ask := v.ask(t, f, "xreq-0001", "pg")
+	if a := post("s-1", orgpki.Request{Grant: &ask}, orgpki.OrgSenderPrefix+v.id); a.Refused != "" || a.Grant == nil {
+		t.Fatalf("the vendor's own stamped request: %+v", a)
+	}
+	ask = v.ask(t, f, "xreq-0002", "pg")
+	if a := post("s-2", orgpki.Request{Grant: &ask}, orgpki.OrgSenderPrefix+w.id); !strings.Contains(a.Refused, "the relay received it from the account of organisation "+w.id) {
+		t.Errorf("a request naming %s from the account of %s: %+v", v.id, w.id, a)
+	}
+	if a := post("s-3", orgpki.Request{Audit: &orgpki.AuditRequest{}}, orgpki.OrgSenderPrefix+w.id); !strings.Contains(a.Refused, "only a request for access") {
+		t.Errorf("another account's audit request: %+v", a)
+	}
+}
+
 // An approval of another organisation's request puts the grant and the
 // issuer's certificate in that organisation's answers, kept until the
 // grant ends: the vendor's machine takes them from there (CrossGrants,

@@ -167,11 +167,26 @@ func TestCrossGrantRefusals(t *testing.T) {
 		wantRefused(t, err, "a cross-organisation approval of a member's request")
 	})
 	t.Run("rate-limit", func(t *testing.T) {
+		// Each vendor organisation holds at most MaxCrossRequestsPerOrg
+		// open requests, all of them together MaxCrossRequests: one
+		// vendor cannot fill the queue against the others.
 		c := newCrossOrg(t)
-		for n := range MaxCrossRequests {
-			if _, err := c.crossAsk(t, fmt.Sprintf("xreq-%04d", n), at); err != nil {
-				t.Fatal(err)
+		another := func() {
+			c.vendor = newGrantOrg(t)
+			c.eng = c.vendor.member(t, "eng-mac", "dan@vendor.example", "web")
+			c.genesis = c.vendor.vlog.log.Lines()[0]
+		}
+		n := 0
+		for range MaxCrossRequests / MaxCrossRequestsPerOrg {
+			for range MaxCrossRequestsPerOrg {
+				if _, err := c.crossAsk(t, fmt.Sprintf("xreq-%04d", n), at); err != nil {
+					t.Fatal(err)
+				}
+				n++
 			}
+			_, err := c.crossAsk(t, fmt.Sprintf("xreq-%04d", 100+n), at)
+			wantRefused(t, err, "the most one organisation holds")
+			another()
 		}
 		_, err := c.crossAsk(t, "xreq-0099", at)
 		wantRefused(t, err, "requests of other organisations are open")

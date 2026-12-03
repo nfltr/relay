@@ -28,6 +28,13 @@ import (
 // machines: anyone on the relay can send one, none is checked here.
 const MaxCrossRequests = 16
 
+// MaxCrossRequestsPerOrg bounds the open requests of one other
+// organisation, so that one vendor cannot fill MaxCrossRequests against
+// the others (relay-server spec/Reach.tla RequestsBoundedPerOrg; the
+// relay bounds the requests the issuer has not yet read, the issuer those
+// no approver has answered).
+const MaxCrossRequestsPerOrg = 2
+
 // crossAskSigner is the requester of a cross-organisation ask: its
 // certificate's name and person, unexpired, its key the signer.
 func crossAskSigner(r GrantRequest, now time.Time) (name, person string, cert *x509.Certificate, why string) {
@@ -62,10 +69,13 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife),
 		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]),
 			VOrg: a.VOrg, VID: vid, Genesis: a.Genesis, Req: requestJSON(r)}}
-	open := 0
+	open, own := 0, 0
 	for _, q := range i.grants.reqs {
 		if q.VOrg != "" && q.answered == "" && now.Before(q.void) {
 			open++
+			if q.VID == vid {
+				own++
+			}
 		}
 	}
 	for_ := time.Duration(a.ForS) * time.Second
@@ -74,6 +84,8 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 		return GrantAnswer{}, i.refuse(e, "the request's organisation: "+verr.Error())
 	case i.held() && i.mlog.log.Org() == a.VOrg:
 		return GrantAnswer{}, i.refuse(e, "the request names this organisation as its own vendor: a member asks without --org")
+	case own >= MaxCrossRequestsPerOrg:
+		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("organisation %s has %d requests open here, the most one organisation holds: wait for an approver's answer, or for one to expire", vid, MaxCrossRequestsPerOrg))
 	case open >= MaxCrossRequests:
 		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("%d requests of other organisations are open, the most the issuer holds: answer or let them expire", MaxCrossRequests))
 	case !grantIDRE().MatchString(a.ID) || i.grants.reqs[a.ID] != nil || i.grants.issued[a.ID] != nil: // a revoke by id names one thing

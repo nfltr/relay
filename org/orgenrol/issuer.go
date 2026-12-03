@@ -438,7 +438,7 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 	if os.IsNotExist(err) {
 		var refuse string
 		if refuse, err = s.wrongMachine(ctx, req, e.Sender); err == nil {
-			data, err = s.decide(ctx, req, refuse, now)
+			data, err = s.decide(ctx, req, cmp.Or(refuse, wrongOrg(req, e.Sender)), now)
 		}
 		if err == nil {
 			err = orgfiles.Write(f, data, 0o600)
@@ -460,7 +460,7 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 		o.ReplaceKey = "audit-" + a.Audit.Log
 	}
 	box := orgpki.AnswersMailbox(s.org)
-	if vid := crossAsker(req); vid != "" { // another organisation's request: answered where its account alone reads
+	if vid := cmp.Or(stampedOrg(e.Sender), crossAsker(req)); vid != "" { // another organisation's request: answered where its account alone reads
 		box = orgpki.VendorAnswersMailbox(s.org, vid)
 	}
 	if _, err = s.Mailbox.Append(ctx, box, data, o); err != nil {
@@ -479,6 +479,35 @@ func (s *service) answer(ctx context.Context, e mailboxclient.Envelope, now time
 		return f, err
 	}
 	return f, nil
+}
+
+// stampedOrg is the organisation the relay stamped a request's envelope
+// with (orgpki.OrgSenderPrefix): the one the sender's relay account
+// bound, "" for a machine of this account.
+func stampedOrg(sender string) string {
+	org, _ := strings.CutPrefix(sender, orgpki.OrgSenderPrefix)
+	if org == sender {
+		return ""
+	}
+	return org
+}
+
+// wrongOrg refuses a request another relay account sent (stampedOrg)
+// unless it is a grant request of that account's own organisation: the
+// drop box takes nothing else from outside the account, and a vendor
+// cannot ask, or be shown to the approver, as another organisation.
+func wrongOrg(req orgpki.Request, sender string) string {
+	stamp := stampedOrg(sender)
+	if stamp == "" {
+		return ""
+	}
+	switch vid := crossAsker(req); {
+	case vid == "":
+		return "a machine of another relay account sends only a request for access (nfltr access request --org)"
+	case vid != stamp:
+		return fmt.Sprintf("the request names organisation %s, but the relay received it from the account of organisation %s", vid, stamp)
+	}
+	return ""
 }
 
 // crossAsker is the organisation id of the vendor whose machine's request

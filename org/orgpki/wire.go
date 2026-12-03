@@ -39,6 +39,15 @@ func AnswersMailbox(orgID string) string { return "org." + orgID + ".answers" }
 // signed, the grant and the issuer's certificate (Answer.Cert, Issuer):
 // the vendor's machine reads its grant here, never in the organisation's
 // status.
+//
+// OrgSenderPrefix and an organisation id are the sender of an envelope in
+// EnrolMailbox that a machine of another relay account appended: the
+// relay's stamp of the organisation that account bound, never the
+// request's own word (a machine's sender is its machine id, which has
+// no such form).
+const OrgSenderPrefix = "org:"
+
+// VendorAnswersMailbox: see above.
 func VendorAnswersMailbox(orgID, vendorID string) string {
 	return AnswersMailbox(orgID) + "." + vendorID
 }
