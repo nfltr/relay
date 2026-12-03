@@ -63,8 +63,8 @@ func CheckpointWarning(at, until, now time.Time) string {
 }
 
 // keepCheckpoint is the keeper's checkpoint round, every CheckpointEvery:
-// the renewal at an admin machine, the warning at every machine.
-func keepCheckpoint(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now func() time.Time, wait time.Duration, logger *slog.Logger) {
+// the renewal at an admin machine, the warning at every machine (warn).
+func keepCheckpoint(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now func() time.Time, wait time.Duration, warn bool, logger *slog.Logger) {
 	for ctx.Err() == nil {
 		t := now()
 		if renewed, err := RenewCheckpoint(ctx, mb, m, t, wait); err != nil {
@@ -72,9 +72,9 @@ func keepCheckpoint(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now 
 		} else if renewed {
 			logger.Info("org: renewed the member log's checkpoint")
 		}
-		if at, until, ok := m.Verifier().CheckpointTime(); !ok {
+		if at, until, ok := m.Verifier().CheckpointTime(); warn && !ok {
 			logger.Warn("org: this machine holds no valid checkpoint of its member log: it admits no one")
-		} else if w := CheckpointWarning(at, until, t); w != "" {
+		} else if w := CheckpointWarning(at, until, t); warn && w != "" {
 			logger.Warn("org: " + w)
 		}
 		select {

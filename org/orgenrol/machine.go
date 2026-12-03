@@ -396,9 +396,11 @@ type Keeper struct {
 	// clock again at least this often (zero: a minute).
 	WakeEvery time.Duration
 	// RenewOnly runs the renewal alone: no follows (CRL, vendors, root,
-	// member log, checkpoint, audit), so no traffic between renewals. For
-	// a machine that serves nothing: it takes the CRL and the rules at
-	// each session's open instead.
+	// member log, audit), so no traffic between renewals, except an admin
+	// machine's checkpoint renewal (every 3 days; a check of the held
+	// checkpoint each CheckpointEvery, no warnings). For a machine that
+	// serves nothing: it takes the CRL and the rules at each session's
+	// open instead.
 	RenewOnly bool
 }
 
@@ -473,7 +475,9 @@ func (k Keeper) Run(ctx context.Context) {
 	m, org := k.Machine, k.Machine.OrgID()
 	var follows sync.WaitGroup
 	defer follows.Wait() // nothing of Run writes the machine's directory once it returned (TestKeeperRunJoinsItsFollows)
-	if !k.RenewOnly {
+	if k.RenewOnly {     // an admin's checkpoint still renews; nothing is read (TestRenewOnlyKeeperOfAnAdminRenewsTheCheckpoint)
+		follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, false, k.Logger) })
+	} else {
 		k.follow(ctx, &follows, m, org)
 	}
 	k.renewLoop(ctx)
@@ -483,9 +487,9 @@ func (k Keeper) Run(ctx context.Context) {
 func (k Keeper) follow(ctx context.Context, follows *sync.WaitGroup, m *orgmachine.Machine, org string) {
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { followVendors(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
-	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })      // auditship.go
-	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })            // memberlog.go
-	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, k.Logger) }) // checkpoint.go
+	follows.Go(func() { shipAudit(ctx, k.Mailbox, m, k.AnswerWait, k.Now, k.Logger) })            // auditship.go
+	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })                  // memberlog.go
+	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, true, k.Logger) }) // checkpoint.go
 	follows.Go(func() {
 		follow(ctx, k.Mailbox, orgpki.RootMailbox(org), k.FollowEvery, func(p []byte) error {
 			var rm orgpki.RootMessage
