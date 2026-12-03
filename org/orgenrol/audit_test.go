@@ -354,7 +354,9 @@ func shippedWithin(t *testing.T, f *fleet, local string, d time.Duration) {
 func TestKeeperShipsABacklogPostAfterPost(t *testing.T) {
 	f := newFleet(t)
 	n, local, _ := backlog(t, f, shipMax+shipMax/2)
-	keep(t, f.ctx, f.keeper())
+	k := f.keeper()
+	k.shipEvery = 0 // ShipEvery, the bound below: the other tests' keeper posts 50 ms apart
+	keep(t, f.ctx, k)
 	shippedWithin(t, f, local, orgaudit.ShipEvery-5*time.Second)
 	if v := f.audit(t, f.clk.Now()); len(v.Sessions) != n || v.Findings != nil {
 		t.Fatalf("the issuer holds %d of %d sessions, findings %q", len(v.Sessions), n, findings(v))

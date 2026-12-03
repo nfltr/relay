@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"os"
@@ -66,6 +67,26 @@ type relay struct {
 	// statuses: the relay's copy of each organisation's signed status
 	// (copyRelay.PutOrgStatus).
 	statuses map[string][]byte
+	// max, when set, is the most envelopes a mailbox holds (the relay
+	// server's mailbox.MaxQueued: an append past it is refused
+	// ReasonMailboxFull); now, when set, is the clock an envelope's TTL
+	// runs on (expires). As the relay server's appendTx: the expired go
+	// first, then a ReplaceKey's, then the count.
+	max     int
+	now     func() time.Time
+	expires map[string]time.Time
+}
+
+// expire drops box's envelopes past their TTL (r.mu held).
+func (r *relay) expire(box string) {
+	if r.now == nil {
+		return
+	}
+	at := r.now()
+	r.boxes[box] = slices.DeleteFunc(r.boxes[box], func(e mailboxclient.Envelope) bool {
+		x, ok := r.expires[fmt.Sprint(box, "\x00", e.Seq)]
+		return ok && !x.After(at)
+	})
 }
 
 func newRelay() *relay {
@@ -98,7 +119,18 @@ func (r *relay) Append(_ context.Context, box string, payload []byte, o mailboxc
 	if o.ReplaceKey != "" {
 		r.boxes[box] = slices.DeleteFunc(r.boxes[box], func(e mailboxclient.Envelope) bool { return e.ReplaceKey == o.ReplaceKey })
 	}
+	r.expire(box)
+	if r.max > 0 && len(r.boxes[box]) >= r.max {
+		delete(r.keys, box+"\x00"+o.IdempotencyKey)
+		return mailboxclient.Appended{}, &mailboxclient.Error{HTTPStatus: 429, Reason: mailboxclient.ReasonMailboxFull, Message: fmt.Sprintf("mailbox %s is full (%d envelopes)", box, r.max)}
+	}
 	r.seq[box]++
+	if r.now != nil && o.TTL > 0 {
+		if r.expires == nil {
+			r.expires = map[string]time.Time{}
+		}
+		r.expires[fmt.Sprint(box, "\x00", r.seq[box])] = r.now().Add(o.TTL)
+	}
 	r.boxes[box] = append(r.boxes[box], mailboxclient.Envelope{Seq: r.seq[box], ReplaceKey: o.ReplaceKey, Sender: r.from, Payload: payload})
 	close(r.wake)
 	r.wake = make(chan struct{})
@@ -118,6 +150,7 @@ func (r *relay) Pull(ctx context.Context, box string, after uint64, _ int, wait 
 			r.mu.Unlock()
 			return nil, "", errDeaf
 		}
+		r.expire(box)
 		var out []mailboxclient.Envelope
 		if !(r.withhold != nil && r.withhold(box) && after > 0) {
 			for _, e := range r.boxes[box] {
@@ -258,6 +291,8 @@ type fleet struct {
 	log  *orglog.Log // the machine's member log (holdLog); nil: none
 	// wrap, when set, is the relay as the issuer sees it.
 	wrap func(Mailbox) Mailbox
+	// logger, when set, is the issuer's (quiet when not).
+	logger *slog.Logger
 }
 
 // mailbox is the relay as the fleet's issuer and keeper use it.
@@ -288,7 +323,7 @@ func newFleetWith(t *testing.T, prep func(*fleet)) *fleet {
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		_ = Service{Mailbox: f.mailbox(), Dir: f.org.dir, Logger: quiet(), Now: clk.Now, Wait: cmp.Or(f.wait, 50*time.Millisecond), MachineOf: f.machineOf}.Run(ctx)
+		_ = Service{Mailbox: f.mailbox(), Dir: f.org.dir, Logger: cmp.Or(f.logger, quiet()), Now: clk.Now, Wait: cmp.Or(f.wait, 50*time.Millisecond), MachineOf: f.machineOf}.Run(ctx)
 	}()
 	t.Cleanup(func() { cancel(); <-done })
 	var err error
@@ -313,7 +348,7 @@ func newFleetWith(t *testing.T, prep func(*fleet)) *fleet {
 const hang = retryWait / 2
 
 func (f *fleet) keeper() Keeper {
-	return Keeper{Mailbox: f.mailbox(), Machine: f.m, Logger: quiet(), Now: f.clk.Now, AnswerWait: hang, RetryWait: 10 * time.Millisecond, FollowEvery: 100 * time.Millisecond}
+	return Keeper{Mailbox: f.mailbox(), Machine: f.m, Logger: quiet(), Now: f.clk.Now, AnswerWait: hang, RetryWait: 10 * time.Millisecond, FollowEvery: 100 * time.Millisecond, shipEvery: 50 * time.Millisecond}
 }
 
 // keep runs k until the test (or ctx) ends, joined before TempDir's
