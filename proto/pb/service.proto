@@ -304,6 +304,14 @@ message TCPData {
   // A relay that does not know the field refuses the open (an empty
   // agent_id: INVALID_ARGUMENT).
   string name = 15;
+  // org, on a client's open, is the id of an organisation of another
+  // relay account (orgpki.OrgID, "o-..."): the relay resolves name's
+  // <where> as a machine of the account that organisation is bound to,
+  // and admits the open only while that organisation's status grants the
+  // caller's own organisation that machine. Empty: the caller's account,
+  // as before. A relay that does not know the field resolves the name in
+  // the caller's account (no such machine there: refused).
+  string org = 16;
 }
 
 // ---------------------------------------------------------------------------

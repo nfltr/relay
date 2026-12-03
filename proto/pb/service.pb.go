@@ -993,7 +993,15 @@ type TCPData struct {
 	// TLS form it negotiates, never by the relay's choice (BIND:org.open).
 	// A relay that does not know the field refuses the open (an empty
 	// agent_id: INVALID_ARGUMENT).
-	Name          string `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
+	Name string `protobuf:"bytes,15,opt,name=name,proto3" json:"name,omitempty"`
+	// org, on a client's open, is the id of an organisation of another
+	// relay account (orgpki.OrgID, "o-..."): the relay resolves name's
+	// <where> as a machine of the account that organisation is bound to,
+	// and admits the open only while that organisation's status grants the
+	// caller's own organisation that machine. Empty: the caller's account,
+	// as before. A relay that does not know the field resolves the name in
+	// the caller's account (no such machine there: refused).
+	Org           string `protobuf:"bytes,16,opt,name=org,proto3" json:"org,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1133,6 +1141,13 @@ func (x *TCPData) GetName() string {
 	return ""
 }
 
+func (x *TCPData) GetOrg() string {
+	if x != nil {
+		return x.Org
+	}
+	return ""
+}
+
 var File_service_proto protoreflect.FileDescriptor
 
 const file_service_proto_rawDesc = "" +
@@ -1217,7 +1232,7 @@ const file_service_proto_rawDesc = "" +
 	"\vstatus_code\x18\a \x01(\x05R\n" +
 	"statusCode\x12#\n" +
 	"\rstatus_detail\x18\b \x01(\tR\fstatusDetail\x12\"\n" +
-	"\fcontinuation\x18\t \x01(\bR\fcontinuation\"\x98\x03\n" +
+	"\fcontinuation\x18\t \x01(\bR\fcontinuation\"\xaa\x03\n" +
 	"\aTCPData\x12\x1d\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tR\tsessionId\x12\x19\n" +
@@ -1237,7 +1252,8 @@ const file_service_proto_rawDesc = "" +
 	"\x06caller\x18\f \x01(\v2\x1e.nfltr.relay.v1.CallerIdentityR\x06caller\x12\x18\n" +
 	"\aexclude\x18\r \x03(\tR\aexclude\x12\x17\n" +
 	"\anf1_rid\x18\x0e \x01(\fR\x06nf1Rid\x12\x12\n" +
-	"\x04name\x18\x0f \x01(\tR\x04name*S\n" +
+	"\x04name\x18\x0f \x01(\tR\x04name\x12\x10\n" +
+	"\x03org\x18\x10 \x01(\tR\x03org*S\n" +
 	"\x04Move\x12\x14\n" +
 	"\x10MOVE_UNSPECIFIED\x10\x00\x12\x12\n" +
 	"\x0eMOVE_RECONNECT\x10\x01\x12\x12\n" +

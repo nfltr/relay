@@ -80,11 +80,15 @@ func OpenHeader(open *pb.TCPData) ([]byte, error) {
 }
 
 // ParseOpenHeader reads a session's header (OpenHeader): a TCPData whose
-// exclude list OpenHeader would accept.
+// exclude list OpenHeader would accept, and whose org (pb.TCPData.Org) is
+// empty or one lowercase DNS label.
 func ParseOpenHeader(header []byte) (*pb.TCPData, error) {
 	f := &pb.TCPData{}
 	if err := proto.Unmarshal(header, f); err != nil {
 		return f, err
+	}
+	if o := f.GetOrg(); o != "" && !agentservices.ValidLabel(o) {
+		return f, fmt.Errorf("dataplane: org: %q is no organisation id", o)
 	}
 	return f, checkExclude(f.GetExclude())
 }
