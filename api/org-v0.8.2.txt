@@ -1,11 +1,4 @@
 Compatible changes:
-- ./orgmachine.(*Machine).RulesStale: added
-- ./orgenrol.AwaitKeyOffer: added
-- ./orgenrol.OfferKey: added
 - ./orgmachine/orgmachinetest.(*Org).PublishStatus: added
-- ./orgpki.Answer.KeyOffer: added
 - ./orgpki.GrantEntry.Req: added
-- ./orgpki.KeyOffer: added
-- ./orgpki.KeyOfferID: added
-- ./orgpki.KeyOfferMAC: added
-- ./orgpki.Request.KeyOffer: added
+- ./orgmachine.(*Machine).RulesStale: added
