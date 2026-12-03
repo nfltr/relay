@@ -124,7 +124,7 @@ func Transport(pin string) http.RoundTripper {
 // browser reaches (share links, the site, approval pages) never uses it.
 func RequireHybrid(cfg *tls.Config) *tls.Config {
 	if cfg == nil {
-		cfg = &tls.Config{}
+		cfg = &tls.Config{MinVersion: tls.VersionTLS13}
 	}
 	cfg.MinVersion = tls.VersionTLS13
 	cfg.CurvePreferences = []tls.CurveID{tls.X25519MLKEM768}
