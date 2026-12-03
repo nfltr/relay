@@ -288,14 +288,14 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 		return GrantAnswer{}, i.refuse(refusal, why)
 	}
 	i.grants.init()
-	if passkey { // an approver key only reduces access: no admin, never the owner (nfltr docs/design/phone-approve.md)
+	if passkey { // an approver key answers as its person, a named approver: no admin, never the owner (nfltr docs/design/phone-approve.md)
 		switch a.Act {
-		case GrantDeny:
+		case GrantApprove, GrantDeny:
 			return i.grantAnswer(a, r, name, person, false, false, now)
 		case GrantRevoke:
 			return i.grantRevoke(a, person, false, false, now)
 		}
-		return GrantAnswer{}, i.refuse(refusal, "a passkey denies or revokes; it approves nothing yet and requests nothing")
+		return GrantAnswer{}, i.refuse(refusal, "a passkey approves, denies or revokes; it requests nothing")
 	}
 	switch a.Act {
 	case GrantAsk:

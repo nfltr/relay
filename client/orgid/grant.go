@@ -306,10 +306,19 @@ func requestOf(sa SignedAct, a GrantAct, leaf *x509.Certificate) (string, error)
 	return r.Who, nil
 }
 
-// approver is the person the member log binds to the machine key (key) that
-// signed sa (BIND:rh.apprmember); an act with no machine certificate is
-// none. Callers hold mu.
+// approver is the person the member log binds to the key (key) that
+// signed sa (BIND:rh.apprmember): a machine key, or an approver key by
+// its passkey (VerifyPasskeyAct; nfltr spec/phoneapprove RootChained,
+// which is never an admin's: ApprovesAny); an act with neither is none.
+// Callers hold mu.
 func (v *Verifier) approver(sa SignedAct) (person, key string, err error) {
+	if sa.Passkey != nil {
+		k, err := VerifyPasskeyAct(v.log.State(), sa)
+		if err != nil {
+			return "", "", fmt.Errorf("the approval's signer: %w", err)
+		}
+		return k.Person, k.Key, nil
+	}
 	ac, err := x509.ParseCertificate(sa.Cert)
 	if err != nil {
 		return "", "", fmt.Errorf("the approval's signer: %w", err)
