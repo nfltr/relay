@@ -37,10 +37,11 @@ func TestCrossDialCarriesTheOrganisationOfTheHeldGrant(t *testing.T) {
 		t    Target
 		want string
 	}{
-		{Target{Kind: NameTarget, Where: "web", Service: "pg"}, cust.orgID}, // the grant's machine and service
-		{Target{Kind: NameTarget, Where: "web", Service: "echo"}, ""},       // another service: no grant, a bare name
-		{Target{Kind: NameTarget, Where: "eve", Service: "pg"}, ""},         // another machine
-		{Target{Kind: GroupTarget, Group: "web", Service: "pg"}, ""},        // a group: a grant names one machine
+		{Target{Kind: NameTarget, Where: "web", Service: "pg"}, cust.orgID},           // the grant's machine and service
+		{Target{Kind: NameTarget, Where: "web", Service: "echo"}, ""},                 // another service: no grant, a bare name
+		{Target{Kind: NameTarget, Where: "eve", Service: "pg"}, ""},                   // another machine
+		{Target{Kind: GroupTarget, Group: "web", Service: "pg"}, ""},                  // a group: a grant names one machine
+		{Target{Kind: MachineTarget, Machine: "web", Agent: "pg", Service: "pg"}, ""}, // an agent this machine listed: its own account's
 	} {
 		for len(r.opens) > 0 { // an earlier dial's later opens
 			<-r.opens

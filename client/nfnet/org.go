@@ -165,6 +165,9 @@ func crossWhere(t Target) string {
 // CrossDialNamesOrg: a bare name is never another account's).
 func crossOrgOf(org *orgid.Identity, t Target) string {
 	where := crossWhere(t)
+	if named := t.Kind == NameTarget; !named {
+		where = "" // an agent's id is of this machine's own listing: its own account's
+	}
 	if org == nil || where == "" {
 		return ""
 	}
