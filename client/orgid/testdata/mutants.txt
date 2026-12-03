@@ -153,3 +153,4 @@ rules-stale-unnamed | policy.go | 		return time.Time{}, Rule{}, fmt.Errorf("%s (
 xorg-foreign-every-verifier | verify.go | 	if !v.foreign { // another organisation's machine: its log is not this machine's to read (Foreign) | 	if false { | TestForeignVerifierChecksWithoutTheMemberLog
 xorg-cross-any-issuer | crossdial.go | 	_, err := ver.verify(issuer, nil, "", time.Now()) | 	_, err := [][]*x509.Certificate(nil), error(nil) | TestTakeCrossOrgFromTheAnswer
 xorg-cross-unsigned-grant | crossdial.go | 	grants = slices.DeleteFunc(slices.Clone(grants), func(g *x509.Certificate) bool { return g.CheckSignatureFrom(issuer) != nil }) | 	grants = slices.Clone(grants) | TestTakeCrossOrgFromTheAnswer
+xorg-cross-revoked-presented | crossdial.go | 	return crl != nil && crl.revoked[c.SerialNumber.String()] | 	return crl != nil && false | TestCrossGrantRevokedOnTheCRLIsNotPresented

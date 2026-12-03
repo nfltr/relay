@@ -256,6 +256,9 @@ type GrantAnswer struct {
 	// for an approval, the grant signed (DER).
 	VID  string `json:"vid,omitempty"`
 	Cert []byte `json:"cert,omitempty"`
+	// Denied: the act denied Request (the issuer's service tells another
+	// organisation its request's denial: orgenrol CrossDenied).
+	Denied bool `json:"denied,omitempty"`
 }
 
 // ApplyGrant applies a signed grant act (Grant.tla Request, Sign, Deny,
@@ -444,7 +447,7 @@ func (i *Issuer) grantAnswer(a GrantAct, r GrantRequest, name, person string, ow
 			return GrantAnswer{}, err
 		}
 		grantLine(map[string]any{"ev": "deny", "o": i.orgID, "id": a.ID, "by": person, "t": now.Unix()})
-		return GrantAnswer{Request: a.ID}, nil
+		return GrantAnswer{Request: a.ID, VID: req.VID, Denied: true}, nil
 	}
 	if err := i.unexpired(now); err != nil {
 		return GrantAnswer{}, err

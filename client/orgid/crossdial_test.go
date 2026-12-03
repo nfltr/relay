@@ -77,3 +77,37 @@ func TestTakeCrossOrgFromTheAnswer(t *testing.T) {
 		t.Errorf("a bare name with no grant is %s's, not this organisation's", got)
 	}
 }
+
+// A grant the customer revoked is on its CRL, which the vendor's machine
+// holds: its session presents the grant still in force, not the revoked
+// one that ends later (before: the latest-ending grant was presented, so
+// after a revoke a new, shorter grant was never used until the revoked
+// one's end), and a service whose only grant is revoked is not held.
+func TestCrossGrantRevokedOnTheCRLIsNotPresented(t *testing.T) {
+	c, v := newTestOrg(t, t0), newTestOrg(t, time.Now().Add(-time.Hour))
+	dir := t.TempDir()
+	eng := v.enrolDir(t, dir, "eng-1", time.Now().Add(-time.Minute))
+	m := load(t, dir)
+	ver, err := NewVerifier(c.root, c.rec, Fingerprint(c.root), Fingerprint(c.rec))
+	check(t, err)
+	ver.Foreign()
+	now := time.Now()
+	long := c.grantCert(t, eng, "person:eng@vendor.example", "machine:db-1", "pg", now.Add(time.Hour), nil)
+	short := c.grantCert(t, eng, "person:eng@vendor.example", "machine:db-1", "pg", now.Add(time.Minute), nil)
+	only := c.grantCert(t, eng, "person:eng@vendor.example", "machine:db-2", "pg", now.Add(time.Hour), nil)
+	c.revoke(long)
+	c.revoke(only)
+	check(t, ver.TakeCRL(c.crl(t, now), c.iss, now))
+	check(t, m.TakeCrossOrg(c.orgID, ver, c.iss, []*x509.Certificate{long, short, only}))
+	cert, err := m.CrossClientTLS(c.orgID, "db-1", "pg", nil).GetClientCertificate(nil)
+	check(t, err)
+	if n := len(cert.Certificate); n < 2 || string(cert.Certificate[n-2]) != string(short.Raw) {
+		t.Error("the session presents the revoked grant, not the one in force")
+	}
+	if got := m.CrossFor("db-2", "pg", now); got != "" {
+		t.Errorf("a service whose only grant is revoked is held for %s", got)
+	}
+	if held := m.CrossHeld(now); len(held) != 1 || held[0].Where != "db-1" || !held[0].Until.Equal(short.NotAfter) {
+		t.Errorf("the services held: %+v, want db-1/pg until the unrevoked grant's end", held)
+	}
+}

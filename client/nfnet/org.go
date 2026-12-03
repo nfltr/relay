@@ -35,7 +35,7 @@ func (c *Conn) orgSession(d *Dialer, ls net.Conn, t Target, org *orgid.Identity,
 	type doner interface{ Done() <-chan struct{} }
 	raw, done := ls, ls.(doner).Done()
 	run = func() {}
-	if direct != DirectOff {
+	if direct = sessionDirect(org, t, direct); direct != DirectOff {
 		if dc, err := d.orgDirect(org); err != nil {
 			c.onPath(agent.PathEvent{Path: agent.PathRelayed, Reason: "no_socket"})
 		} else {
@@ -170,6 +170,20 @@ func crossOrgOf(org *orgid.Identity, t Target) string {
 		return ""
 	}
 	return org.CrossFor(where, t.Service, time.Now())
+}
+
+// sessionDirect is the direct mode of a session to t asked with direct:
+// DirectOff for a session into another account (crossOrgOf). The relay
+// opens the direct paths' control session and a lost path's re-attach by
+// the agent's id, which it gives no other account, so such a session was
+// never direct, and after a cut (the customer's revoke: the relay resets
+// it) its client waited out the detach bound, 30 s, on re-attaches the
+// relay refuses. Unframed, its stream's end is its end.
+func sessionDirect(org *orgid.Identity, t Target, direct DirectMode) DirectMode {
+	if crossOrgOf(org, t) != "" {
+		return DirectOff
+	}
+	return direct
 }
 
 // crossTLS is orgTLS of a session to machine where of the customer's

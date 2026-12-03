@@ -45,6 +45,19 @@ type crossOrg struct {
 	grants []*x509.Certificate
 }
 
+// revoked reports whether grant c is on the CRL of co's issuer that co's
+// verifier holds (the customer's revoke of a grant puts its serial
+// there until the grant's end: org/orgpki grantSerials).
+func (co crossOrg) revoked(c *x509.Certificate) bool {
+	if co.ver == nil || co.issuer == nil {
+		return false
+	}
+	co.ver.mu.Lock()
+	defer co.ver.mu.Unlock()
+	crl := co.ver.crls[KeyFingerprint(co.issuer.PublicKey)]
+	return crl != nil && crl.revoked[c.SerialNumber.String()]
+}
+
 // TakeCrossOrg holds org, a customer's organisation: ver its verifier
 // (org/orgenrol TrustOrg, under the root org's id names), issuer its
 // issuer's certificate and grants the grants that issuer signed for this
@@ -104,8 +117,9 @@ type CrossHeld struct {
 // holds a grant for (TakeCrossOrg) that is unexpired at now, ordered by
 // organisation, machine and service: what a listing of this machine's
 // dial names adds to its own account's (the relay lists nothing across
-// accounts). A grant is held until its end; the customer's revoke shows
-// only as its machine's refusal.
+// accounts). A grant is held until its end or until the customer's CRL
+// this machine holds lists it; a revoke newer than that CRL shows only as
+// the customer's machine's refusal.
 func (m *Identity) CrossHeld(now time.Time) []CrossHeld {
 	cert, err := m.Certificate()
 	if err != nil || cert == nil || cert.Leaf == nil {
@@ -118,7 +132,7 @@ func (m *Identity) CrossHeld(now time.Time) []CrossHeld {
 		for _, c := range m.cross[org].grants {
 			g, ok := GrantOf(c)
 			where, machine := strings.CutPrefix(g.Where, KindMachine+":")
-			if !ok || !machine || !now.Before(c.NotAfter) || !bytes.Equal(c.RawSubjectPublicKeyInfo, cert.Leaf.RawSubjectPublicKeyInfo) {
+			if !ok || !machine || !now.Before(c.NotAfter) || !bytes.Equal(c.RawSubjectPublicKeyInfo, cert.Leaf.RawSubjectPublicKeyInfo) || m.cross[org].revoked(c) {
 				continue
 			}
 			if i := slices.IndexFunc(out, func(h CrossHeld) bool { return h.Org == org && h.Where == where && h.Service == g.Service }); i >= 0 {
@@ -136,14 +150,14 @@ func (m *Identity) CrossHeld(now time.Time) []CrossHeld {
 	return out
 }
 
-// crossGrantFor is co's newest grant for leaf's key to service at where,
-// unexpired at now.
+// crossGrantFor is co's latest-ending grant for leaf's key to service at
+// where, unexpired at now and not on the customer's CRL held.
 func crossGrantFor(co crossOrg, leaf *x509.Certificate, where, service string, now time.Time) *x509.Certificate {
 	var best *x509.Certificate
 	for _, c := range co.grants {
 		g, ok := GrantOf(c)
 		if !ok || g.Service != service || g.Where != KindMachine+":"+where || !now.Before(c.NotAfter) ||
-			!bytes.Equal(c.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) {
+			!bytes.Equal(c.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo) || co.revoked(c) {
 			continue
 		}
 		if best == nil || c.NotAfter.After(best.NotAfter) {

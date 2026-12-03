@@ -109,3 +109,28 @@ func CrossGrants(ctx context.Context, mb Mailbox, orgID, vendorID string) (issue
 		}
 	}
 }
+
+// CrossDenied are the ids of organisation vendorID's requests that
+// orgID's approvers denied, as orgID's issuer's answers to vendorID still
+// hold them (an answer is kept an hour): what tells a vendor's machine
+// that a request of its organisation will get no grant. None is no error.
+func CrossDenied(ctx context.Context, mb Mailbox, orgID, vendorID string) ([]string, error) {
+	var ids []string
+	var cursor uint64
+	for {
+		envs, _, err := member(mb).Pull(ctx, orgpki.VendorAnswersMailbox(orgID, vendorID), cursor, 0, 0)
+		if err != nil {
+			return nil, fmt.Errorf("organisation %s's answers to organisation %s: %w", orgID, vendorID, err)
+		}
+		if len(envs) == 0 {
+			return ids, nil
+		}
+		for _, e := range envs {
+			cursor = e.Seq
+			var a orgpki.Answer
+			if json.Unmarshal(e.Payload, &a) == nil && a.Grant != nil && a.Grant.Denied && a.Grant.Request != "" {
+				ids = append(ids, a.Grant.Request)
+			}
+		}
+	}
+}

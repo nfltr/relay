@@ -227,3 +227,4 @@ enrol-unauthenticated | wire.go | 	return o.Valid() && hmac.Equal(o.MAC, KeyOffe
 # One vendor organisation's open requests are bounded (relay-server
 # spec/Reach.tla RequestsBoundedPerOrg, mutant xorg-no-per-org-cap).
 xorg-no-per-org-cap | crossgrant.go | 	case own >= MaxCrossRequestsPerOrg: | 	case false: | TestCrossGrantRefusals
+xorg-deny-no-vendor | grant.go | 		return GrantAnswer{Request: a.ID, VID: req.VID, Denied: true}, nil | 		return GrantAnswer{Request: a.ID, Denied: true}, nil | TestCrossDenialNamesTheVendor
