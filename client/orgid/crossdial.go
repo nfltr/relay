@@ -14,11 +14,13 @@ package orgid
 
 import (
 	"bytes"
+	"cmp"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -89,6 +91,49 @@ func (m *Identity) CrossFor(where, service string, now time.Time) string {
 		}
 	}
 	return ""
+}
+
+// CrossHeld is one service of another organisation's machine this
+// machine holds a grant for.
+type CrossHeld struct {
+	Org, Where, Service string
+	Until               time.Time // the newest such grant's end
+}
+
+// CrossHeld are the services of customers' machines this machine's key
+// holds a grant for (TakeCrossOrg) that is unexpired at now, ordered by
+// organisation, machine and service: what a listing of this machine's
+// dial names adds to its own account's (the relay lists nothing across
+// accounts). A grant is held until its end; the customer's revoke shows
+// only as its machine's refusal.
+func (m *Identity) CrossHeld(now time.Time) []CrossHeld {
+	cert, err := m.Certificate()
+	if err != nil || cert == nil || cert.Leaf == nil {
+		return nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []CrossHeld
+	for _, org := range slices.Sorted(maps.Keys(m.cross)) {
+		for _, c := range m.cross[org].grants {
+			g, ok := GrantOf(c)
+			where, machine := strings.CutPrefix(g.Where, KindMachine+":")
+			if !ok || !machine || !now.Before(c.NotAfter) || !bytes.Equal(c.RawSubjectPublicKeyInfo, cert.Leaf.RawSubjectPublicKeyInfo) {
+				continue
+			}
+			if i := slices.IndexFunc(out, func(h CrossHeld) bool { return h.Org == org && h.Where == where && h.Service == g.Service }); i >= 0 {
+				if c.NotAfter.After(out[i].Until) {
+					out[i].Until = c.NotAfter
+				}
+				continue
+			}
+			out = append(out, CrossHeld{Org: org, Where: where, Service: g.Service, Until: c.NotAfter})
+		}
+	}
+	slices.SortFunc(out, func(a, b CrossHeld) int {
+		return cmp.Or(strings.Compare(a.Org, b.Org), strings.Compare(a.Where, b.Where), strings.Compare(a.Service, b.Service))
+	})
+	return out
 }
 
 // crossGrantFor is co's newest grant for leaf's key to service at where,

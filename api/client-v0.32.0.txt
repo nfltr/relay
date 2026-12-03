@@ -1,4 +1,6 @@
 Incompatible changes:
 - ./orgid.(*Identity).TakeCrossOrg: changed from func(string, *Verifier, []byte) error to func(string, *Verifier, *crypto/x509.Certificate, []*crypto/x509.Certificate) error
 Compatible changes:
+- ./orgid.(*Identity).CrossHeld: added
 - ./orgid.(*Verifier).Foreign: added
+- ./orgid.CrossHeld: added

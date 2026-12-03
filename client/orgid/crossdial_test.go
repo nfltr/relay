@@ -67,6 +67,12 @@ func TestTakeCrossOrgFromTheAnswer(t *testing.T) {
 	if got := m.CrossFor("db-2", "pg", time.Now()); got != "" {
 		t.Errorf("a grant the customer's issuer did not sign is held for %s", got)
 	}
+	if held := m.CrossHeld(time.Now()); len(held) != 1 || held[0].Org != c.orgID || held[0].Where != "db-1" || held[0].Service != "pg" || !held[0].Until.Equal(g.NotAfter) {
+		t.Errorf("the services held: %+v, want db-1/pg of %s until the grant's end", held, c.orgID)
+	}
+	if held := m.CrossHeld(until.Add(time.Second)); len(held) != 0 {
+		t.Errorf("an ended grant is still held: %+v", held)
+	}
 	if got := m.CrossFor("web-1", "pg", time.Now()); got != "" {
 		t.Errorf("a bare name with no grant is %s's, not this organisation's", got)
 	}
