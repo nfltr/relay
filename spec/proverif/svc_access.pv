@@ -1,9 +1,8 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   svc_access.pv: service-level access (nfltr
-   docs/decisions/service-access-2026-11-25.md; identity to the app is code
-   since lane SA2, client/agent/org_identity.go; rules and grants are a
+   svc_access.pv: service-level access (identity to the app is code,
+   client/agent/org_identity.go; rules and grants are a
    design; their state machine is spec/grant/Grant.tla). spec/proverif/README.md.
 
    The attacker owns the relay and is a member of the organisation
@@ -32,7 +31,7 @@
    Replays of approvals (one grant per request) and the expiry and revoke
    bounds are Grant.tla's: they need the issuer's and agent's state.
 
-   Bindings (make spec-bindings, rows the code lane adds):
+   Bindings (make spec-bindings, rows the code adds):
      BIND:svc.grantsig   the agent takes a grant only under the issuer key (checksign(g, pk(kiss)))
      BIND:svc.grantwho   ... naming the session's certified principal (=p)
      BIND:svc.grantsvc   ... and the service the session opened (=s)
@@ -44,7 +43,7 @@
      BIND:svc.aud        an app takes an assertion only for its own service
      BIND:svc.auditsig   the issuer takes an audit record of machine m only under m's certified key
 
-   Audit (lane SA5, client/orgaudit): the serving agent signs a record of
+   Audit (client/orgaudit): the serving agent signs a record of
    each session it admitted with its machine key; the issuer takes a
    record as machine m's only under the key m's certificate (the issuer's
    own) certifies, the machine the record names being that certificate's.

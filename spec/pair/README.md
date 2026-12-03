@@ -3,13 +3,12 @@
 A machine holds two pairs of files, each a key and the certificate of that
 key: the organisation identity (`org/machine/machine.key` +
 `machine.pem`, written by `org/orgmachine` on a join and every renewal) and
-the relay credential (`machine.key` + `machine.json`, written by nfltr's
-`nfltr config login` through `machinecert.SavePair`). Each file is replaced
+the relay credential (`machine.key` + `machine.json`, written by `nfltr config login` through `machinecert.SavePair`). Each file is replaced
 by one rename, so a writer that died between the key and the certificate
 (CERTPAIR's writer: the key, then the certificate) left a key the
 certificate does not certify, and the machine needed `nfltr config login` /
-`nfltr org join` again. Lane CERTATOMIC makes the replacement write-ahead
-(`client/pairfile`, nfltr `docs/decisions/machine-pair-atomic-2026-11-20.md`):
+`nfltr org join` again. The replacement is now write-ahead
+(`client/pairfile`):
 the new key goes beside the old one (`machine.key.next`), then the
 certificate, then the new key is renamed over the old; a reader takes
 whichever of the two keys the certificate certifies, and the next writer

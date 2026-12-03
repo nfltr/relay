@@ -43,7 +43,7 @@ type testOrg struct {
 	dirs    []string
 	ids     []*orgid.Identity
 	certs   map[string]*x509.Certificate
-	log     *orglog.Log // the member log the root signs every machine into (lane RH3: no log, no admission)
+	log     *orglog.Log // the member log the root signs every machine into (no log, no admission)
 }
 
 // must is v, or a panic (a broken fixture) for err.
@@ -136,7 +136,7 @@ func (o *testOrg) machine(t *testing.T, name string, groups ...string) *orgid.Id
 		}
 		ok(os.WriteFile(filepath.Join(d, orgid.LogFile), write, 0o600))
 	}
-	// the root's checkpoint of the log (lane CHECKPOINT: a machine with none admits no one)
+	// the root's checkpoint of the log (a machine with none admits no one)
 	cp := must(orglog.SignCheckpoint(o.rootKey, orglog.NewCheckpoint(o.log, nil, now.Add(-time.Hour).Truncate(time.Second))))
 	for _, d := range o.dirs {
 		ok(os.WriteFile(filepath.Join(d, orgid.CheckpointFile), cp, 0o600))

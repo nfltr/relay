@@ -3,13 +3,12 @@
 
 package orgaudit
 
-// A machine's audit log in its directory (nfltr
-// docs/decisions/service-access-2026-11-25.md "SA5"): every organisation
-// session a process of the machine serves is two lines of LogFile, its
-// open and its close, under one file lock for every process of the
-// machine, so the machine has one sequence. Both serving identities write
-// it: relay org orgmachine.Machine (nfltr's) and client/orgid.Identity
-// (the SDK's); relay org orgenrol's keeper ships it to the issuer.
+// A machine's audit log in its directory: every organisation session a
+// process of the machine serves is two lines of LogFile, its open and its
+// close, under one file lock for every process of the machine, so the
+// machine has one sequence. Both serving identities write it: relay org
+// orgmachine.Machine (nfltr's) and client/orgid.Identity (the SDK's);
+// relay org orgenrol's keeper ships it to the issuer.
 //
 // A killed process's sessions are closed by the machine's next process
 // (CloseLost), and the file is rotated past what the issuer holds
@@ -331,7 +330,7 @@ func Last(dir string) ([]byte, error) {
 // Reserve lists a session id in the owner file now, a spare for the next
 // session Audit opens (AuditLog.tla Intent ahead of its session): that
 // session's open waits for its open line only, not the owner file's
-// fsyncs too (lane CATSPEED; guard BenchmarkAuditOpen,
+// fsyncs too (guard BenchmarkAuditOpen,
 // TestAuditTakesTheSpare). One spare at a time; a spare no session took
 // is a listed id with no open line, which recovery passes (W_IntentOnly).
 // A serving agent calls it at its start (agent.AuditReserver); each
@@ -430,7 +429,7 @@ func appendLine(f *os.File, r Record, cert *x509.Certificate, key ed25519.Privat
 		return 0, err
 	}
 	// A torn last line is cut; a whole log is not touched (a truncate to
-	// its own size is still a metadata write to the disk; lane CATOPEN3).
+	// its own size is still a metadata write to the disk).
 	if fi, err := f.Stat(); err != nil {
 		return 0, err
 	} else if end < fi.Size() {

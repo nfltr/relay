@@ -15,8 +15,7 @@ import (
 )
 
 // TrustOrg is Trust of another organisation by its id alone (a vendor's
-// engineer reaching a customer's machine on a cross-organisation grant;
-// nfltr docs/decisions/vendor-access-2026-11-30.md): the id is the hash of
+// engineer reaching a customer's machine on a cross-organisation grant): the id is the hash of
 // the organisation's root key (orgpki.OrgID), so the root the relay holds
 // for it is taken only when it hashes to orgID, as an SSH host key is on
 // first use (RFC 4251 4.1). A rotated root is refused: its key no longer

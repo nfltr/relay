@@ -29,7 +29,7 @@ func renewerRuns() bool {
 // TestRunStopJoinsTheRenewer: the renewer runs while some caller holds it
 // (Run until its stop or its context's end), and the last holder's stop
 // returns only once the renewer has finished, mid-renewal included: nothing
-// of it renews or writes the machine's directory after (lane PINSCOPE: it
+// of it renews or writes the machine's directory after (it
 // was fire-and-forget, and nfltr's OrgRelay started it with a context that
 // never ends).
 func TestRunStopJoinsTheRenewer(t *testing.T) {

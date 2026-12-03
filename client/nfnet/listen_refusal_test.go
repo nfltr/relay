@@ -16,7 +16,7 @@ import (
 // A relay that registers no agent without an account (nf1.anon off)
 // refuses a registration with no credential as PermissionDenied with the
 // typed reason ERROR_REASON_UNAUTHENTICATED: Listen reports auth, not a
-// reset (nfltr lane SENDFIX).
+// reset.
 func TestListenRefusedUnauthenticatedIsAuth(t *testing.T) {
 	st, err := status.New(codes.PermissionDenied, "no credential").WithDetails(&errdetails.ErrorInfo{
 		Reason: relayv1.ErrorReason_ERROR_REASON_UNAUTHENTICATED.String(), Domain: "relay.nfltr.xyz"})

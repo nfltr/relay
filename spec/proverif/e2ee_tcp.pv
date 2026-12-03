@@ -2,12 +2,10 @@
    SPDX-License-Identifier: Apache-2.0
 
    e2ee_tcp.pv: end-to-end encrypted TCP sessions, organisation mode, the
-   only mode (lane ORG2; pins deleted by lane ORGCUT: nfltr
-   docs/decisions/org-enrolment-2026-11-09.md "Migration: a hard cut").
+   only mode (pins deleted).
    A tcp service in organisation mode (agent.Service.Org;
    Config.TCPE2EEOrg for a tunnel) ends TLS with its machine certificate,
-   issued under the organisation's root; a client names the machine (nfltr
-   dial web/pg, to: web/pg on a connect: mapping) and checks the chain and
+   issued under the organisation's root; a client names the machine dial web/pg, to: web/pg on a connect: mapping) and checks the chain and
    the name; the service admits a client certificate under the same root,
    in a group the root's access rules let use it (svc_access.pv query 4:
    the rule's signature; here the rule is fixed), neither expired nor on the issuer's
@@ -47,8 +45,7 @@
    the bytes it follows. crypto/tls reports both a close_notify and a raw
    end as io.EOF; tlsend.Conn tells them apart.
 
-   Direct paths (lane DIRECTPATH, a design: nfltr
-   docs/decisions/direct-paths-2026-11-11.md; no code yet). Once the
+   Direct paths (a design, no code yet). Once the
    session's TLS is up, its client may move the session's bytes (the same
    TLS records, under the same session key) to a direct QUIC connection
    to an address the relay hands it (a candidate, a QAD reply): whoever
@@ -60,8 +57,7 @@
    (tokC, tokS below). The agent binds a direct connection to a session
    only on that session's token. Queries 21-26; mutants direct-*.
 
-   Direct paths under a group dial (lane DIRECTGROUP: nfltr
-   docs/decisions/service-discovery-2026-11-12.md section 4 "Direct paths
+   Direct paths under a group dial "Direct paths
    under a group dial"): the group-dial client names no machine, so its
    direct check takes the name the session's certificate carries: the
    direct answer must name the machine whose agent holds the session, not
@@ -87,8 +83,7 @@
    token without the epoch: the replay attaches). Either way the bytes on
    a re-attached stream are the session's TLS records, secret (28): a
    replay is a denial only.
-   Services by name (lane SVCBIND: nfltr
-   docs/decisions/service-discovery-2026-11-12.md section 4). Web serves
+   Services by name. Web serves
    a second organisation service, vault (published under no group), and
    machine mal (group db, a live certificate, the relay's choice to route
    to) serves a pg published under ops, not db. A client offers one ALPN
@@ -108,8 +103,7 @@
      BIND:org.group       the group: in the certificate's OU (the client's check; the agent's own)
      BIND:org.publish     the agent serves <service>@<group> only for a service it publishes under group
 
-   The relay resolves the name at the open (lane CATOPEN3: nfltr
-   docs/decisions/cat-parity-2026-11-30.md "Design: the relay resolves the
+   The relay resolves the name at the open "Design: the relay resolves the
    name at the open"). The client looks nothing up: its open carries
    <where>/<service> as the user typed it, and the relay resolves where (a
    machine of the account by name, else a group of the organisation: its
@@ -125,8 +119,7 @@
    routing a dial of web/pg or db/pg to eve).
      BIND:org.open        the open names <where>/<service>; the client checks where by the negotiated form
 
-   Datagram services (lane UDP1: nfltr docs/decisions/nf1-udp-2026-11-14.md
-   section 3). A service has a kind, stream or datagram, and one name may
+   Datagram services: a service has a kind, stream or datagram, and one name may
    serve both (dns over tcp and udp): web serves pg as a stream and as a
    datagram service, each published under db. The ALPN carries the kind
    (nfltr-svc/ for a stream, nfltr-dg/ for a datagram service, both dial
@@ -559,7 +552,7 @@ query k: bitstring, r: bitstring; event(ClientCleanEnd(k, r)) ==> event(AgentEnd
 (* expect true *)
 query s: bitstring, m: bitstring; event(ServiceCleanEnd(s, m)) ==> event(ClientEnded(s, m)).
 (* 13. a clean end at the client was the target's: its reset reaches the
-   client as a reset (lane TCPRESET, mutant abort-as-close) *)
+   client as a reset (mutant abort-as-close) *)
 (* expect true *)
 query k: bitstring, r: bitstring; event(ClientCleanEnd(k, r)) ==> event(TargetEnded(k, r)).
 (* 14. the service's half close was the client's local application's clean
@@ -617,7 +610,7 @@ query attacker(attData).
 (* expect false *)
 query k: bitstring; event(AgentAttach(k, ep3)).
 
-(* Services by name (lane SVCBIND). 30. what the group-dial client sends
+(* Services by name. 30. what the group-dial client sends
    for pg@db reaches no one outside group db (mutant
    group-dial-no-group-check) *)
 (* expect true *)
@@ -641,7 +634,7 @@ query k: bitstring, r: bitstring; event(GClientRecv(k, r)).
 (* expect false *)
 query m: bitstring; event(Served(nameWeb, svcVault, m)).
 
-(* Direct paths under a group dial (lane DIRECTGROUP). 36. a direct
+(* Direct paths under a group dial. 36. a direct
    connection a client takes names the machine of its session: the relay
    cannot move a group dial's session to another instance (mutant
    group-direct-no-name-check with direct-no-token) *)
@@ -651,7 +644,7 @@ query k: bitstring, kd: bitstring, dn: bitstring, w: bitstring, g: bool; event(D
 (* expect false *)
 query k: bitstring, kd: bitstring, dn: bitstring, w: bitstring; event(DirectTaken(k, kd, dn, w, true)).
 
-(* Datagram services (lane UDP1). 38. a datagram a client sends on a
+(* Datagram services. 38. a datagram a client sends on a
    direct connection it took reaches only web's agent *)
 (* expect true *)
 query attacker(dgData).
@@ -674,7 +667,7 @@ query kd: bitstring, m: bitstring; event(ServedKind(kd, m)) ==> event(Dials(kd, 
 (* expect false *)
 query m: bitstring; event(ServedKind(kindDg, m)).
 
-(* The relay resolves the name at the open (lane CATOPEN3, BIND:org.open).
+(* The relay resolves the name at the open (org.open).
    44, 45. what a name-resolving client sends web/pg, db/pg stays secret:
    not eve's (mutants open-client-no-name-check, -no-group-check) *)
 (* expect true *)

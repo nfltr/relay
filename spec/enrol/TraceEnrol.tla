@@ -32,7 +32,7 @@
 (* outcome that a model mutant names is reported by that mutant's property; *)
 (* refusals for reasons outside the model (chain, name, group, other; log: *)
 (* the verifier's member log admits not the key or it holds none,          *)
-(* spec/rootheld MemberLog.tla, lane R98SPEC) are allowed. TraceDone is   *)
+(* spec/rootheld MemberLog.tla) are allowed. TraceDone is   *)
 (* violated when every line was read: accepted.                             *)
 EXTENDS Integers, Sequences, TLC, Json
 
@@ -65,7 +65,7 @@ InLog == <<E.o, E.from>> \in DOMAIN certs
 From == certs[<<E.o, E.from>>]
 IsRevoked(o, n) == <<o, n>> \in revoked
 \* Enrol.tla Renews: valid, or the name's newest within the grace
-\* (orgpki.RenewGrace, 90 days in seconds since lane SEAMLESS; a week before
+\* (orgpki.RenewGrace, 90 days in seconds; a week before
 \* it. TestTraceRenewGraceIsOrgpkis keeps the two equal.)
 RenewGrace == 7776000
 \* Or asked again (Enrol.tla Repeat): the name's newest was issued from
@@ -73,7 +73,7 @@ RenewGrace == 7776000
 NewestOf == certs[<<E.o, newest[<<E.o, From.n>>]>>]
 Repeated == "k" \in DOMAIN E /\ NewestOf.from = E.from /\ NewestOf.k = E.k /\ (NewestOf.exp > E.t \/ NewestOf.exp + RenewGrace > E.t)
 \* Or its key is the newest serial's (Enrol.tla NewestKey: the machine took
-\* one of a backlog's answers for its key; lane ORGRENEW 2026-11-27).
+\* one of a backlog's answers for its key).
 SameKey == From.k = NewestOf.k
 Renewable == From.exp > E.t \/ (From.exp + RenewGrace > E.t /\ <<E.o, From.n>> \in DOMAIN newest /\ (newest[<<E.o, From.n>>] = E.from \/ SameKey \/ Repeated))
 RenewOK == InLog /\ From.n = E.n /\ Renewable /\ ~IsRevoked(E.o, E.n)

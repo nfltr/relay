@@ -14,12 +14,11 @@ import (
 	"github.com/nfltr/relay/client/internal/dgtrace"
 )
 
-// sessionDatagrams is a framed session's direct datagrams (dgram.Direct,
-// nfltr docs/decisions/nf1-udp-2026-11-14.md "The direct path"): sent on
-// the session's current stream when that is a direct one; taken from a
-// direct stream only while it is still the session's current stream and
-// the session runs (pathswitch Current: nil once reset, so nothing reaches
-// a target after a revocation however late the cleanup:
+// sessionDatagrams is a framed session's direct datagrams (dgram.Direct):
+// sent on the session's current stream when that is a direct one; taken
+// from a direct stream only while it is still the session's current stream
+// and the session runs (pathswitch Current: nil once reset, so nothing
+// reaches a target after a revocation however late the cleanup:
 // direct-ignores-assoc), and at the client only once that stream's agent
 // token was checked (BIND:dgram.tag: the stream is bound to this session
 // by both tokens). The tag that picks the session on its connection is the

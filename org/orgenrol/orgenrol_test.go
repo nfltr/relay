@@ -299,7 +299,7 @@ func newFleetWith(t *testing.T, prep func(*fleet)) *fleet {
 	}
 	f.m, err = orgmachine.Open(f.dir)
 	check(t, err)
-	f.holdLog(t) // lane RH3: a machine holding no log admits no one, which would make every refusal below vacuous
+	f.holdLog(t) // A machine holding no log admits no one, which would make every refusal below vacuous
 	return f
 }
 
@@ -415,7 +415,7 @@ func TestRenewAsksAgainAfterALoss(t *testing.T) {
 // (late, lost, or the process ended first: a short nfltr cat serve), and
 // the certificate expires before the machine asks again, in a new
 // process: it asks for the same key (RenewKeyFile) and renews (Enrol.tla
-// Repeat, mutants new-key-per-retry, no-repeat; lane CANARYCERT: the
+// Repeat, mutants new-key-per-retry, no-repeat: the
 // v2.1.80 canary's machines were refused for good, "superseded by a newer
 // one").
 // The issuer cannot read its requests (2026-11-21T18:46Z to
@@ -424,7 +424,7 @@ func TestRenewAsksAgainAfterALoss(t *testing.T) {
 // the certificate's life; back, it answers the whole backlog. The machine
 // renews, and renews again past that certificate's NotAfter though a
 // retry's answer is the name's newest serial (the metrics sidecar and the
-// VM's access agent, stranded so on v2.1.79; lane ORGRENEW 2026-11-27;
+// VM's access agent, stranded so on v2.1.79;
 // mutants new-key-per-retry, grace-newest-serial).
 func TestRenewAfterADeafIssuerAnswersTheBacklog(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) { f.copy = true })
@@ -516,7 +516,7 @@ func TestStaleAnswerRefused(t *testing.T) {
 	held := serial(f.m)
 	f.clk.Add(17 * time.Hour)
 	err := f.keeper().renew(f.ctx, "")
-	if !errors.Is(err, orgmachine.ErrNotNewer) || serial(f.m) != held { // lane RH3: the renewal keeps its key; the old answer ends sooner
+	if !errors.Is(err, orgmachine.ErrNotNewer) || serial(f.m) != held { // The renewal keeps its key; the old answer ends sooner
 		t.Fatalf("installed a stale answer: err %v", err)
 	}
 	if _, err := orgmachine.Open(f.dir); err != nil {
@@ -754,7 +754,7 @@ func TestJoinRefusesARootOlderThanTheToken(t *testing.T) {
 }
 
 // A join takes only an answer under its token's MAC (Join.tla
-// JoinedByIssuer, mutant answer-unmacd; lane SECFIX2, review S9): an
+// JoinedByIssuer, mutant answer-unmacd): an
 // answer the relay made (here the issuer's, its MAC dropped or another
 // token's put in) is refused, so a root superseded after the token was
 // made, whose keys the relay may hold, never installs its forgery.
@@ -968,9 +968,9 @@ func TestFollowCRLWarnsOfAStaleCRL(t *testing.T) {
 }
 
 // A renewal the issuer refuses is logged as a refusal with the issuer's
-// reason, never as an issuer that does not answer (canary-linux and the
+// reason, never as an issuer that does not answer (the
 // metrics sidecar logged "does not answer yet ... nothing to do" for days
-// while the issuer refused them; lane ORGRENEW 2026-11-27).
+// while the issuer refused them).
 func TestKeeperLogsARefusalAsARefusal(t *testing.T) {
 	f := newFleet(t)
 	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) { check(t, iss.Revoke("web-1", f.clk.Now())) })
@@ -1124,7 +1124,7 @@ func (r *rootReadFails) Pull(ctx context.Context, mailbox string, after uint64, 
 
 // The issuer service whose read of the root's mailbox fails does not
 // republish the root over it: the owner's newer CRL of issuers there
-// stays (lane ISSUERPUB; mutant service-publishes-unread-root).
+// stays (mutant service-publishes-unread-root).
 func TestRootReadFailedKeepsOwnersIssuers(t *testing.T) {
 	rf := &rootReadFails{}
 	f := newFleetWith(t, func(f *fleet) { f.wrap = func(mb Mailbox) Mailbox { rf.Mailbox = mb; return rf } })

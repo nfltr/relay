@@ -2,8 +2,8 @@
    SPDX-License-Identifier: Apache-2.0
 
    nf1_anon.pv: an nf1 address served with no account on either side,
-   direct only (nfltr docs/decisions/nf1-anon-2026-11-16.md, lane NF1ANON;
-   spec/proverif/README.md "nf1_anon.pv"). Design: no code yet.
+   direct only (spec/proverif/README.md
+   "nf1_anon.pv"). Design: no code yet.
 
    What is new against cap_address.pv: the server's agent connects to R
    with no credential, so nothing but the address's key stands behind its
@@ -45,7 +45,7 @@
      rid-unbound            R takes a declaration of rid under any key
      reg-unsigned           R does not check the registration's signature
 
-   Bindings (README "Bindings"; rows in the code lane, pending until then):
+   Bindings (README "Bindings"; rows in the code, pending until then):
      BIND:anon.cands      candidates only inside the admitted session's TLS, both ways
    and the existing BIND:cap.register, cap.pin, cap.secret,
    nf1direct.pin, direct.token. *)

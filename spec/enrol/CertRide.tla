@@ -1,7 +1,6 @@
 ------------------------------ MODULE CertRide ------------------------------
-\* A machine's certificate rides out an issuer outage (lane ORGCERT72, nfltr
-\* docs/decisions/issuer-outage-2026-11-25.md "Machine certificates";
-\* spec/enrol/README.md "CertRide.tla"). The machine renews at half its
+\* A machine's certificate rides out an issuer outage
+\* (spec/enrol/README.md "CertRide.tla"). The machine renews at half its
 \* certificate's lifetime, up to a tenth of it later (orgmachine.RenewDue:
 \* spread by the serial), asking again at most FollowEvery apart while
 \* the issuer does not answer (orgenrol.Keeper.Run: 30 s doubling to
@@ -16,7 +15,7 @@
 \* the latest due, one ask period lost per outage).
 \*
 \*
-\* The SSH host certificate (lane ORGCERT72b): issued with every machine
+\* The SSH host certificate: issued with every machine
 \* certificate (orgpki.Issuer.HostCert), from its NotBefore, for HostLife
 \* or the machine certificate's life if shorter; the machine renews both
 \* when the earlier of the two is due (orgmachine.RenewDue). OpenSSH reads

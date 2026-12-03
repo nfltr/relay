@@ -22,18 +22,16 @@
 \* same key (kept on its disk across runs, as a join's is: Join.tla), and
 \* the issuer answers a request asked again for the key of the name's
 \* newest serial, issued from the same certificate, again (Repeat), also
-\* after that certificate expired (lane CANARYCERT, nfltr
-\* docs/decisions/org-renew-answer-again-2026-11-22.md).
+\* after that certificate expired.
 \* A machine also asks again while its request still waits in the
 \* mailbox (its answer wait ran out: an issuer that cannot read, as on
 \* 2026-11-21/22); back, the issuer answers the backlog in order, each ask
 \* a serial for the same key (Issue's twice). The machine installs one,
 \* not always the newest: an expired certificate therefore renews when
 \* its key is the name's newest key (NewestKey), not only when it is the
-\* newest serial (mutant grace-newest-serial, the issuer before lane
-\* ORGRENEW 2026-11-27: the access agent and the metrics sidecar).
+\* newest serial (mutant grace-newest-serial, the earlier issuer: the access agent and the metrics sidecar).
 \*
-\* A rebind (nfltr docs/decisions/org-rebind-2026-11-17.md; RFC 7030
+\* A rebind (RFC 7030
 \* simplereenroll) moves an enrolled name to a new relay machine id: the
 \* issuer certifies the new machine (its join is Join.tla's, the token's
 \* authority enrol.pv's) and, in the same log entry, retires every
@@ -42,7 +40,7 @@
 \* any of its certificates can be presented (Admit) and its renewal
 \* requests still sit in the relay's mailbox (Issue must refuse them).
 \*
-\* A move (lane SEAMLESS, nfltr docs/decisions/seamless-certificates-2026-11-20.md)
+\* A move
 \* is a rebind without the owner's token: the name's machine enrolled with
 \* the relay again (a new relay machine id: `nfltr config login`) and asks,
 \* in a renewal signed with its current key, to move its name to that id
@@ -52,11 +50,11 @@
 \* is signed by the name's key or not (key), for a machine of the issuer's
 \* account or another's (acct).
 \*
-\* A reissue (lane REISSUE, nfltr docs/decisions/org-reissue-2026-11-22.md)
+\* A reissue
 \* is a rebind to the name's own relay machine id: the owner's token
 \* recovers a name that holds no valid certificate (its machine was off
 \* or its issuer out of reach past the grace, or an answer it never took
-\* superseded its certificate before lane CANARYCERT). The issuer makes
+\* superseded its certificate previously). The issuer makes
 \* it only when every current serial of the name has expired, so the
 \* serials it retires are never admitted (no CRL window). The rejected
 \* zero-action alternative (renew a superseded serial whose successors
@@ -154,7 +152,7 @@ Renews(i, t) ==
 \* name's newest serial was issued from the request's certificate for the
 \* request's key, which the CSR's signature proves the asker holds, so the
 \* issuer renews that newest serial for it. Under no-repeat (the issuer
-\* before lane CANARYCERT) the certificate it superseded is refused once
+\* previously) the certificate it superseded is refused once
 \* expired; under repeat-any-key it is answered for any key.
 Repeat(r, t) ==
     /\ Mutant # "no-repeat"
@@ -163,7 +161,7 @@ Repeat(r, t) ==
         /\ Newest(j) /\ certs[j].from = r.from
         /\ Mutant = "repeat-any-key" \/ certs[j].key = r.key
         /\ Renews(j, t)
-\* The rejected zero-action recovery (lane REISSUE's design A, mutant
+\* The rejected zero-action recovery (the design A, mutant
 \* reissue-unpresented): a superseded serial within the grace is renewed
 \* when every newer serial of the name has expired and none was ever
 \* presented to the issuer (it took no renewal from it: the only evidence
@@ -246,7 +244,7 @@ Admit(v, i) ==
 \* and its answer are both gone (the machine's timeout: an untimed model
 \* cannot tell slow from lost, and asking early only adds a request), for
 \* the key it waits for: a new key only once it waits for none. Under
-\* new-key-per-retry (the code before lane CANARYCERT) each ask made a new
+\* new-key-per-retry (the earlier code) each ask made a new
 \* key, so an answer it did not take (late, or the process ended first)
 \* superseded the certificate it holds, refused for good once expired;
 \* under no-retry it never asks again while it waits.
@@ -580,7 +578,7 @@ MachineHoldsItsKey == \A m \in Machines : want[m] = 0 => certs[cur[m]].key = key
 \* (an outage, or it was off) renews once the issuer answers, without a
 \* restart (LiveSpec; time need not pass), unless the grace ended or it
 \* was revoked; an answer it never installed (lost, late, or its process
-\* ended first) does not stop it (lane CANARYCERT: before, such an answer
+\* ended first) does not stop it (before, such an answer
 \* superseded it and the issuer refused it for good).
 RenewsAfterExpiry ==
     \A m \in Machines :

@@ -42,7 +42,7 @@ var ErrIssuerExpired = errors.New("the issuer certificate expired")
 // first root's id across a rotation, so a machine pinned on the current
 // root finds them; the root's NotBefore (Unix seconds) is the root the
 // token was made under: a join takes no older one (TokenRootNotBefore;
-// Join.tla JoinRootNotOlder, lane SECFIX). v1 tokens (nfltr until
+// Join.tla JoinRootNotOlder). v1 tokens (nfltr until
 // v2.1.57) carried no org id, v2 ones no root.
 const (
 	tokenPrefix   = "nfltr-org-token-v3." // #nosec G101 -- the token format prefix, not a credential
@@ -70,7 +70,7 @@ type EnrolRequest struct {
 	MachineID  string `json:"machine_id,omitempty"`
 	MachineMAC []byte `json:"machine_mac,omitempty"`
 	// Entry, when set, is a join or redeem entry of the member log over
-	// the CSR's key (lane RH3, Issuer.EnrolByLog): no token, no MAC; the
+	// the CSR's key (Issuer.EnrolByLog): no token, no MAC; the
 	// invite's or code's one-shot key signed it.
 	Entry []byte `json:"entry,omitempty"`
 }
@@ -99,7 +99,7 @@ type tokenRec struct {
 
 type certRec struct {
 	name, key, digest string
-	pub               string // orglog.EncodeKey of the leaf's key; "" when an issuer before lane RH6 signed it
+	pub               string // orglog.EncodeKey of the leaf's key; "" when an earlier issuer signed it
 	from              string // the serial it renewed ("" an enrolment)
 	token             string // the token an enrolment redeemed; "" for a renewal
 	notAfter          time.Time
@@ -150,7 +150,7 @@ type Issuer struct {
 	idps       providers
 	sink       Sink
 	move       MovePolicy // nil: no move without a rebind token
-	mlog       *memberLog // the member log it sequences (memberlog.go); nil: none (before lane RH3)
+	mlog       *memberLog // the member log it sequences (memberlog.go); nil: none (before the member log)
 }
 
 // MovePolicy admits moving name to the relay machine id: nil when id is
@@ -288,7 +288,7 @@ func (i *Issuer) apply(e Entry) error {
 		}
 		if e.Person != "" {
 			i.grants.revokeOf(orgid.KindPerson + ":" + e.Person) // a removed person's grants (lead decision 2026-11-26)
-			i.grants.revokeApprovedBy(e.Person)                  // and those they approved (lane ONEREVOKE)
+			i.grants.revokeApprovedBy(e.Person)                  // and those they approved
 		}
 		if e.Person != "" || e.App != "" {
 			if i.denied == nil {
@@ -461,12 +461,11 @@ func (i *Issuer) MakeDeviceToken(name string, groups []string, machineID string,
 
 // MakeRebindToken makes a single-use rebind token: it moves name, enrolled
 // and not revoked, to machineID (a new relay machine id) with its groups
-// (nfltr docs/decisions/org-rebind-2026-11-17.md; RFC 7030
+// (RFC 7030
 // simplereenroll, authorised by the operator's token, not the old
 // certificate). The machine of that id redeems it with Enrol; the answer
 // retires every earlier serial of the name (Enrol.tla Rebind). To the
-// name's own machine id it is a reissue (nfltr
-// docs/decisions/org-reissue-2026-11-22.md): only while the name holds no
+// name's own machine id it is a reissue: only while the name holds no
 // valid certificate (Enrol.tla ReissueRetiresOnlyExpired), checked again
 // at its redemption.
 func (i *Issuer) MakeRebindToken(name, machineID string, ttl time.Duration, now time.Time) (string, error) {
@@ -851,7 +850,7 @@ func (i *Issuer) Renew(req RenewRequest, now time.Time) ([]byte, error) {
 // which the CSR's signature proves the asker holds, and is still valid or
 // in the grace: the machine asked again for an answer it never took (late,
 // lost, or its process ended first), so it is answered again (Enrol.tla
-// Repeat, mutants no-repeat, repeat-any-key; lane CANARYCERT). Callers
+// Repeat, mutants no-repeat, repeat-any-key). Callers
 // hold mu.
 func (i *Issuer) askedAgain(n *nameRec, sn string, csr []byte, now time.Time) bool {
 	newest := i.certs[n.serials[len(n.serials)-1]]
@@ -866,7 +865,7 @@ func (i *Issuer) askedAgain(n *nameRec, sn string, csr []byte, now time.Time) bo
 // serial: the newest itself, or a sibling the issuer answered the same
 // request with twice (a backlog of the request and its retry, after an
 // outage), which the machine took (Enrol.tla NewestKey, mutant
-// grace-newest-serial; lane ORGRENEW). A revoked or rebound name is refused
+// grace-newest-serial). A revoked or rebound name is refused
 // after this check. Callers hold mu.
 func (i *Issuer) newestKey(n *nameRec, rec *certRec) bool {
 	newest := i.certs[n.serials[len(n.serials)-1]]
@@ -1083,7 +1082,7 @@ func (i *Issuer) RenewIssuer(root crypto.Signer, groups []string, now time.Time)
 // root signed (its rules and approvers, the same number): the members'
 // agents take only their pinned root's rules (client/orgid Rules), so
 // they admit after the rotation as before it. A held policy the old root
-// did not sign is refused, never signed again (relay-server
+// did not sign is refused, never signed again (the relay server
 // spec/GroupMirror.tla Rotate, ResignOnlySigned, RulesUnderRoot; lane
 // ROTATERULES). The old root's key is not needed: its signature is
 // checked against its certificate.

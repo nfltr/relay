@@ -14,7 +14,7 @@ import (
 )
 
 // Config are one side's bounds and timers; zero values are the defaults
-// (nfltr docs/decisions/nf1-udp-2026-11-14.md, owner decision 4).
+// (owner decision 4).
 type Config struct {
 	// MaxFlows bounds this side's live flows of the association (256).
 	// The client's and the agent's are set independently: an open past

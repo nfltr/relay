@@ -3,8 +3,7 @@
 
 package orgenrol
 
-// The member log over the relay (lane RH3; nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 3): the
+// The member log over the relay: the
 // issuer publishes its chain in orgpki.MemberLogMailbox and appends a
 // signer's entry only on its head (orgpki.Issuer.AppendLog); a signer
 // whose copy is behind is answered with the newer entries, takes them
@@ -34,8 +33,7 @@ import (
 // head on from (prev, n). The catch-ups of one append are bounded by that
 // progress, not a count: each stale answer carries the entries other
 // signers appended first, so among N signers at once each signs at most N
-// times, and an answer that moves nothing ends the append (lane ADMINANY:
-// 20 machines redeeming at once outran a bound of 5).
+// times, and an answer that moves nothing ends the append (20 machines redeeming at once outran a bound of 5).
 func moved(l *orglog.Log, prev string, n uint64) bool {
 	p, m := l.Head()
 	return p != prev || m != n
@@ -50,7 +48,7 @@ func ReadLog(ctx context.Context, mb Mailbox, orgID string, root crypto.PublicKe
 }
 
 // ReadLogCheckpoint is ReadLog and the checkpoint the issuer carries with
-// it (lane CHECKPOINT; nil: none), for orgid.Verifier.TakeCheckpoint.
+// it (nil: none), for orgid.Verifier.TakeCheckpoint.
 func ReadLogCheckpoint(ctx context.Context, mb Mailbox, orgID string, root crypto.PublicKey, wait time.Duration) (*orglog.Log, []byte, error) {
 	data, err := latest(ctx, mb, orgpki.MemberLogMailbox(orgID), wait)
 	if err != nil || data == nil {
@@ -87,7 +85,7 @@ func SendLog(ctx context.Context, mb Mailbox, orgID string, line []byte, wait ti
 }
 
 // SendCheckpoint posts a checkpoint the root or an admin signed
-// (orglog.SignCheckpoint) for the issuer to carry (lane CHECKPOINT): in
+// (orglog.SignCheckpoint) for the issuer to carry: in
 // the member log's mailbox and in every enrolment's answer. A refusal is
 // an error; an older one than the issuer's is taken as sent.
 func SendCheckpoint(ctx context.Context, mb Mailbox, orgID string, line []byte, wait time.Duration) error {

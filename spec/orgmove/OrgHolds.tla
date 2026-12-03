@@ -6,15 +6,15 @@
 \*
 \* The issuer writes org.<id>.root, .crl and .answers (broadcasts) and
 \* pulls and acks .enrol (a drop box): the relay's shared mailboxes
-\* (relay-server spec/Reach.tla). Each is held by one
+\* (the relay server's Reach spec). Each is held by one
 \* relay machine; a holder declaration takes a vacant hold, any other
 \* machine is refused the holder's ops. One box stands for the four here:
 \* the issuer touches them all the same way. Members' reads do not depend
-\* on the hold (relay-server spec/Reach.tla SharedReadableByMembers) and
+\* on the hold (the relay server's Reach spec SharedReadableByMembers) and
 \* are not modelled, but the kind of the root box is: the relay makes a
 \* shared mailbox a broadcast or a drop box at its first declared touch
 \* (a holder's append or a member's pull: broadcast; a holder's pull or
-\* ack: drop box; relay-server spec/Reach.tla KindOf) and never changes
+\* ack: drop box; the relay server's Reach spec KindOf) and never changes
 \* it. Members read the root (the join, the keeper), so it must be a
 \* broadcast: the issuer reads it back before it publishes (a newer CRL
 \* of issuers the owner's machine published) as a member reads it. A

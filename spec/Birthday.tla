@@ -1,7 +1,6 @@
 ----------------------------- MODULE Birthday -----------------------------
 (* Birthday probing for a pair with exactly one endpoint-dependent
-   (symmetric) NAT (design: nfltr docs/decisions/hardnat-2026-11-25.md
-   "birthday probing"; spec/README.md "Birthday.tla"; code: the next lane).
+   (symmetric) NAT (spec/README.md "Birthday.tla").
    Prior art: Tailscale "How NAT traversal works" (the birthday paradox,
    256 sockets x 1024 probes), RFC 4787 (EIM, EDM), RFC 5780 4.3 (mapping
    behaviour from a second observer).
@@ -30,11 +29,10 @@
    spec/DirectPath.tla) are unchanged. Abstracted: the NAT's port choice
    (any K ports), time (Tick), packet loss (a probe may never arrive).
 
-   Code: relay client/agent/direct_birthday.go (lane BIRTHDAY); its
+   Code: relay client/agent/direct_birthday.go; its
    recorder's traces are checked by TraceBirthday.tla. The easy side
    cannot see the hard side's win before its own dial or the exchange's
-   end: Spray and Tick run until the return, not only until a win (lane
-   BIRTHDAY: the first recorded trace had probes after the Win). *)
+   end: Spray and Tick run until the return, not only until a win (the first recorded trace had probes after the Win). *)
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS

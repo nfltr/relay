@@ -11,14 +11,12 @@ import (
 	"time"
 )
 
-// The owner's wishes from the dashboard (relay-server /api/v1/org-wishes/<org id>,
-// nfltr docs/decisions/org-dashboard-2026-11-21.md "Revoke", "Renew"): a
-// revoke or a renewal the owner pressed, waiting for the root's machine
-// (nfltr org approve), which shows each and signs only what the owner
+// The owner's wishes from the dashboard (the relay's /api/v1/org-wishes/<org id>): a revoke or a renewal the owner pressed, waiting for the root's
+// machine (nfltr org approve), which shows each and signs only what the owner
 // approves there. The relay can make any wish: a wish commits nothing.
 //
-// A person act (invite, role, remove, cancel: relay-server
-// spec/PeopleRequest.tla) is a request: Email names the person, Role an
+// A person act (invite, role, remove, cancel: the relay server's
+// PeopleRequest spec) is a request: Email names the person, Role an
 // invite's or a role change's role, By who asked; it lives RequestLife
 // from At (the machine refuses it after), and the machine reports its
 // result once (ReportOrgWish), which the dashboard shows.

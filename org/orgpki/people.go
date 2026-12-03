@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The people layer (nfltr docs/decisions/people-layer-2026-11-25.md;
-// spec/people/People.tla, spec/proverif/people.pv): a person joins by an
+// The people layer (spec/people/People.tla, spec/proverif/people.pv): a person joins by an
 // invite, has a role (owner, admin, member) and is removed in one act. The
 // roster is the issuer's log: an invite line, the join (the issued line
 // naming the invite and its role), role lines and the removal (a revoked

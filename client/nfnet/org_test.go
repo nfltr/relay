@@ -219,8 +219,7 @@ func TestCutRawResetsADirectSession(t *testing.T) {
 
 // A group dial opens again on a refusal of the end-to-end check (7),
 // excluding each refused certificate's machine; any other answer (10 among
-// them) ends it at once; ctx's end answers the instances tried (nfltr
-// docs/decisions/service-discovery-2026-11-12.md sections 3, 6).
+// them) ends it at once; ctx's end answers the instances tried.
 func TestRetryGroup(t *testing.T) {
 	group := Target{Kind: GroupTarget, Service: "pg", Group: "db"}
 	refused := func(peer string) error {
@@ -288,7 +287,7 @@ func TestRetryGroup(t *testing.T) {
 	})
 }
 
-// TestNameDialThroughTheRelay (cat-parity "Lane CATOPEN4"): an open by
+// TestNameDialThroughTheRelay (open by name): an open by
 // name carries <where>/<service> as typed and no agent; the machine the
 // relay routed it to answers under its machine form. A relay that does not
 // know the field (an empty agent_id refused) is named, and nothing else is
@@ -341,7 +340,7 @@ func TestGroupDialThroughTheRelay(t *testing.T) {
 	}
 }
 
-// TestLoadOrgBesideTheOpen (nfltr cat-parity "Lane CATOPEN5"): with
+// TestLoadOrgBesideTheOpen (identity read beside the open): with
 // Config.LoadOrg the identity is read while the open is on its way, the
 // open is end to end encrypted before it is read, and a failed read fails
 // the dial (CodeAuth), never a plain session. Listen and both fields set

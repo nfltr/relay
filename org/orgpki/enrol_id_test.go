@@ -11,8 +11,7 @@ import (
 	"github.com/nfltr/relay/client/orgid"
 )
 
-// A login bundle's token names no relay machine id (spec/enrol/Join.tla,
-// lane LOGINREDS): the join states its own under the token's MAC and the
+// A login bundle's token names no relay machine id (spec/enrol/Join.tla): the join states its own under the token's MAC and the
 // issuer binds it when the move policy admits it (JoinedBound), so the
 // keeper of the machine's first serve moves nothing; a policy that
 // refuses, or none, leaves the certificate without an id, as before

@@ -51,8 +51,7 @@ const (
 	// TCP services take the owner's tcp-connect sessions, which name the
 	// service in place of a port.
 	TCP Kind = "tcp"
-	// UDP services take datagram associations (nfltr
-	// docs/decisions/nf1-udp-2026-11-14.md): sessions as a tcp service's,
+	// UDP services take datagram associations: sessions as a tcp service's,
 	// which name the service as DatagramTarget, their bytes the framing of
 	// relay client/dgram.
 	UDP Kind = "udp"
@@ -143,7 +142,7 @@ type Decl struct {
 	// NF1 is the rendezvous id of the capability address (nf1...) the
 	// service is served under, zero for none: a tcp+e2ee or udp+e2ee
 	// service with no group or direct attribute, each rid once per declaration (";nf1=" and
-	// 32 lowercase hex digits; nfltr docs/decisions/nf1-rendezvous-2026-11-13.md).
+	// 32 lowercase hex digits).
 	NF1 [RIDSize]byte
 }
 
@@ -353,7 +352,7 @@ func Lookup(decls []Decl, target string) Kind {
 // (relay client/capaddr.RegistrationProof): one value per nf1 rid,
 // FormatReg's. The relay checks each against its declaration
 // (CheckRegistration, register.go) and drops it: it is never part of a Decl, a
-// record, the echo or a log (nfltr docs/decisions/nf1-risks-2026-11-14.md).
+// record, the echo or a log.
 const RegHeader = "x-nfltr-nf1-reg"
 
 // MaxRegProof bounds one registration proof (an Ed25519 one is 126 bytes).

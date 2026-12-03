@@ -26,8 +26,8 @@ type Loop struct {
 
 // Retry bounds: a failed renewal is retried after RetryMin, doubling up to
 // RetryMax, for as long as it takes: also past the certificate's expiry
-// (the relay renews it until its grace ends, relay-server
-// spec/MachineAuth.tla BackAfterExpiry; mutant no-renew-after-expiry).
+// (the relay renews it until its grace ends, the relay server's
+// MachineAuth spec BackAfterExpiry; mutant no-renew-after-expiry).
 const (
 	RetryMin = time.Minute
 	RetryMax = 30 * time.Minute

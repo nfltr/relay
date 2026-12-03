@@ -4,7 +4,7 @@
 package p2p
 
 // The agent's side of an nf1 address's direct path for browser visitors
-// (nfltr docs/decisions/browser-peer-2026-11-16.md section 2, "BP3 wire";
+// ("BP3 wire";
 // spec/BrowserPeer.tla, spec/proverif/browser_peer.pv). A control session
 // is an nf1 session over the relay's WebSocket whose answer said HintBrowser
 // and whose first byte was the visitor's mark (client/agent direct_nf1.go):

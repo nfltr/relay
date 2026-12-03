@@ -13,7 +13,7 @@ import (
 
 // TestCloseRelayConnsNotOn: a DialConn connection (the agent link's) is
 // closed once the host no longer has its local address, and kept while it
-// does (lane NATREBIND).
+// does.
 func TestCloseRelayConnsNotOn(t *testing.T) {
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {

@@ -12,7 +12,7 @@ import (
 	"github.com/nfltr/link/pathswitch"
 )
 
-// TestPSConnCloseThenExitAcknowledgesThePeersEnd (lane CATRELIABLE, nfltr
+// TestPSConnCloseThenExitAcknowledgesThePeersEnd (nfltr
 // TestCatParity "cat pipe 64 MiB, direct=on: exit 6", pipe TestRoundTrip
 // 2026-11-29): an end whose Close returns and whose process exits at once
 // (nfltr-pipe listen, a one-shot serve) still acknowledges the END its

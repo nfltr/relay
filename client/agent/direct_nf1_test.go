@@ -3,9 +3,8 @@
 
 package agent
 
-// Direct paths for capability-address sessions (direct_nf1.go; nfltr
-// docs/decisions/nf1-direct-2026-11-14.md); the model's binding rows are
-// direct_nf1_bindings_test.go.
+// Direct paths for capability-address sessions (direct_nf1.go); the
+// model's binding rows are direct_nf1_bindings_test.go.
 
 import (
 	"context"
@@ -234,7 +233,7 @@ func TestNF1DirectContinueDropsReplacedAddress(t *testing.T) {
 	echo(t, tc2, 64<<10, func() {})
 }
 
-// TestDirectStopDrainsThenResets (lane NF1FAULT, nfltr NAT lab
+// TestDirectStopDrainsThenResets (nfltr NAT lab
 // nf1-revoke-TERM): a session on its direct path no longer holds the
 // relayed stream the agent's drain counts, so a stopping agent must drain
 // its direct sessions itself: stop waits while one lives, and once its
@@ -277,7 +276,7 @@ func TestDirectStopDrainsThenResets(t *testing.T) {
 	}
 }
 
-// TestNF1DirectALPNInterop (lane ENDACKTRUTH): an nf1 direct listener
+// TestNF1DirectALPNInterop: an nf1 direct listener
 // prefers quiclink.ALPNEndAck; a client whose quiclink offers it (v0.7.0:
 // its default NextProtos) negotiates it, one with an older quiclink
 // (ALPNChain, ALPN) keeps peerlink-chain.

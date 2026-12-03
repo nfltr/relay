@@ -1,7 +1,6 @@
 ---------------------------- MODULE DirectPunch ----------------------------
-(* One punch of a direct path with peer-reflexive candidates (design:
-   nfltr docs/decisions/nat-symmetric-lan-2026-11-16.md; spec/README.md
-   "DirectPunch.tla"). The client of a pair dials every candidate the
+(* One punch of a direct path with peer-reflexive candidates (design;
+   spec/README.md "DirectPunch.tla"). The client of a pair dials every candidate the
    agent's offer named at once on its one UDP socket; while it punches it
    also reads the agent's probes, and a probe that carries the exchange's
    tag from an address it is not dialling is a peer-reflexive candidate
@@ -23,14 +22,14 @@
      it (D7: one direct connection per machine pair);
    - the punch ends: on a win, or at its bound (the design's 5 s), and then
      the session stays relayed;
-   - direct whenever a path works (owner 2026-11-16, "direct is always
+   - direct whenever a path works ("direct is always
      preferred and relay is when direct not possible"): a punch with a
      working candidate never returns relayed;
    - a LAN path first: a connection to a LAN address replaces a non-LAN
      winner, and the LAN dials outlive a non-LAN win by a grace
      (lanGrace) in which a LAN probe is still learned; the rest by
      measured handshake RTT (the first up among those dialled together);
-   - no dial waits for the address check (trickle, lane TRICKLE; RFC 8838):
+   - no dial waits for the address check (trickle; RFC 8838):
      the offered candidates are dialled from the punch's start, and the
      agent's reflexive address, which its relay's address check (QAD)
      answers later or never, comes as one more candidate on the control

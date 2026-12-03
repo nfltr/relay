@@ -1,8 +1,8 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package jsconn is the browser extension's transport for nf1 sessions
-// (nfltr docs/decisions/browser-peer-2026-11-16.md, lane BP4): a WebSocket
+// Package jsconn is the browser extension's transport for nf1 sessions:
+// a WebSocket
 // to wss://R/nf1/v1 or an RTCDataChannel as a net.Conn (conn_js.go), and
 // the classes of the errors a session ends with. The classes are the
 // CLI's exits for the same answers: the relay's WebSocket close codes

@@ -45,8 +45,7 @@ var ErrNotQuiet = errors.New("the published CRL was signed less than 2 hours ago
 // by this issuer's key, and the newest RestoreQuiet old at now and not
 // older than the copy's own. A relay that withholds the newest CRL from
 // the restore is outvoted by a member's (OrgMove.tla OfferAny,
-// IssuerNotBehindFleet, mutant restore-older-crl; lane SECFIX2, review
-// S8): the restored line keeps that CRL's revocations and resumes above
+// IssuerNotBehindFleet, mutant restore-older-crl): the restored line keeps that CRL's revocations and resumes above
 // its Number, which the fleet then takes. Run before the fence (nfltr org
 // move send --restored); after it commit refuses it. LastCRL then names
 // the CRL taken.

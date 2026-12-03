@@ -25,8 +25,7 @@ import (
 // answer of an append arrives within the ping's interval, not when TCP's
 // keepalive (30 s idle) or the pull's own deadline (its wait plus 30 s)
 // happens to send one. Without the health check the answer stays held
-// (the control). Lane REVOKEWAKE, docs/decisions/direct-paths-2026-11-11.md
-// (nfltr/nfltr): the first revoke after an agent started took 33-35 s.
+// (the control). The first revoke after an agent started took 33-35 s.
 func TestLongPollAnswerCrossesALostNATMapping(t *testing.T) {
 	for _, tc := range []struct {
 		name  string

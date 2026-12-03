@@ -18,7 +18,7 @@ jobs:
   # (scripts/ci.sh) starts the jobs in this order, at most one per CPU at
   # once, in one checkout; each job's steps run in order. The TLA+ and
   # ProVerif models are jobs side by side (lanes CIFAST, SPECFAST).
-  # the ProVerif models (spec/proverif), a job of their own (lane SPECFAST)
+  # the ProVerif models (spec/proverif), a job of their own
   spec-proverif:
     runs-on: ubuntu-latest
     steps:
@@ -176,7 +176,7 @@ jobs:
       # the nf1 browser extension: reproducible (two builds, equal SHA256SUMS), nf1.wasm under budget
       - run: make browser-bundle
       # gosec over first-party code, gated by scripts/gosec-baseline.txt (as in
-      # relay-server: findings landed unnoticed while it was not here).
+      # The relay server: findings landed unnoticed while it was not here).
       - run: make check-gosec
       # semgrep (docker, pinned image and rules), gated by
       # scripts/semgrep-baseline.txt: a finding landed unnoticed while it was not here.

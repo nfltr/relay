@@ -11,7 +11,7 @@ import (
 )
 
 // A Load that read the certificate before another process's whole renewal
-// and the key after it (lane CERTPAIR: nfltr cat serve --ssh failed
+// and the key after it (nfltr cat serve --ssh failed
 // "machine.pem: tls: private key does not match public key" while another
 // process renewed) reads again; the files here stand for what it read.
 func TestReadPairWaitsForTheWritersCertificate(t *testing.T) {

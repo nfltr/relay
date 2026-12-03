@@ -13,9 +13,9 @@ import (
 	"github.com/nfltr/link"
 )
 
-// Lane DIRECTCLOSE, PIPEMATRIX defect 1 (queue_close.go): Accept's
-// conn's Close on a direct path returns once the peer acknowledged every
-// byte and the end, an error when it could not.
+// PIPEMATRIX defect 1 (queue_close.go): Accept's conn's Close on a
+// direct path returns once the peer acknowledged every byte and the end,
+// an error when it could not.
 
 // queuedPair is a session through a SessionQueue: Accept's conn and the
 // agent's end the session's goroutine joins.

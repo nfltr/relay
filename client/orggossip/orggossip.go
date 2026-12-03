@@ -1,18 +1,16 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package orggossip is the head exchange of a member session (nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 2, lane RH2):
-// both ends of a session in organisation mode send their member-log head
-// the root's CRL of issuers and the newest checkpoint they hold (lane
-// CHECKPOINT), inside the session's TLS, before
-// its first byte; when they differ, each sends the other at most
+// Package orggossip is the head exchange of a member session: both ends of
+// a session in organisation mode send their member-log head the root's CRL
+// of issuers and the newest checkpoint they hold, inside the session's TLS,
+// before its first byte; when they differ, each sends the other at most
 // MaxGossipEntries entries it may lack, each takes what it is sent (the log
-// checks every entry: a peer can only add what the root or an admin
-// signed, and a newer CRL of issuers only the root signs), and the server
-// says whether it still admits the client. This is how a removal or an
-// issuer's revocation reaches a machine that the relay and the issuer keep
-// in the dark: its first session with a member that holds it
+// checks every entry: a peer can only add what the root or an admin signed,
+// and a newer CRL of issuers only the root signs), and the server says
+// whether it still admits the client. This is how a removal or an issuer's
+// revocation reaches a machine that the relay and the issuer keep in the
+// dark: its first session with a member that holds it
 // (spec/rootheld/MemberLog.tla Sync, SessionsAdmitted). Prior art: the
 // anti-entropy exchange of gossip protocols (Demers et al., 1987) over a
 // hash-chained log, as Tailnet Lock's nodes exchange their AUMs.
@@ -65,15 +63,13 @@ type Gossip struct {
 	Org        string `json:"org,omitempty"`
 }
 
-// Cross-organisation exchange (nfltr docs/decisions/vendor-access-2026-11-30.md
-// section 2, lane VENDORFLOW2): a vendor's engineer on a customer's
-// grant. When the two Orgs differ, the server sends none of its own log
-// and the client sends a VendorProof: what the serving machine needs to
-// check the client's chain in the vendor's own log (orgid's Vendor
-// verifier), which the client's Gossip's checkpoint and CRL of issuers
-// complete. The server takes it (VendorTaker) only for an organisation a
-// grant its own root or approver signed names, then checks the client
-// again: its verdict is the session's.
+// Cross-organisation exchange: a vendor's engineer on a customer's grant. When
+// the two Orgs differ, the server sends none of its own log and the client
+// sends a VendorProof: what the serving machine needs to check the client's
+// chain in the vendor's own log (orgid's Vendor verifier), which the client's
+// Gossip's checkpoint and CRL of issuers complete. The server takes it
+// (VendorTaker) only for an organisation a grant its own root or approver
+// signed names, then checks the client again: its verdict is the session's.
 
 // VendorProof is a client's organisation as a serving machine of another
 // one checks it: its root and recovery certificates, the issuer that

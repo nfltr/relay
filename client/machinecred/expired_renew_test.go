@@ -56,7 +56,7 @@ func expiredCredential(t *testing.T, answer http.HandlerFunc) (*Credential, *ecd
 	return load(dir), key
 }
 
-// relay-server spec/MachineAuth.tla BackAfterExpiry, Refused (lane
+// the relay server's MachineAuth spec BackAfterExpiry, Refused (lane
 // SEAMLESS): a machine off for 30 days connects again with no user action:
 // the handshake renews its expired certificate with its key first and
 // presents the new one; nothing was presented expired.

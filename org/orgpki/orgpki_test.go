@@ -33,7 +33,7 @@ type org struct {
 	ver     *orgid.Verifier
 	groups  []string
 	rootCrt *x509.Certificate
-	vlog    *verLog // the member log the verifier holds (lane RH3: no log, no admission)
+	vlog    *verLog // the member log the verifier holds (no log, no admission)
 }
 
 func newKey(t *testing.T) ed25519.PrivateKey {
@@ -262,7 +262,7 @@ func TestRenewInTheGraceOnlyTheNewest(t *testing.T) {
 	refused(t, "a superseded certificate past its NotAfter", err)
 }
 
-// Enrol.tla Repeat (mutants no-repeat, repeat-any-key; lane CANARYCERT):
+// Enrol.tla Repeat (mutants no-repeat, repeat-any-key):
 // the machine asked while its certificate was valid, the issuer answered,
 // and the answer never reached it (late, lost, or the process ended
 // first); asked again after the NotAfter for the same key, the issuer
@@ -293,7 +293,7 @@ func TestRenewAskedAgainAfterTheNotAfter(t *testing.T) {
 	refused(t, "asked again RenewGrace after the NotAfter", err)
 }
 
-// Enrol.tla NewestKey (mutant grace-newest-serial; lane ORGRENEW): after
+// Enrol.tla NewestKey (mutant grace-newest-serial): after
 // an outage the issuer answers a request and its retry for the same key
 // at once, two serials; the machine takes the first. Past its NotAfter
 // that sibling renews (its key is the newest serial's), where the issuer

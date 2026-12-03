@@ -42,8 +42,7 @@ func TestListenUsage(t *testing.T) {
 // An address served with no credential (no Token, no ClientCert) is
 // served anonymously: its answer signs a1 beside d1, so it needs direct
 // paths (DirectOff: CodeUsage, a udp service too, whose direct paths are
-// not served yet); with a credential it is not (nfltr
-// docs/decisions/nf1-anon-2026-11-16.md section 1).
+// not served yet); with a credential it is not.
 func TestListenAnonymous(t *testing.T) {
 	addr, _, err := nf1.Mint("relay.example")
 	if err != nil {
@@ -72,9 +71,8 @@ func TestListenAnonymous(t *testing.T) {
 }
 
 // RelayCap sets an address's daily relay cap as the agent's label the
-// relay reads (relay-core nf1cap.LabelPrefix + the service's target; nfltr
-// docs/decisions/nf1-relay-cap-2026-11-25.md): for an Address only, not
-// negative.
+// relay reads (relay-core nf1cap.LabelPrefix + the service's target): for
+// an Address only, not negative.
 func TestListenRelayCap(t *testing.T) {
 	addr, _, err := nf1.Mint("relay.example")
 	if err != nil {

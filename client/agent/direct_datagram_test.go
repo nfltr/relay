@@ -86,14 +86,13 @@ func roundTrip(t *testing.T, f *dgram.Conn, p string) {
 	}
 }
 
-// TestDatagramDirectMovesAndFallsBack (nfltr
-// docs/decisions/nf1-udp-2026-11-14.md "Flow moves between relayed and
-// direct"): a udp service's association asks for direct paths; one flow's
-// datagrams go relayed, then direct (QUIC datagrams, both ways) once the
-// session moved, a datagram too large for a packet spills to the stream,
-// and after the direct connection dies they go relayed again: every
-// datagram reaches the target once (no duplicate: nothing was in flight
-// at a move, so nothing lost) and from one agent socket throughout.
+// TestDatagramDirectMovesAndFallsBack: a udp service's association asks
+// for direct paths; one flow's datagrams go relayed, then direct (QUIC
+// datagrams, both ways) once the session moved, a datagram too large for
+// a packet spills to the stream, and after the direct connection dies
+// they go relayed again: every datagram reaches the target once (no
+// duplicate: nothing was in flight at a move, so nothing lost) and from
+// one agent socket throughout.
 func TestDatagramDirectMovesAndFallsBack(t *testing.T) {
 	target := newUDPEcho(t)
 	r := newDirectRigOf(t, DirectOn, agentservices.UDP, target.pc.LocalAddr().String())

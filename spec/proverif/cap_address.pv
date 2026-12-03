@@ -12,8 +12,7 @@
      R    the relay host the server registered at
      rid  the rendezvous id: ridOf(n, pk) = H("nf1-rid", n, pk), n =
           nonceOf(sec) = H("nf1-n", sec) (public: the relay learns it), so
-          rid is fresh per address and bound to the server's key (lane
-          NF1RISKS; queries 1-24 hold for any public rid)
+          rid is fresh per address and bound to the server's key (queries 1-24 hold for any public rid)
      sec  the secret: 32 random bytes, always present (the format has no
           empty or absent secret)
      pin  pinOf(sec, pk) = H("nf1-pin", sec, pk): the server's TLS key pk,
@@ -32,8 +31,7 @@
         rid)); R takes a declaration of rid only when rid = ridOf(n, pk)
         and the signature verifies under pk (BIND:cap.register), so only
         the holder of sk makes an agent serve rid: an address holder
-        cannot declare it and turn every open into "not served" (nfltr
-        docs/decisions/nf1-risks-2026-11-14.md). Queries 27, 28.
+        cannot declare it and turn every open into "not served". Queries 27, 28.
      2. OPEN, client -> R (the address's relay, never a saved one, --server
         or a redirect): rid, end to end encrypted (no plain mode).
      3. RENDEZVOUS answer, R -> client: (pk, rec). The client requires
@@ -42,8 +40,7 @@
         (BIND:cap.rendezvous); only then does it use hints or take any
         byte of the server's TLS. An answer "plain" is refused. Its
         ClientHello (no secret, no answer in it; not modeled, as TLS 1.3 is
-        not re-proven) may go with the OPEN, before the answer (lane
-        NF1TTFB, client/nf1 AnswerConn): the client's first secret-bearing
+        not re-proven) may go with the OPEN, before the answer (client/nf1 AnswerConn): the client's first secret-bearing
         message, below, still follows the answer's checks.
      4. TLS 1.3 through the relay's stream: the server's certificate must
         carry exactly pk (BIND:cap.pin); the client presents none.
@@ -86,7 +83,7 @@
      proof-unbound             the proof without the exporter (caught only
                                with client-no-pin-check)
 
-   Direct paths (lane NF1DIRECT, nfltr docs/decisions/nf1-direct-2026-11-14.md):
+   Direct paths:
    the record's hints carry one fact, hintD ("d1": this listener takes
    direct paths); the client acts on it only once the record covers it.
    After admission the session may move to a direct QUIC connection
@@ -111,13 +108,13 @@
      nf1-agent-no-token        the agent binds a direct connection to a
                                session on the relay's word, no token
 
-   Datagrams (lane NF1UDP, nfltr docs/decisions/nf1-udp-2026-11-14.md):
+   Datagrams:
    once bound, the session's datagrams may ride the direct connection as
    QUIC DATAGRAM frames under its keys, tagged with the attach. Queries
    21-24; mutant:
      dgram-tag-unbound         the agent hands a datagram to a session on any
                                direct connection it accepted, bound or not
-   The kind (lane UDP1): the hints are a flag list, modelled as the pair
+   The kind: the hints are a flag list, modelled as the pair
    (direct, kind): "d1" or none, "u1" (a datagram service) or none (a
    stream service). A1 serves datagrams, A2 streams. A client dials with
    a kind of its own (cat forward --udp or not) and takes an answer only
@@ -129,7 +126,7 @@
                                "d1" still from the record (hint-unbound
                                takes both from the frame)
 
-   Registration (lane NF1RISKS): R's check of a declaration of A1's rid
+   Registration: R's check of a declaration of A1's rid
    from any agent; the server's own declaration reaches R on a private
    channel (its TLS to R), everything else on c. Mutants:
      rid-unbound               R does not check rid = ridOf(n, pk): an
@@ -148,7 +145,7 @@
    and, for the direct phase (client/nf1 TestNF1DirectModelBindings, with
    the organisation's direct.token, direct.quic, direct.role rows):
      BIND:nf1direct.pin   the direct connection's key against the pinned key
-   and, for datagrams (pending: the code lane's row, client/internal/modelbind Pending):
+   and, for datagrams (pending: the code's row, client/internal/modelbind Pending):
      BIND:dgram.tag       a frame's tag: a session attached on this connection, up
      BIND:cap.kind        the dial's kind against the record's hints (u1 or none) *)
 
@@ -177,7 +174,7 @@ const hintD: bitstring.                       (* hints "d1": the listener takes 
 const kindS, kindU: bitstring.                (* hints without "u1": a stream service; with: a datagram service *)
 const labC, labS, labQ, ep1: bitstring.       (* the direct token's roles, the QUIC exporter's label, the attach epoch *)
 free dirData: bitstring [private].            (* what A1's client sends on a direct connection it took *)
-free dgData: bitstring [private].             (* a datagram A1's client sends on it (lane NF1UDP) *)
+free dgData: bitstring [private].             (* a datagram A1's client sends on it *)
 const labD: bitstring.                        (* a datagram frame's label *)
 free rid1, rid2: bitstring.                   (* rendezvous ids: the relay learns them *)
 
@@ -410,7 +407,7 @@ query k: bitstring, qx: bitstring, x: pkey; event(ClientDirect(k, qx, x)).
 query k: bitstring, qx: bitstring; event(AgentDirect(rid1, k, qx)).
 
 (* 21. a datagram A1's client sends on a direct connection reaches only
-   A1's server (lane NF1UDP) *)
+   A1's server *)
 (* expect true *)
 query attacker(dgData).
 (* 22. A1's agent hands a datagram to session k only if k's own client sent
@@ -424,7 +421,7 @@ query k: bitstring, m: bitstring; event(ClientDgram(k, m)).
 (* expect false *)
 query k: bitstring, m: bitstring; event(AgentDgram(rid1, k, m)).
 
-(* 25. the kind (lane UDP1): a client takes an answer for its dial's kind
+(* 25. the kind: a client takes an answer for its dial's kind
    only if the server registered the address with that kind (mutants
    client-no-kind-check, hint-unbound, hint-unbound-u1) *)
 (* expect true *)

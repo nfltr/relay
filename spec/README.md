@@ -3,9 +3,7 @@
 Checked with TLC (`make spec`, `make spec-mutants`; both in `make ci`,
 about six minutes together on a cache miss, each configuration and mutant
 side by side, `scripts/pool.sh`; `make spec-traces` checks recorded runs). Java and `tla2tools.jar` come from
-`scripts/fetch-tla.sh` (pinned, cached, never committed). The plan this
-belongs to is nfltr's `docs/decisions/formal-specs-tla-2026-11-02.md`
-(item 10).
+`scripts/fetch-tla.sh` (pinned, cached, never committed).
 
 The organisation issuer's models (`org/`) are in their own directories:
 `spec/enrol/` (certificates' lifecycle) and `spec/orgmove/` (moving the
@@ -20,7 +18,7 @@ cross-organisation grant is `spec/crossgrant/`, `make spec-crossgrant-ci`
 
 ## CallCredit.tla: per-call credit for agent-to-agent calls
 
-Lane CALLCREDIT (2026-11-04). This section is the design; it came before
+This section is the design; it came before
 the spec and the code.
 
 ### Problem
@@ -32,7 +30,7 @@ receive loop (`recvLoop` -> `handleMessage`). Each call has a buffer
 nothing told the sender how much of it was free. A caller that stopped
 reading filled its buffer; the loop then waited on it (`handoff.Send`) for
 `handoff.Stall` (10 s) before it cut the call, and every other call on
-the connection, both directions, waited too (lane FLAKEQW4: relay-core
+the connection, both directions, waited too (relay-core
 `TestInternalAgentRouting_SaturatedTransactionDoesNotBlockHealthyTransaction`).
 The relay in between keeps per-call pipes (relay-core
 `dispatcher_agent_routing.go`) and was not the cause.
@@ -97,7 +95,7 @@ Who ends what: the caller's context (cancel, deadline) and the call's end
 forget the call's credit on the caller (`Credit.Forget`: a `Send` waiting
 for credit returns); on the handler side `serverStream.end` forgets it
 where the call ends (its handler returned, the call's cancel, a refusal, a
-failed E2EE ack; lane CALLCREDIT2, no context callback per call);
+failed E2EE ack, no context callback per call);
 `Agent.Close` closes both credits. A peer that stops reading holds only its own call: that call's
 sender waits in `Acquire` until credit or the call's end.
 
@@ -114,7 +112,7 @@ then wait on that connection (its `TxnRegistry` stall bound).
 Wire change, a hard cut (no users yet): a peer before this version sends
 no window updates, so a new sender to it stops after its window; a relay
 before it drops a caller's updates after the request EOM, so a call with
-more responses than the window stops. relay-server and nfltr take both
+more responses than the window stops. The relay server and nfltr take both
 modules together.
 
 ### Model
@@ -179,7 +177,7 @@ distinct states, depth 55, about 12 s.
 
 ### CallCreditBoth.tla: both directions at once
 
-Lane CALLCREDIT2 (2026-11-05). `CallCredit.tla` checks one direction on
+`CallCredit.tla` checks one direction on
 connections of its own and took the other as the same machine. Both
 directions of a call share connections: the caller's connection to the
 relay carries its requests, its request EOM and its window updates for
@@ -243,18 +241,17 @@ relay's steps are TLC's, taken only when the next logged step needs them.
 One call at a time because frames and window updates of different calls
 on one connection are ordered by goroutines the recorder does not see.
 Rejected fixtures: `reject-callcredit-send-past-window.ndjson` (a
-handler's 257th response with no window update: the code before lane
-CALLCREDIT), `reject-callcredit-early-grant.ndjson` (a window update for
+handler's 257th response with no window update: the earlier code), `reject-callcredit-early-grant.ndjson` (a window update for
 4 requests after 3 reads). Accepted fixture:
 `accept-callcredit-full-window.ndjson` (a full response window, 256
-frames, in flight at once; lane TRACEFIX2: `Of` was a recursive function,
+frames, in flight at once: `Of` was a recursive function,
 which TLC evaluates one Java frame chain per element, and a long call's
 trace overflowed the Linux JVM's 1 MiB thread stack, relay-core nightly
 2026-11-05; `Of` is now `SelectSeq`, no recursion). `scripts/spec.sh
 traces` also checks that every step `TraceCallCredit.tla` takes is one
 `traceCC` records.
 
-Both directions and several senders (lane TRACEGAPS, 2026-11-21):
+Both directions and several senders:
 `make spec-cctraces` (`scripts/spec.sh ccruns`, about 25 s on the runner; nightly,
 `spec-traces` runs it) runs client/rpcclient's tests `CCTESTS` (two agents
 over an in-order bridge: `TestFullRoundTrip`, `TestCallCreditBothWaysGrant`
@@ -288,8 +285,7 @@ lock. Rejected fixtures: `reject-callcreditboth-req-past-window.ndjson`
 257th response), `reject-callcreditboth-early-grant.ndjson` (a window
 update for 4 requests after 3 reads: `GrantBound`, `Conservation`),
 `reject-callcreditsenders-past-window.ndjson` (two goroutines, 257
-responses with no window update: `Conservation`, the code before lane
-CALLCREDIT), `reject-callcreditsenders-send-unstarted.ndjson` (a Send by
+responses with no window update: `Conservation`, the earlier code), `reject-callcreditsenders-send-unstarted.ndjson` (a Send by
 a goroutine that logged no Start: a step of no sender); each is required
 rejected by its own machine. `CCB:drop-after-eom` and `CCS:one-slot` break
 liveness only (a sender that never sends again): no finite trace shows
@@ -297,7 +293,7 @@ them, the mutants stay the model's (`make spec-mutants`).
 
 ### CallCreditSenders.tla: several senders on one call
 
-Lane FLAKECC (2026-11-05), lane CREDITMU. `CallCredit.tla`'s `Send(c)` is
+`CallCredit.tla`'s `Send(c)` is
 enabled whenever the call has credit: it assumes a sender waiting for
 credit takes it once credit is there. That holds for one sender per call.
 A handler may `Send` from several goroutines (`serverStream.Send`: a
@@ -308,12 +304,11 @@ emptied. Of two waiters a grant woke one; it took a credit and sent on,
 and once it had nothing more to send the other waited with credit there
 and no token; no grant came, since the receiver grants only for frames it
 read (`TestConcurrentServerStreamSend` on the Linux runner, relay
-582038b7: 427 of 500 frames, every sender waiting). Lane FLAKECC worked
-around it with a lock per call (`serverStream.creditMu`); lane CREDITMU
-deleted it.
+582038b7: 427 of 500 frames, every sender waiting). A lock per call
+(`serverStream.creditMu`) worked around it and has since been deleted.
 
-Design: the guarantee link v0.12.3 gives (link's `spec/CreditWaiters.tla`,
-lane LINKWAKE): a grant wakes every waiter, each checking again under
+Design: the guarantee link v0.12.3 gives (link's `spec/CreditWaiters.tla`):
+a grant wakes every waiter, each checking again under
 `Credit`'s lock. So a call's senders `Acquire` with no lock of their own.
 A `clientStream` has one sender (its `Send` is not safe for concurrent
 use: `sentFirst`), and `resendEarly` runs before anything else of the
@@ -345,7 +340,7 @@ action taken.
 
 ## CallLifecycle.tla: which frame starts a call, and what an ended call leaves
 
-Lane CONFORM6-RELAY (2026-11-05). `CallCredit.tla`'s `End` drops a call's
+`CallCredit.tla`'s `End` drops a call's
 later frames; the code did not (finding CL1 below). The target's receive
 loop (`Agent.handleMessage`) keeps one entry per call it serves
 (`Agent.incoming`), deleted when the call's handler returns. A frame of a
@@ -388,8 +383,8 @@ gets its handler call or its refusal). Mutants, each caught:
 `NoEndedEntry`), `CL:refused-first-kept` (the code before for a refused
 first frame: `NoEndedEntry`), `CL:drop-unknown` (every frame of an
 unknown transaction dropped: `AllServed`, with `CancelKnown` off: its dropped first frame leaves the cancel unknown too), `CL:cancel-unreached` (a
-caller that leaves before any frame went cancels all the same: the code
-before lane A2AFINAL, finding CL4: `CancelKnown`). Witnesses, each violated:
+caller that leaves before any frame went cancels all the same: the earlier
+code, finding CL4: `CancelKnown`). Witnesses, each violated:
 `W_LateFrame`, `W_LateData` (a data frame of a call whose handler
 returned reaches the target), `W_BothRun`. `CallLifecycle.cfg` (2 calls,
 2 data frames each, request ends and cancels; a `Send` that took its
@@ -409,7 +404,7 @@ states, depth 19, every action taken (`-coverage 1`), about 3 s.
 |---|---|
 | A call's frames reach its target in the order its caller sent them | the gRPC streams (grpc.io "Core concepts: streaming"); relay-core `dispatcher_agent_routing.go` (one route per call) |
 | The receive loop takes one frame at a time (`recvLoop` -> `handleMessage`) | `a2a.go` `recvLoop` |
-| A caller marks every request data frame after its call's start | `client_stream.go` `sendMsg`, `resendEarly` (this lane); older callers do not (`CL:old-caller`) |
+| A caller marks every request data frame after its call's start | `client_stream.go` `sendMsg`, `resendEarly`; older callers do not (`CL:old-caller`) |
 
 ### CallLifecycle traces
 
@@ -446,14 +441,14 @@ last step breaks an invariant is rejected). `make spec-cltraces`
 (in `make ci`, about 10 s) is the per-push slice: the stuck-handler test's
 traces, three runs (`CL_TRACE_TESTS`, `CL_TRACE_COUNT`).
 
-### Findings (lane CONFORM6-RELAY, 2026-11-05)
+### Findings
 
 | id | severity | finding | status |
 |---|---|---|---|
 | CL1 | medium | a request frame that reached the target after its call's handler returned started a second handler call for the transaction (code diverged from `CallCredit.tla`'s `End`) | fixed: `continuation` mark and the rule above; `TestLateRequestFrameStartsNoCall`, `TestEndedAndRefusedCallsLeaveNoEntry` (red before: 2 handler calls for one call; 20 entries left by late frames) |
 | CL2 | low | a call refused at its first frame kept its entry (one per refusal) | unreachable (a fresh call always takes its first frame); the refusal deleted; `TestFirstFrameFitsAFreshCall` |
-| CL3 | low | `make spec-traces` rejected `TestStuckHandlerDoesNotHoldTheReceiveLoop`'s `stuck` trace in about 2 of 3 runs (`AtMostOneCall`): the test played an old caller (no `continuation` marks) and its refused handler returned before the caller's last frame, so a later frame started a real second handler call (2-3 per run in the raw trace). Callers of this module mark continuations, so no product path; the test was outside the spec's caller (lane CALLDUP, 2026-11-06) | fixed: the test marks continuations and asserts one handler call (red before: `ran 2 handler calls, want 1` in 2 of 10 runs); `make spec-cltraces` in `make ci`; reject fixture `reject-calllifecycle-old-caller-second-call.ndjson` |
-| CL4 | low | nightly `make spec-traces` on 11ff714 rejected 3 transactions, each a lone `Drop`: a cancel of a call its target never heard of (`TestA2AE2EEKeyringRevokeRefusesOnlyThatMachine`, `TestA2AE2EERevokeEndsSession`: the caller refused the call at a revoked key and still sent its cancel; the spec's `Cancel` needs `sent > 0`, so the code was wrong), and a continuation with no first frame (`TestA2AE2EEWithoutPairingKeyIsOpenToAnActiveRelay`, an active relay that took the first frame: outside the model's network, T1; that test went with unkeyed E2EE, eaf1900). Harmless at the target (dropped), but a first frame after such a cancel would start a handler whose caller left (lane CALLTRACES, 2026-11-08) | fixed in lane A2AFINAL (1b8edfa: `clientStream.reached`, a cancel only once a frame went); guarded by `TestClientStream_CancelOnlyForACallThatReachedItsTarget` (red without the guard: `sent 1 cancels, want 0`), invariant `CancelKnown`, mutant `CL:cancel-unreached`, reject fixture `reject-calllifecycle-cancel-unreached.ndjson` |
+| CL3 | low | `make spec-traces` rejected `TestStuckHandlerDoesNotHoldTheReceiveLoop`'s `stuck` trace in about 2 of 3 runs (`AtMostOneCall`): the test played an old caller (no `continuation` marks) and its refused handler returned before the caller's last frame, so a later frame started a real second handler call (2-3 per run in the raw trace). Callers of this module mark continuations, so no product path; the test was outside the spec's caller | fixed: the test marks continuations and asserts one handler call (red before: `ran 2 handler calls, want 1` in 2 of 10 runs); `make spec-cltraces` in `make ci`; reject fixture `reject-calllifecycle-old-caller-second-call.ndjson` |
+| CL4 | low | nightly `make spec-traces` on 11ff714 rejected 3 transactions, each a lone `Drop`: a cancel of a call its target never heard of (`TestA2AE2EEKeyringRevokeRefusesOnlyThatMachine`, `TestA2AE2EERevokeEndsSession`: the caller refused the call at a revoked key and still sent its cancel; the spec's `Cancel` needs `sent > 0`, so the code was wrong), and a continuation with no first frame (`TestA2AE2EEWithoutPairingKeyIsOpenToAnActiveRelay`, an active relay that took the first frame: outside the model's network, T1; that test went with unkeyed E2EE, eaf1900). Harmless at the target (dropped), but a first frame after such a cancel would start a handler whose caller left | fixed (1b8edfa: `clientStream.reached`, a cancel only once a frame went); guarded by `TestClientStream_CancelOnlyForACallThatReachedItsTarget` (red without the guard: `sent 1 cancels, want 0`), invariant `CancelKnown`, mutant `CL:cancel-unreached`, reject fixture `reject-calllifecycle-cancel-unreached.ndjson` |
 
 ### Code map (CallLifecycle.tla)
 
@@ -492,8 +487,7 @@ number its session took, takes the number when it answers one (so the
 held resume is refused), refuses another pair's session and one older
 than `a2aRetryBound` (5 min, either clock).
 
-The replay record (lane A2AL1, limit L1 closed; nfltr
-`docs/decisions/a2a-at-most-once-restart-2026-11-09.md`): every call number
+The replay record (limit L1 closed): every call number
 the callee takes, by a resume or by answering a retry, it first appends to
 a file and syncs (`rec`, `client/rpcclient/a2a_e2ee_replay.go`), before the
 call starts (`Deliver`, then `Finish`: a restart between them loses the
@@ -520,7 +514,7 @@ taken. A callee with no record offers no session: every call handshakes.
 | `AS:no-retry-check` (S1: the callee answers a retry without its call number) | `AtMostOnce` |
 | `AS:retry-no-take` (S1: answering a retry leaves the number untaken) | `AtMostOnce` |
 | `AS:no-retry-bound` (the record may have let the number go) | `AtMostOnce` |
-| `AS:record-in-memory` (L1: a restart loses the record; the code before lane A2AL1) | `AtMostOnce` |
+| `AS:record-in-memory` (L1: a restart loses the record; the earlier code) | `AtMostOnce` |
 | `AS:record-after-serve` (the call served before its record is synced) | `AtMostOnce` |
 | `AS:short-retention` (the record lets a number go a retry within the bound may name) | `AtMostOnce` |
 
@@ -536,14 +530,14 @@ record's states pass 8 million (not run).
 `CallLifecycleRetry.cfg`, mutant `CL:retry-runs-again`), so the traces of
 the session tests are its behaviours.
 
-### Findings (lane A2ASESS, 2026-11-07)
+### Findings
 
 | id | severity | finding | status |
 |---|---|---|---|
 | S1 | high (design, before landing) | a retry after an unknown ran the request twice when the unknown was the relay's: in place of `resumed` (the callee had run the call), or with the resume held back and delivered after the retry | fixed before landing: the retry names its resume, the callee refuses it or takes its number (`a2aSessions.retry`); `TestA2AE2EELateResumeAfterRetryRefused`, `TestA2AE2EERetryChecks`, `TestA2AE2EEForgedUnknownEndsCall` |
-| L1 | low (limit) | a callee that restarts after serving a resumed call, with the relay forging its unknown within `a2aRetryBound`, runs that call again: nothing of the session survives a restart | fixed (lane A2AL1): the callee's replay record, synced before the call starts and kept across a restart, answers the retry of a session it lost (`a2a_e2ee_replay.go`; mutants `AS:record-in-memory`, `AS:record-after-serve`, `AS:short-retention`; `TestA2AE2EERestartAfterServeRefusesForgedRetry`, fixture `reject-a2asession-restart-retry.ndjson`). Lane A2AFINAL had kept it as a limit: refusing every retry after a restart fails each caller's first call after it, which the record avoids |
-| S2 | high | found by the A2ASession traces (lane A2AFINAL): a rotation while a resumed call waits for its resumed. The callee served the call and dropped the old key's session (`RecheckA2AE2EE`); a relay's forged unknown made the caller retry under the new key, and the callee, keeping no session, answered the retry: the call ran twice. Trace (`reject-a2asession-rotation-retry.ndjson`): `Handshake t1 s1`, `Resume t2 s1 c1`, `Deliver t2 s1 c1`, `DropIn s1`, `Retry t2 s2 (s1, c1)`: the model drops a session only past the retry bound of its waiting calls (`ExpireCallee`), so the retry is refused (`RetryOK`) | fixed: the caller ends a call whose key no longer holds instead of retrying it (`a2aE2EEState.restart`, as `RecheckA2AE2EE` ends it); a callee still on the old key keeps the session and refuses the taken number, one on the new key refuses the old key id; `TestA2AE2EERotationDoesNotRetryAServedCall` |
-| T1 | low | `make spec-traces`: the CallLifecycle traces of tests whose relay drops a call's first frame (`TestA2AE2EERefusesDroppedFrame`, and here `TestA2AE2EELateResumeAfterRetryRefused`) are rejected: the model's network loses nothing (2 such transactions on main before this lane) | closed (lane A2AFINAL): those tests are out of the traces (`CL_TRACE_SKIP`, `scripts/spec.sh` `clrun`): a relay that loses frames is outside CallLifecycle.tla's network; what they check is `a2a_machine.pv`'s (16-18). A `Lose` step for every trace would accept a frame the code lost |
+| L1 | low (limit) | a callee that restarts after serving a resumed call, with the relay forging its unknown within `a2aRetryBound`, runs that call again: nothing of the session survives a restart | fixed: the callee's replay record, synced before the call starts and kept across a restart, answers the retry of a session it lost (`a2a_e2ee_replay.go`; mutants `AS:record-in-memory`, `AS:record-after-serve`, `AS:short-retention`; `TestA2AE2EERestartAfterServeRefusesForgedRetry`, fixture `reject-a2asession-restart-retry.ndjson`). It had been kept as a limit: refusing every retry after a restart fails each caller's first call after it, which the record avoids |
+| S2 | high | found by the A2ASession traces: a rotation while a resumed call waits for its resumed. The callee served the call and dropped the old key's session (`RecheckA2AE2EE`); a relay's forged unknown made the caller retry under the new key, and the callee, keeping no session, answered the retry: the call ran twice. Trace (`reject-a2asession-rotation-retry.ndjson`): `Handshake t1 s1`, `Resume t2 s1 c1`, `Deliver t2 s1 c1`, `DropIn s1`, `Retry t2 s2 (s1, c1)`: the model drops a session only past the retry bound of its waiting calls (`ExpireCallee`), so the retry is refused (`RetryOK`) | fixed: the caller ends a call whose key no longer holds instead of retrying it (`a2aE2EEState.restart`, as `RecheckA2AE2EE` ends it); a callee still on the old key keeps the session and refuses the taken number, one on the new key refuses the old key id; `TestA2AE2EERotationDoesNotRetryAServedCall` |
+| T1 | low | `make spec-traces`: the CallLifecycle traces of tests whose relay drops a call's first frame (`TestA2AE2EERefusesDroppedFrame`, and here `TestA2AE2EELateResumeAfterRetryRefused`) are rejected: the model's network loses nothing (2 such transactions on main before the fix) | closed: those tests are out of the traces (`CL_TRACE_SKIP`, `scripts/spec.sh` `clrun`): a relay that loses frames is outside CallLifecycle.tla's network; what they check is `a2a_machine.pv`'s (16-18). A `Lose` step for every trace would accept a frame the code lost |
 
 ### A2ASession traces
 
@@ -605,8 +599,7 @@ callee's answers).
 
 ## UDPFlow.tla: raw UDP tunnels, the flow lifecycle (design, no code yet)
 
-Lane UDPTUN (2026-11-08). The design is nfltr's
-`docs/decisions/udp-tunnels-2026-11-08.md`: an agent's `udp` service, a
+The design: an agent's `udp` service, a
 client's `connect:` mapping with `listen: "udp:..."`, one link session
 per flow (a source address at the client's listener), each datagram
 length-framed inside the session's bytes, one connected UDP socket per
@@ -661,18 +654,16 @@ states, depth 28, about 2 s. `UDPFlowLive.cfg` (one source, two ids):
 `AllFlowsEnd` too, 2,670 states, about 4 s. `UDPFlowLarge.cfg`
 (`LARGE=1`: two sources, three ids, `AllFlowsEnd`): 153,539 states,
 depth 33, about 5 min. Every action taken in each (`-coverage 1`); the
-14 UDP mutants and witnesses about 20 s. Code map: none yet; the lane
+14 UDP mutants and witnesses about 20 s. Code map: none yet; the code
 that builds `client/udpflow` adds it with a trace recorder.
 
-Status: design only, no code, so no trace recorder (lane TRACEGAPS,
-2026-11-21): the code built is `client/dgram`, one association per
+Status: design only, no code, so no trace recorder: the code built is `client/dgram`, one association per
 listener (`DatagramAssoc.tla`, which refines this model and is traced);
 a per-flow session (`client/udpflow`) is not built.
 
 ## BrowserPeer.tla: an nf1 address in a browser, its paths' lifecycle
 
-Lane BROWSERPEER (2026-11-16). The design is nfltr's
-`docs/decisions/browser-peer-2026-11-16.md`; its keys are
+Its keys are
 `proverif/browser_peer.pv`. One visitor tab, one address, `N` streams (app
 streams or the page's HTTP requests), the agent's side. The control
 session is an `nf1` session over the relay's WebSocket; once admitted, the
@@ -694,7 +685,7 @@ failed to the app). Mutants, each caught: `BP:retry-other-path`
 (`AtMostOnce`), `BP:pc-before-admit` (`PCOnlyAdmitted`), `BP:no-dc-cap`
 (`DCBounded`), `BP:pc-outlives-ctl` (`Reaped`), `BP:dc-without-pc`
 (`DCOnPC`), `BP:no-break` (`StreamsEnd`). A data-channel stream whose own
-`nf1` handshake fails is refused (`Refuse`, lane BP3: the agent's proof
+`nf1` handshake fails is refused (`Refuse`: the agent's proof
 check on each channel). Witnesses, each violated:
 `W_DoneDC`, `W_DoneWSAfterFail` (a stream done over the relay after the
 connection failed), `W_Failed`, `W_ReapedAfterCtl`.
@@ -724,10 +715,10 @@ about 20 s.
 
 ### Code map (BrowserPeer.tla)
 
-Lane BP3 (2026-11-16) built the agent's side, `client/p2p`
+The agent's side is `client/p2p`
 `browserpeer.go` (`BrowserDirect`), served from `client/agent`
 `direct_nf1.go` for a session whose answer said `nf1.HintBrowser` and whose
-first byte is the visitor's mark. Lane BP4 (2026-11-16) built the page's
+first byte is the visitor's mark. The page's
 side (`OpenWS`, its choice of path, `AtMostOnce`), the extension's
 `browser/src/nf1.ts` (`NF1Client`, `Direct`) over the wasm client
 `client/nf1/internal/extension`; it records no trace (a page's steps are
@@ -762,8 +753,7 @@ a stream completed on a failed connection (`no-break`). The nightly
 
 ## DatagramAssoc.tla: datagram sessions between identities
 
-Lane NF1UDP (2026-11-14). The design is nfltr's
-`docs/decisions/nf1-udp-2026-11-14.md`: UDP between identities (an `nf1`
+The design: UDP between identities (an `nf1`
 address, an organisation machine) over one **association** per client
 listener and service: one end-to-end session (the same rendezvous, pinned
 TLS and admission as a stream session) whose stream carries control and
@@ -782,7 +772,7 @@ right was revoked, on either path); `TableBounded` (each side's cap per
 association, set independently); `MemoryBound`; `NoHOL` (the listener's
 reader never waits on one flow); `NoReflection` (a source the listener
 does not admit is never written to); `AmpBound` (to each source at most
-`R` times what it sent plus `B`); `NoLostOnMove` (lane DGRAMBIND: no
+`R` times what it sent plus `B`); `NoLostOnMove` (no
 frame reaches a running end under its association's tag before that end
 bound there: each end sends direct only once the other is bound);
 properties `ClosedFinal` (ids never reused) and `AllFlowsEnd` (every flow
@@ -810,10 +800,9 @@ its token: `NoLostOnMove`). Witnesses, each violated:
 `W_Direct`, `W_Moved` (a flow that went direct carries on relayed),
 `W_StaleTag` (an older association's frame reaches a newer one, and is
 dropped), `W_Revoked`, `W_Refused` (an open after the revocation),
-`W_AmpDrop`, `W_Reply`, `W_FlowRefused`, `W_RefusedWithRoom` (lane
-NF1UDPBOUND: an open refused while the association has room: the
+`W_AmpDrop`, `W_Reply`, `W_FlowRefused`, `W_RefusedWithRoom` (an open refused while the association has room: the
 service's bound on all its associations' flows together, or an
-unreachable target), `W_EarlyReply` (lane UDP3: a
+unreachable target), `W_EarlyReply` (a
 direct reply opened a flow whose accept is still on the stream),
 `W_HalfBound` (the agent bound, the client not yet), `W_Heard` (the agent
 took a client's frame direct and replies direct).
@@ -844,27 +833,25 @@ took a client's frame direct and replies direct).
 `DatagramAssoc.cfg` (one admitted source sending two datagrams, one
 spoofed, two ids, two associations, the target answering twice per
 datagram, one association end, one path death): 106,926 distinct states
-(lane NF1UDPBOUND, with the refusal with room; 87,810 before).
+(with the refusal with room; 87,810 before).
 `DatagramAssocMove.cfg` (one source, three datagrams): 162,106 states.
 `DatagramAssocTwo.cfg` (two admitted sources, one association, the
 client's cap above the agent's): 14,945 states.
-`DatagramAssocLive.cfg` (`AllFlowsEnd`): 20,443 states (lane DGRAMBIND,
-with the two binds; fewer than one bind's: the agent's replies wait for
+`DatagramAssocLive.cfg` (`AllFlowsEnd`): 20,443 states (with the two binds; fewer than one bind's: the agent's replies wait for
 a client's frame to go direct). `-coverage 1`
 takes every action in each (but `PathLoss` in `DatagramAssocTwo.cfg`,
 which has none).
 
 ### Code map (DatagramAssoc.tla)
 
-Lane UDP2 (2026-11-14) built the relayed association, `client/dgram`;
-lane UDP3 the direct path. `Revoke` is the agent's end of the
+The relayed association is `client/dgram`;
+the direct path is separate. `Revoke` is the agent's end of the
 association (the session's reset: the direct path's per-frame check, then
 `Server.Close` with the session's end), `Cut` the stream's end. The code's
 tag is finer than the model's: the model's is the association's epoch,
 the code's the attach stream's QUIC stream id (each re-attach a new one),
 so the code drops every frame the model drops and a few more (an older
-attach's of the same association): loss only. Each end binds on its own
-(lane DGRAMBIND): the agent at its attach (`BindA`: `Attach`, then the
+attach's of the same association): loss only. Each end binds on its own: the agent at its attach (`BindA`: `Attach`, then the
 agent's token, the first bytes on the stream: `pathStream.first`), the
 client once it checked that token (`BindC`: `tokenCheck`, then
 `sessionDatagrams.ready`); the client sends direct only then and the agent
@@ -873,8 +860,7 @@ only once it took a client's frame on that stream (`aheard`:
 bound (`NoLostOnMove`; the agent's token before its attach lost the
 client's first direct datagram, relay 0424e437). Spill (a datagram too large
 for a packet goes on the stream) is a choice between the two carriers the
-model has, no state of its own: `Read`'s and `ReplyA`'s `spill` (lane
-DGRAMTRACE; before, the model sent every datagram of a bound flow direct,
+model has, no state of its own: `Read`'s and `ReplyA`'s `spill` (before, the model sent every datagram of a bound flow direct,
 which the traces of the move test refuted at its 4000-byte datagram).
 
 | actions | code |
@@ -908,7 +894,7 @@ agent's cap, an open from a source not admitted. The byte budget
 (`AmpBound` in bytes) is the Go test's (`TestDatagramAssocAmpBound`): the
 model counts datagrams.
 
-The direct path's steps (lane DGRAMTRACE) come from `client/agent`'s tests
+The direct path's steps come from `client/agent`'s tests
 that move an association direct (`DG_DIRECT_TESTS`, default
 `TestDatagramDirectMovesAndFallsBack`: relayed, direct both ways, a spill,
 the direct connection's death and relayed again;
@@ -934,7 +920,7 @@ at its send) after another flow's open (logged as it is queued) that the
 stream carries after it, a false rejection, so `DG_DIRECT_TESTS` run one
 flow at a time.
 
-The association's end (lane TRACEGAPS, 2026-11-21): each side's end is
+The association's end: each side's end is
 logged under its lock before anything of it is seen (`assoc.endWith`):
 its own (`Cut`: the client's `Close` or idle end, `who` client; the
 agent's `Serve` stopped, `who` agent), the agent's revocation (`Revoke`:
@@ -964,16 +950,14 @@ raw ones under any tag, no association's; their Go mutants
 
 ## DirectPunch.tla: one punch, with peer-reflexive candidates
 
-Design: nfltr `docs/decisions/nat-symmetric-lan-2026-11-16.md` (lane
-NATSYM). The client of a pair dials the agent's offered candidates at
+The client of a pair dials the agent's offered candidates at
 once (`quiclink.Punch`) and, while it punches, reads the agent's probes:
 a probe carrying the control exchange's tag (an exporter of that
 exchange's TLS) from an address it does not dial is a peer-reflexive
 candidate (ICE, RFC 8445 7.2.5.3.1, 7.3.1.3), dialled too. That opens a
 public client toward an agent behind an endpoint-dependent (symmetric)
-NAT. Owner 2026-11-16 ("direct is always preferred and relay is when
-direct not possible"; nfltr `docs/decisions/direct-paths-2026-11-11.md`
-"Direct by default"): the punch tries every candidate and stays relayed
+NAT. Direct is always preferred and relay is used only when
+direct is not possible: the punch tries every candidate and stays relayed
 only when none works; among the paths that work a LAN one wins: a
 connection to a private or link-local address replaces a non-LAN winner,
 and the LAN dials outlive a non-LAN win by `lanGrace` (100 ms), in which
@@ -995,8 +979,7 @@ off-path untagged sender; three dials at most; a bound of two ticks).
 | `NoWait` | every offered candidate is dialled from the punch's start, whatever the address check (trickle) | `wait-qad` |
 | `Ends` (liveness) | every punch returns | `no-bound`, `keep-loser` |
 
-Trickle (lane TRICKLE, 2026-11-18; nfltr
-`docs/decisions/direct-paths-2026-11-11.md` "Trickle"; ICE trickle, RFC
+Trickle (ICE trickle, RFC
 8838): neither end waits for its relay's address check (QAD, up to 3 s
 when the relay's UDP port is silent) or its port mapping (up to 500 ms)
 before its first candidates line: the host candidates go at once, and a
@@ -1017,10 +1000,9 @@ direct path (moving a live session to a later path is not modelled and
 not built). On a loaded machine a loopback handshake can outlast 100 ms,
 so `TestDirectPunchPrefersLAN` orders its peers by events (the LAN peer
 reads only after the non-LAN handshake ended) and sets the grace past its
-bound (lane R15FIX, 2026-11-17).
+bound.
 
-A port-mapped address (NAT-PMP, `client/agent/direct_portmap.go`; nfltr
-`docs/decisions/portmap-2026-11-16.md`) is one more of `Offered`: the
+A port-mapped address (NAT-PMP, `client/agent/direct_portmap.go`) is one more of `Offered`: the
 mapping's lease is renewed before an offer names it, so the punch is
 unchanged and the model with it.
 
@@ -1083,7 +1065,7 @@ non-LAN winner), `-fail-before-bound` (a dial that failed before the bound
 with no winner, not refused). A `DialFail` line carries `refused`: the dial
 ended on its own, before its context and not by a timeout; those
 addresses are the trace's `Rogue` (`TraceRogue`), every other failure is
-the bound's or a win's. Before (lane PUNCHTRACE, 2026-11-26) the trace had
+the bound's or a win's. Before the trace had
 no `Rogue`, and a Mac with a bridge interface at 192.168.194.0 (its offer
 names it; `sendmsg` there fails at once with EADDRNOTAVAIL) had every
 punch trace that dialled it rejected: the code was right, the trace's
@@ -1092,8 +1074,7 @@ mapping assumed no early failure. The Go mutants `prflx-*` in
 
 ## PunchRound.tla: a punch round's timing and retries
 
-Design: nfltr `docs/decisions/direct-punch-timing-2026-11-21.md` (lane
-HOLEPUNCH). The layer above `DirectPunch.tla`: one pair's round of
+The layer above `DirectPunch.tla`: one pair's round of
 attempts, each a fresh control exchange over the relay. The client times
 its request until the agent's offer (the relay's round trip, rtt), sends
 its candidates (the sync) and dials them rtt/2 later; the agent probes the
@@ -1171,7 +1152,7 @@ invariant a trace can break: `reject-punchround-unbounded` (RetryBound),
 
 ## PortMap.tla: a direct endpoint's port mapping in three protocols
 
-Design: nfltr `docs/decisions/hardnat-2026-11-25.md` (lane HARDNAT). At
+At
 each offer the endpoint asks its gateway to map its UDP port: PCP (RFC
 6887) first, NAT-PMP (RFC 6886) when PCP gets a version-0 answer or none,
 UPnP-IGD (`AddPortMapping`) last; the first that maps wins the round and
@@ -1233,8 +1214,6 @@ delete (DeletedOnClose, OneLive).
 
 ## Birthday.tla: birthday probing for an easy/hard pair
 
-Design: nfltr `docs/decisions/hardnat-2026-11-25.md` "birthday probing"
-(lane HARDNAT); code and recorder lane BIRTHDAY.
 A pair where exactly one side's NAT maps per destination (endpoint
 dependent, RFC 4787; known from two QAD observers, RFC 5780 4.3) and an
 attempt ended `no_answer`: the hard side opens K auxiliary sockets, each
@@ -1255,7 +1234,7 @@ lost). Mutants: `no-cap`, `no-pace`, `any-target`, `keep-aux`,
 `return-early`, `keep-all`, `no-dial`, `spray-hard-hard`, `spray-first`.
 Witnesses (each violated): `W_Hit`, `W_Miss` (every guess spent, none
 hit), `W_LostHit` (a guess at a right port lost), `W_OthersClosed`.
-Lane BIRTHDAY: `Spray` and `Tick` no longer wait for `won = None` (the
+`Spray` and `Tick` no longer wait for `won = None` (the
 easy side cannot see the hard side's win before its own dial or the
 exchange's end; the first recorded trace sprayed after the `Win`); the
 same 2,155 states, every mutant and witness as before.
@@ -1292,14 +1271,14 @@ SprayOnlyEasyHard (`spray-not-easy`) and the per-pair bound
 
 | spec | code | files |
 |---|---|---|
-| `Allowed` (EdmE, EdmH, FirstFailed) | `DirectEndpoint.measureEDM` (QAD at the relay's agent-link port and its port + 1, relay-server `relayserver/qad2.go`), `sprayRole`, the client's retry (`n > 1`: after `no_answer`) in `DirectSession.punch`, the agent's own-EDM check in `directServer.birthday`, `sprayed.take` (once per pair per 10 min) | `client/agent/direct_birthday.go`, `client/agent/direct_client.go`, `client/agent/direct_server.go` |
+| `Allowed` (EdmE, EdmH, FirstFailed) | `DirectEndpoint.measureEDM` (QAD at the relay's agent-link port and its port + 1, the relay server `relayserver/qad2.go`), `sprayRole`, the client's retry (`n > 1`: after `no_answer`) in `DirectSession.punch`, the agent's own-EDM check in `directServer.birthday`, `sprayed.take` (once per pair per 10 min) | `client/agent/direct_birthday.go`, `client/agent/direct_client.go`, `client/agent/direct_server.go` |
 | `Start`, `Spray`, `Tick`, `Answer`, `Win`, `CloseAux`, `Return` | `openAux`, `auxSet.probe`, `DirectEndpoint.spray` (`sprayTarget`: the reflexive address the peer's control message names), `auxSet.read` (Arrive), `DirectClient.sprayDial` / `sprayToPair`, `directServer.serveAux`, `auxSet.closeOthers`; the recorder | `client/agent/direct_birthday.go`, `client/agent/trace_birthday_on.go` |
 
 ## AgentStop.tla: an agent's stop, its drain and its grace
 
-Lane STOPSPEC, after lanes SENDCUT (a killed receiver's direct session held
-a `--once` nfltr-send for a 5 s drain and three 5 s graces) and SENDBEST (a
-second `Listener.Close` returned while the first was still resetting). The
+A killed receiver's direct session held
+a `--once` nfltr-send for a 5 s drain and three 5 s graces, and a
+second `Listener.Close` returned while the first was still resetting. The
 state lives in the SDK: `directServer.stop` and `directSession.reset`
 (client/agent/direct_server.go), the target's reset reaching its direct
 session (`setDirect`, `QueueConn.cut`), the agent's stop sequence
@@ -1322,21 +1301,19 @@ its first reset. Time is a tick; the agent's own steps are urgent, the
 peers' and targets' are not; the clock starts at the stop. `make spec`
 checks `AgentStop.cfg` (one direct and one relayed session, two Closes,
 Drain 1, Grace 2, one byte each; about 0.8 M states),
-`AgentStopNoDrain.cfg` (Drain 0) and `AgentStopLate.cfg` (lane STOPGAP:
-one session of `Late`, which registers at any time the agent's link still
+`AgentStopNoDrain.cfg` (Drain 0) and `AgentStopLate.cfg` (one session of `Late`, which registers at any time the agent's link still
 carries new sessions, the stop's included, and may move to its direct
 path; one Close; about 25 k states). Each call resets and waits for the
 sessions registered at its reset (`snap`, the code's `left`); the link's
 end resets a late session not moved; one registered once a drain ended is
-refused (reset at once, not tabled). `AgentStopClose.cfg` (lane
-DIRECTCLOSE, PIPEMATRIX defect 1: `AgentStop.cfg` with one Close; about
+refused (reset at once, not tabled). `AgentStopClose.cfg` (PIPEMATRIX defect 1: `AgentStop.cfg` with one Close; about
 1.3 M states) also models the target's Close to its return
 (`CloseWaits`): it waits until the peer took every byte (its end among
 them: TLS close_notify) and returns clean then, or returns an error once
 the session failed or ended first (`CloseReturn`); the other configs
 leave it out (`CloseWaits = FALSE`: no states added). The model's
 relayed sessions always waited too, while the code's returned at once
-(lane RELAYCLOSE closed the gap: for a relayed session `dlv = wrote`
+(the gap is closed: for a relayed session `dlv = wrote`
 means the far end took every byte and the END, the relay passing its
 ENDACK on, link `spec/RelayedClose.tla`; relay-core
 `TestRelayedCloseThenExitDeliversTheTail` read a cut tail before, and
@@ -1380,12 +1357,12 @@ periods; TCP's `SO_LINGER`); a second close waiting for the first is
 
 | assumption | source |
 |---|---|
-| The relay resets a relayed session's peer when the agent resets it or the agent's link ends, and cuts a relayed session whose peer's connection ended (`RelayCut`, no bound assumed); a relayed session's END is acknowledged (the relayed `CloseReturn`) only once the far end took it: the relay's joint passes the far end's ENDACK on (link FeatureEndAck, a hop's `Config.Hop`); once the relay read the tail and END it delivers them whatever the agent does next (a FIN then a failure reads io.EOF; lane RELAYCLOSE) | relay-core `core/session` (spec relay-core `spec/`), `link` GOAWAY/reset semantics (link `WIRE.md`), link `spec/RelayedClose.tla` (`TailDelivered`) |
+| The relay resets a relayed session's peer when the agent resets it or the agent's link ends, and cuts a relayed session whose peer's connection ended (`RelayCut`, no bound assumed); a relayed session's END is acknowledged (the relayed `CloseReturn`) only once the far end took it: the relay's joint passes the far end's ENDACK on (link FeatureEndAck, a hop's `Config.Hop`); once the relay read the tail and END it delivers them whatever the agent does next (a FIN then a failure reads io.EOF) | relay-core `core/session` (spec relay-core `spec/`), `link` GOAWAY/reset semantics (link `WIRE.md`), link `spec/RelayedClose.tla` (`TailDelivered`) |
 | A pathswitch ABORT reaches a live peer, which answers it; a killed peer answers nothing, and the session ends at its detach bound (`DetachEnd`) | link `pathswitch`, link `spec/DirectPath.tla` (`RLeftAnswer`, `SLeftAnswer`) |
 | The link's end resets a pathswitch session still on its relayed path at the peer, which ends it (`CycleEnd`'s `LinkEnds`); a session moves to a direct path only while not aborted (an aborted Conn takes no path) | relay-core `core/session`; link `pathswitch` (Abort ends the Conn) |
 | A peer may be arbitrarily slow (no fairness on peer steps): a slow peer is a vanished one until it answers | QUIC/TCP give no delivery-time bound |
 | Closing a QUIC connection at once drops the ABORTs queued on it (the reason for the grace) | RFC 9000 10.2 |
-| A direct session's `WaitAcked` is true only once the peer holds every byte, and the peer's Read keeps what it took through a later reset (`CloseReturn`'s clean case is `dlv = wrote`); an ABORT or the session's end fails it, silence within `Linger`. The acked end waits for the END too (`Written()+1`), which pathswitch acknowledges only once the peer's program read it (lane ENDACK, `TestAckedEndWaitsForTheEnd`): stronger than `dlv = wrote`, which still holds | link `pathswitch` (`spec/DirectPath.tla` `TakenRead`, `CloseBounded`, `EndTruth`; `Conn.WaitAcked`) |
+| A direct session's `WaitAcked` is true only once the peer holds every byte, and the peer's Read keeps what it took through a later reset (`CloseReturn`'s clean case is `dlv = wrote`); an ABORT or the session's end fails it, silence within `Linger`. The acked end waits for the END too (`Written()+1`), which pathswitch acknowledges only once the peer's program read it (`TestAckedEndWaitsForTheEnd`): stronger than `dlv = wrote`, which still holds | link `pathswitch` (`spec/DirectPath.tla` `TakenRead`, `CloseBounded`, `EndTruth`; `Conn.WaitAcked`) |
 | Timers fire at their deadline (Drain, Grace are ticks); the scheduler runs the agent's own steps before time passes | Go `time.Timer`; tests measure the bound (`TestDirectStopsWaitOneGrace`) |
 
 ### Code map (AgentStop.tla)
@@ -1395,7 +1372,7 @@ periods; TCP's `SO_LINGER`); a second close waiting for the first is
 | `CallDrainEnd`, `CallReset`, `CallWaitEnd`, `Cut`, `Abort`, `Register`, `Move` (acceptDirect's Attach) | client/agent/direct_server.go |
 | `TargetReset` (a direct session's), `Propagate` | client/agent/datagram_target.go |
 | `TargetReset` (the cut at either end's Reset) | client/agent/queue.go |
-| `CloseWrite`, `CloseReturn` (Accept's conn's Close waits for `joinTarget`'s report: a direct path's WaitAcked; relayed, Join's CloseWriteSync onto the agent-link session or TLS on it, which returns at the far end's ENDACK (link FeatureEndAck), `QueueConn.EndDelivered`; lane RELAYCLOSE) | client/agent/queue_close.go, client/agent/queue.go |
+| `CloseWrite`, `CloseReturn` (Accept's conn's Close waits for `joinTarget`'s report: a direct path's WaitAcked; relayed, Join's CloseWriteSync onto the agent-link session or TLS on it, which returns at the far end's ENDACK (link FeatureEndAck), `QueueConn.EndDelivered`) | client/agent/queue_close.go, client/agent/queue.go |
 | `Signal`, `PrimaryStart`, `CycleStart`, `CycleEnd` | client/agent/connect.go |
 | `PrimaryStart` (waitIdle), `Drain` | client/agent/move.go |
 | `CloserAwait` (the table's stop) | client/agent/services.go |
@@ -1429,7 +1406,7 @@ fixtures, one per check: `reject-agentstop-end-before-cut`,
 `-late-tabled` (a session registered after a drain ended, not refused:
 `late-unreset`), `-unknown-step` (a logged step that maps to no action).
 
-### Findings (lane STOPSPEC, 2026-11-19)
+### Findings
 
 No new bug: the design holds every invariant, and the three past bugs
 (SENDCUT's target reset and drain, SENDCUT's grace per call, SENDBEST's
@@ -1439,7 +1416,7 @@ reset by that call; a new session starts relayed and rides the agent's
 link, so the relay resets it at the exit, unless it moved to a direct
 path in that window. The model's sessions all exist at the stop.
 
-### Findings (lane STOPGAP, 2026-11-19)
+### Findings
 
 The open item above is a bug, now fixed. `AgentStopLate.cfg` with the
 code as it was (`late-unreset`) violates `ExitAfterEnd`: a session
@@ -1462,14 +1439,14 @@ ENDACK (link FeatureEndAck). The reader Y's reads end at the close_notify:
 crypto/tls reads nothing past it. Y's whole close (`Conn.Close`) then
 raced the FIN still in flight, and since link ENDACKTRUTH a whole close
 before the end was acknowledged ends X's wait with a reset: nfltr-pipe's
-relayed ends exited 6 after a clean two-sided end (lane PIPERESET, pipe
+relayed ends exited 6 after a clean two-sided end (pipe
 `TestSecondDialIsReset/relayed`). Design: `Close` after the peer's
 close_notify first reads the transport to its end (the FIN, which Y's
 Mux acknowledges before any close), within `EndBound` (5 s, crypto/tls's
 own close_notify bound) when X ended only its TLS stream and keeps the
 transport (a plain crypto/tls peer's `CloseWrite`).
 
-The end read (lane ENDACK, link `spec/README.md` "The end read by the
+The end read (link `spec/README.md` "The end read by the
 far program"): link now acknowledges an end once the far program read it
 (EOF), not at receipt, so a clean `CloseWriteSync` says Y's program took
 the stream. Y's program reads only to the close_notify, so Y's `Read`, at
@@ -1494,7 +1471,7 @@ did not take (`AckTruth`).
 | `NoFalseReset` | nothing fails here: X's end, every byte taken, is never read as a reset | `close-at-notify` (the code before: Close at the close_notify) |
 | `XEnds` | X's wait for the ENDACK ends clean | `close-at-notify` |
 | `YCloses` | Y's Close returns, also when X keeps the transport | `unbounded` (the FIN awaited with no bound), `stop-at-notify` |
-| `AckTruth` | X's end reads clean only once Y took the FIN behind the close_notify (its program read the close_notify) | `ack-on-receipt` (link before lane ENDACK: the FIN acknowledged on Y's Mux's receipt) |
+| `AckTruth` | X's end reads clean only once Y took the FIN behind the close_notify (its program read the close_notify) | `ack-on-receipt` (earlier link: the FIN acknowledged on Y's Mux's receipt) |
 | `YWEnds` | Y's own half close (`CloseWriteSync`) ends | `stop-at-notify` (Y's Read stops at the close_notify: both ends wait for the other's ack) |
 
 Witnesses (violated): `W_Clean` (X's end acknowledged), `W_Bound` (Y
@@ -1510,7 +1487,7 @@ close_notify arrived: X reads a reset). Go mutants:
 | assumption | source |
 |---|---|
 | A link session is one ordered stream each way; the close_notify record and the FIN written after it arrive in that order | link `WIRE.md` (session frames in order) |
-| A far end acknowledges a FIN once its reader took it (Read's EOF), or at a close after every byte read; never at receipt (lane ENDACK; v0.14.0 and earlier at receipt) | link `endack.go` (`readEnd`, `ackAtClose`), link `spec/RelayedClose.tla`, `spec/EndAckLeg.tla` |
+| A far end acknowledges a FIN once its reader took it (Read's EOF), or at a close after every byte read; never at receipt (v0.14.0 and earlier at receipt) | link `endack.go` (`readEnd`, `ackAtClose`), link `spec/RelayedClose.tla`, `spec/EndAckLeg.tla` |
 | A whole close that reaches the peer before its end's ENDACK ends the peer's `CloseWriteSync` with `ErrReset` | link ENDACKTRUTH (`closeAckErr`), link `spec/RelayedClose.tla` `CClose` |
 | The FIN behind a close_notify arrives within `EndBound`: `CloseWrite` writes it right after the close_notify on the same stream; later, Close closes anyway. A direct path's conn (no `CloseWriteSync`) is not waited for: its own Close takes the peer's end in the background | crypto/tls bounds its close_notify write by 5 s (`Conn.closeNotify`); client/agent `psConn.Close` |
 
@@ -1523,14 +1500,14 @@ close_notify arrived: X reads a reset). Go mutants:
 | trace recorder | client/tlsend/trace_on.go (`-tags relaytrace`), checked by `TraceTLSEnd.tla` (below) |
 | a wrapper over the session passes its end on (`CloseWrite`, `CloseWriteSyncReceived`, `Reset`; no `CloseWriteSync` on a direct path's conn) | client/agent/direct_nf1.go (`detachTap`), client/agent/direct.go (`peekConn`, `pathStream`, `psConn`), client/nf1/early.go |
 
-### TLSEnd traces (lane ENDTRACE)
+### TLSEnd traces
 
 `client/tlsend` built `-tags relaytrace` with `RELAYTRACE=<dir>` writes
 one file per session (named by the TLS exported keying material, the
 same at both ends) and direction (the first close_notify's: its sender
 is X): X's `Notify` (`XNotify`), `Fin` (`XFin`) and `End` (its
 `CloseWriteSync` returned: n 1 nil, `XRecv` to clean; 0, to reset), Y's
-`EOF` (its take of the FIN behind the close_notify ended: `YTake`, lane ENDACK), `Close` (`YClose`; n 1: it takes the
+`EOF` (its take of the FIN behind the close_notify ended: `YTake`), `Close` (`YClose`; n 1: it takes the
 transport's end first, the only Close of a Y on a transport that
 acknowledges ends, so n 0 is `close-at-notify`'s) and `Closed`
 (`YClosed`). TLC adds Y's Mux reading the close_notify and the FIN
@@ -1541,7 +1518,7 @@ tlsend Conn (a plain crypto/tls peer: nfnet's `TestNF1CloseTakesThePeersEnd`
 server) or whose Y's transport acknowledges no end (a direct path) is
 not recorded: Y's first step drops its file, and X's later steps (its
 `End`) record nothing (`TestTraceEndAfterOutOfScopeY`; they wrote to the
-closed file and panicked, lane TLSENDTRACE). `TraceTLSEnd.tla` accepts a trace once every line is taken
+closed file and panicked). `TraceTLSEnd.tla` accepts a trace once every line is taken
 and Y's Close returned, `NoFalseReset` checked on every state.
 `make spec-tetraces` (in `make ci`, and in `spec-traces`): every event the
 module maps is one tlsend records, the fixtures, then
@@ -1552,11 +1529,10 @@ that takes the end, so in trace mode tlsend holds it
 (`Session.HoldEndAck`) until `EOF` is logged, then sends it (`AckEnd`;
 `trace_on.go` `traceHold`, guard `//go:build relaytrace`, release builds
 hold nothing). Logged after that Read, correct code showed `End` before
-`EOF` in about 1 trace of 60, the ack-on-receipt order (lane TRACEEND;
-`TestTraceTakeBeforeAck` delays the log to force it). Fixtures (`spec/testdata/`): `accept-tlsend-sync`,
+`EOF` in about 1 trace of 60, the ack-on-receipt order (`TestTraceTakeBeforeAck` delays the log to force it). Fixtures (`spec/testdata/`): `accept-tlsend-sync`,
 `accept-tlsend-crossing` (recorded), `reject-tlsend-ack-on-receipt`
 (was `accept-tlsend-end-before-eof`: `End` before `EOF`, an ENDACK
-before Y took the FIN, lane ENDACK), `accept-tlsend-keep` (X keeps its
+before Y took the FIN), `accept-tlsend-keep` (X keeps its
 transport: Y's Close by the bound); `reject-tlsend-close-at-notify`
 (recorded with the mutant put back: `Close` n 0),
 `reject-tlsend-close-before-fin` (a whole close reached X before the
@@ -1564,7 +1540,7 @@ ENDACK: its reset, the order nfltr-pipe saw), `reject-tlsend-unbounded`
 (X keeps its transport and Y's Close never returns),
 `reject-tlsend-unknown-step`.
 
-Close's direct-path exemption (lane ENDTRACE): `syncsEnd` keeps Close
+Close's direct-path exemption: `syncsEnd` keeps Close
 from taking the end of a conn that acknowledges none (a direct path's
 `psConn`, whose own Close takes the peer's end); waiting `EndBound` there
 failed nfltr-pipe's direct dials. Guards `TestCloseOnADirectPathTakesNoEnd`
@@ -1575,9 +1551,8 @@ failed nfltr-pipe's direct dials. Guards `TestCloseOnADirectPathTakesNoEnd`
 
 The serving agent appends each organisation session's `open` and `close`
 lines to the machine's audit log (`client/orgaudit` `Log`, `sessions.jsonl`,
-written by `org/orgmachine` and `client/orgid`'s Identity; nfltr
-`docs/decisions/service-access-2026-11-25.md` "SA5"). Lane SA5GAPS closes
-two of its gaps. (c) A killed process left an `open` with no `close`: each
+written by `org/orgmachine` and `client/orgid`'s Identity). Two of its gaps are
+closed. (c) A killed process left an `open` with no `close`: each
 process now holds an owner file (`sessions.owners/<id>`, its lock
 `<id>.lock` held for the process's life) listing the sessions it opened,
 written before the open line and pruned after the close line; a later
@@ -1588,19 +1563,19 @@ owner file. The log is the truth, the owner file only says whose sessions
 they were. (a) The file is rotated: a prefix of lines the issuer
 acknowledged is dropped, never the last line (the next line chains to it,
 the log goes on) and never an open whose close is not written.
-Lane ONEREVOKE: a client the machine refused (its certificate the
+A client the machine refused (its certificate the
 organisation issued, refused by the rules, a grant or the CRL) is one
 `refused` line under the log's lock (`Refuse`, `Log.Refused`): no session,
 so no owner file lists it, nothing closes it, recovery and rotation pass
 it, and the issuer's `Silent` counts no refusal open (`ReadAudit`,
-`TestAuditRefusalReachesTheIssuer`). Lane REFUSALREC: a client refused
+`TestAuditRefusalReachesTheIssuer`). A client refused
 again within `RefusedEvery` (a minute) of its line for the service is
 folded (`Fold`: counted, no line), and when the minute is up the folded
 ones are one more refused line (`Flush`: `repeats` the ones before its
 own), so a client and service writes at most two lines a minute and a
 burst is never silent. The code before waited for the client's next
 refusal to write the count (mutant `count-waits-next`): a client that
-stopped left its burst unrecorded (lane HERDRSSH: three refusals in one
+stopped left its burst unrecorded (three refusals in one
 second, 11 s after a written one, no record). A killed process loses
 only its folded counts (`gone`), never a refusal's first line
 (`TestRefusalBurstEachTold`; Go mutants `refused-dropped`,
@@ -1623,9 +1598,9 @@ about 1 s; with a refusal in `AuditLog.cfg` 1.6M states, 8 times its 194k).
 | `RefusalsTold` (AuditLogRefused) | every refusal is told by a refused line (1 + its `repeats`), still folded in its live process, or went with a killed one | `drop-refusal` (a folded refusal not counted); trace fixture `reject-auditlog-refused-untold` (a line telling more than were folded) |
 | `EveryRefusalTold` (AuditLogRefused) | a folded refusal is told by a line, also when its client stops | `count-waits-next` (the code before: the count waited for the client's next refusal) |
 | `EveryOpenCloses` (AuditLogLive) | every open is closed, a killed process's too | `no-recovery` (the code before), `open-before-intent` (a session admitted unlisted), `rotate-drops-open` |
-| `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written); `serve-after-failed-write` (finding F1, lane VENDORFLOW2: `FailOpen` refuses the session; the code before served it anyway), trace fixture `reject-auditlog-serve-after-failed-write` |
+| `ServedIsDurable` (AuditLogServe) | no byte of a session crosses before its open line is in the file | `serve-before-durable` (served once dialled, its line still being written); `serve-after-failed-write` (finding F1: `FailOpen` refuses the session; the code before served it anyway), trace fixture `reject-auditlog-serve-after-failed-write` |
 
-Lane CATSPEED: an organisation session's open no longer waits for the
+An organisation session's open no longer waits for the
 owner file nor serializes its open line with its target's dial. `Intent`
 lists a session id ahead of any session, without the log's lock (the
 owner file is the process's own): a spare (`Log.Reserve`, at a serving
@@ -1643,7 +1618,7 @@ leave them out (`AuditLog.cfg` 206k states). Not traced: the dial and the
 serving are client/agent's, which has no audit recorder; the agent test
 holds the hold.
 
-Lane VENDORFLOW2 (finding F1): an open line the process cannot write
+An open line the process cannot write
 (`FailOpen`) refuses the session before its first byte. The code writes
 the open line in the TLS handshake, before the target's dial, so an exec
 service's program never starts unrecorded: of the two orders `Dial` and
@@ -1688,7 +1663,7 @@ issuer state: `nfltr org move send` carries `sessions.jsonl`,
 (`org/orgissuer/bundle.go`), and the issuer takes no audit post after its
 fence (the post stays unanswered; the new machine answers it: `decide`'s
 `orgissuer.Store.Open` refuses a fenced log with ErrMoved, which held
-before; `TestAuditNotTakenAfterTheFence` guards it). Before lane SA5GAPS
+before; `TestAuditNotTakenAfterTheFence` guards it). Previously
 the bundle carried none of the files: the new issuer refused every
 machine's next lines as a gap (`TestAuditFollowsTheMove`). `spec/orgmove/OrgMove.tla` owns the move; here only what the audit
 needs of it.
@@ -1717,7 +1692,7 @@ Witnesses: `W_TakenAfterMove`, `W_AckedBeforeMove`.
 | `Fence`, `Send`, `Import` | org/orgissuer/bundle.go (`bundleMember`, `tombstoneFiles`) |
 | (traces) | org/internal/audittrace/on.go, org/orgenrol/audit.go (`take`), client/orgaudit/trace_on.go (`write`) |
 
-### AuditLog and MoveAudit traces (lane SA5TRACE)
+### AuditLog and MoveAudit traces
 
 `scripts/spec.sh audittraces` (nightly in `make spec-traces`): the audit
 tests of client/orgaudit (the kills between steps, the rotation, a

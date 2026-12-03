@@ -9,7 +9,7 @@
 #   full      the same on MemberLogTwo.cfg, two verifiers, and
 #             MemberLogCheckpointFull.cfg, three ticks (nightly: make spec-traces).
 #   live      TLC on spec/rootheld/MemberLogLive.cfg: RemovalTakesEffect, and
-#             MemberLogCheckpointLive.cfg: RenewedStaysFresh (lane CHECKPOINT).
+#             MemberLogCheckpointLive.cfg: RenewedStaysFresh.
 #   mutants   each line of spec/rootheld/mutants.txt must be caught.
 #   witnesses each W_* must be violated (reachable).
 #   coverage  check with -coverage 1; fails on an action never taken.
@@ -39,7 +39,7 @@ actprops="SeenKept"
 mfile=mutants.txt
 # Sync is a Deliver of the canonical head, apart only for its fairness
 # (LiveSpec): it reaches no state Deliver does not, so coverage skips it.
-# Restart (lane RH2) ends a verifier's sessions and keeps its entries: the
+# Restart ends a verifier's sessions and keeps its entries: the
 # state is one with no session open, always reached before, so it finds no
 # new one; mutant restart-forgets (caught by SeenKept) shows it taken.
 covskip="Sync|Restart"
@@ -192,7 +192,7 @@ traces() {
 		cat "$work/tracetest.out"
 		return 1
 	}
-	# The issuer's append path (lane RH3: org/orgpki memberlog.go, the
+	# The issuer's append path (org/orgpki memberlog.go, the
 	# sequencer's compare-and-set through orglog.Log.Append): its copy of
 	# the log recorded by the same hook, checked by the same spec.
 	(cd org && ROOTHELDTRACE=$d go test -tags relaytrace -count=1 -run "$ISSUER_TRACE_TESTS" ./orgpki/) >>"$work/tracetest.out" 2>&1 || {

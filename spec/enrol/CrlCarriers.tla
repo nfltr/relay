@@ -1,10 +1,9 @@
 ---------------------------- MODULE CrlCarriers ----------------------------
-\* How a member gets a current CRL when the mailbox is down (lane
-\* MAILBOXSPOF, nfltr docs/decisions/crl-off-mailbox-2026-11-20.md;
-\* spec/enrol/README.md "CrlCarriers.tla"). The issuer signs a CRL
+\* How a member gets a current CRL when the mailbox is down
+\* (spec/enrol/README.md "CrlCarriers.tla"). The issuer signs a CRL
 \* (CrlLife, re-signed every Every) and publishes it on
 \* two carriers that fail apart: the mailbox (orgid.CRLMailbox, the
-\* push) and the relay's own copy (relay-server /api/v1/org-crl/<org>,
+\* push) and the relay's own copy (the relay server /api/v1/org-crl/<org>,
 \* in the relay's process: a relay restart loses it, the issuer puts it
 \* again every CopyEvery). A member (the verifier) takes the mailbox's
 \* push and reads the copy every FollowEvery; both go through one rule
@@ -25,9 +24,9 @@
 \* model checks only that a second carrier keeps them and adds the
 \* availability it is for.
 \*
-\* Replicas (lane MAILBOXSPOF2): a relay of several replicas keeps the
+\* Replicas: a relay of several replicas keeps the
 \* copy in each; a put lands on any one of them, which keeps it and
-\* publishes it on the replicas' bus (relay-server's Redis pub/sub,
+\* publishes it on the replicas' bus (the relay server's Redis pub/sub,
 \* as its revocations), and every other replica keeps it on delivery
 \* (Deliver, before time passes: milliseconds against minutes). A member's
 \* read lands on any replica. A restart loses a replica's copy and what
@@ -91,7 +90,7 @@ Life == IF Mutant = "hour-life" THEN Every + 1 ELSE CrlLife
 ReSign == Life - Every
 ASSUME Every + CopyEvery + FollowEvery < WarnAge /\ WarnAge < CrlLife
 ASSUME Ride <= CrlLife - Every - CopyEvery - FollowEvery
-\* A service's freshness bound (nfltr up fresh:, lane SECFIX item 8): at
+\* A service's freshness bound (nfltr up fresh:): at
 \* least WarnAge (orgid.FreshMin = CRLWarnAge, 2 h), at most the CRL's
 \* life. Below the re-sign interval and the copy's lag (fresh-short: the
 \* bound at Every) it cuts the service's sessions every re-sign while the
@@ -205,7 +204,7 @@ Publish ==
     /\ box' = Len(crls)
     /\ UNCHANGED <<now, crls, revokedAt, issuerUp, upSince, downs, mailboxUp, mdowns, copy, sent, putAt, restarts, held, learned, readAt, sess, renewal, relay, clocks>>
 \* The put lands on replica r, which keeps it and publishes it to the
-\* others (relay-server orgCRLCopies, the bus); under one-replica (the
+\* others (the relay server orgCRLCopies, the bus); under one-replica (the
 \* design before MAILBOXSPOF2) the others never get it.
 PutCopy(r) ==
     /\ PutDue
@@ -213,7 +212,7 @@ PutCopy(r) ==
     /\ bus' = [x \in Replicas |-> IF x = r \/ Mutant = "one-replica" THEN bus[x] ELSE Len(crls)]
     /\ landed' = r /\ lostAt' = [lostAt EXCEPT ![r] = -1]
     /\ UNCHANGED <<now, crls, revokedAt, issuerUp, upSince, downs, mailboxUp, mdowns, box, restarts, held, learned, readAt, sess, renewal, restartAt, peerTook, clocks>>
-\* A peer replica keeps the put the bus delivered (relay-server
+\* A peer replica keeps the put the bus delivered (the relay server
 \* runOrgCRLCopies) unless it holds a newer one: a put that landed on it
 \* directly after the one the bus was carrying (deliver-lww, last writer
 \* wins: the older delivery replaced the newer put and the replica served
@@ -334,8 +333,7 @@ AlertBeforeLapse == \A r \in Replicas : (copy[r] # 0 /\ crls[copy[r]].next <= no
 AlertWhileIssuerDown ==
     (~issuerUp /\ now > crls[sent].this + Every + Late /\ (restartAt = -1 \/ now >= restartAt + Vanish)) => Alert
 
-\* Issuer outages (lane ISSUEROUT, nfltr
-\* docs/decisions/issuer-outage-2026-11-25.md). The push bound: while the
+\* Issuer outages. The push bound: while the
 \* push path works (the issuer and the mailbox up throughout since the
 \* revoke) the verifier holds no session of the revoked machine once time
 \* passes (RevokePush.tla bounds the push in seconds); RevocationBound
@@ -354,7 +352,7 @@ RideOutage ==
 QuietWhileIssuerUp == (issuerUp /\ now > upSince + CopyEvery + FollowEvery) => ~Warn
 WarnWhileIssuerDown == (~issuerUp /\ now >= downAt + WarnAge) => Warn
 
-\* A fresh-bounded service (lane SECFIX item 8): no session of it admitted
+\* A fresh-bounded service: no session of it admitted
 \* or held while the CRL held is FreshAge old or older, whatever the relay
 \* withholds (fresh-ignored breaks it); and none cut for it while the
 \* issuer is up past CopyEvery + FollowEvery (fresh-short breaks it).

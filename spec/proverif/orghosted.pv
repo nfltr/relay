@@ -2,7 +2,7 @@
    SPDX-License-Identifier: Apache-2.0
 
    orghosted.pv: an organisation's issuer on a host its owner does not run
-   (the opt-in hosted issuer). spec/proverif/README.md.
+   (the optional hosted issuer). spec/proverif/README.md.
 
    The owner keeps the root (kroot) and an operator key (kop) the root
    certified; the hosted machine holds only the issuer key (kiss) the root
@@ -41,7 +41,7 @@
    and requires the verifier to refuse):
      BIND:hosted.rootcrl  a verifier refuses a chain through an issuer the root's CRL of issuers lists (pi <> rv), a CRL the root signed (checksign(rc, pk(kroot)))
      BIND:hosted.until    an admission ends at the earliest NotAfter of the verified chain, the issuer's included (time is OrgHosted.tla's: DelegationBound, mutant until-leaf-only)
-   Pending until lane H3: hosted.attest, hosted.order, hosted.operator
+   Pending: hosted.attest, hosted.order, hosted.operator
    (not declared yet). *)
 
 free c: channel.                 (* the relay; the hosting operator's network *)

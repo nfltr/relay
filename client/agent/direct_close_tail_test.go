@@ -14,7 +14,7 @@ import (
 	"github.com/nfltr/link/pathswitch"
 )
 
-// TestPSConnCloseDeliversTheTail (lane HALFCLOSE, nfltr
+// TestPSConnCloseDeliversTheTail (nfltr
 // TestE2EE/organisation_remote_half_close): a client that writes after the
 // peer's half close and then closes may lose its stream right after Close
 // returns (a one-shot dial closes its relay connection, a CLI exits), so
@@ -62,7 +62,7 @@ func TestPSConnCloseDeliversTheTail(t *testing.T) {
 	}
 }
 
-// TestPSConnCloseReportsAnUnackedEnd (lane PIPEMATRIX, nfltr-pipe's
+// TestPSConnCloseReportsAnUnackedEnd (nfltr-pipe's
 // reliability matrix: kill-dialler-75pct-direct): Close returns an error
 // when the session fails before the peer acknowledged every byte and the
 // END. It returned nil whatever WaitAcked said, so an nfltr-pipe listener
@@ -99,7 +99,7 @@ func TestPSConnCloseReportsAnUnackedEnd(t *testing.T) {
 	}
 }
 
-// TestPSConnResetReachesAPeerBeforeExit (lane PIPEMATRIX, nfltr-pipe's
+// TestPSConnResetReachesAPeerBeforeExit (nfltr-pipe's
 // reliability matrix: reader-closes-direct): an end that resets and then
 // drops its stream at once (a process that exits after Reset) still
 // resets its peer: Reset returns once the peer has the ABORT (bounded).
@@ -130,11 +130,11 @@ func TestPSConnResetReachesAPeerBeforeExit(t *testing.T) {
 	}
 }
 
-// TestPSConnCloseWakesARead (lane DIRECTCLOSE, nfltr lane PIPEEXIT:
-// `nfltr cat pipe` on an organisation session exited 30 s after SIGINT):
-// Close unblocks a Read waiting on another goroutine at once
-// (net.ErrClosed, net.Conn's contract), though the peer's direction is
-// still open. The Read waited for the peer's end, or psCloseBound.
+// TestPSConnCloseWakesARead (`nfltr cat pipe` on an organisation session
+// exited 30 s after SIGINT): Close unblocks a Read waiting on another
+// goroutine at once (net.ErrClosed, net.Conn's contract), though the
+// peer's direction is still open. The Read waited for the peer's end, or
+// psCloseBound.
 func TestPSConnCloseWakesARead(t *testing.T) {
 	sc, cc := net.Pipe()
 	cfg := pathswitch.Config{Detach: time.Minute}
@@ -162,7 +162,7 @@ func TestPSConnCloseWakesARead(t *testing.T) {
 	}
 }
 
-// TestPSConnCloseGonePeerWithinLinger (lane DIRECTCLOSE): Close whose peer
+// TestPSConnCloseGonePeerWithinLinger: Close whose peer
 // is gone (it reads nothing, answers nothing: a killed agent on a direct
 // path until QUIC's idle timeout) returns its error within
 // pathswitch.Config.Linger, not psCloseBound (10 min).
@@ -188,7 +188,7 @@ func TestPSConnCloseGonePeerWithinLinger(t *testing.T) {
 	}
 }
 
-// TestPSConnStopAfterCloseKeepsTheTail (lane DIRECTCLOSE, PIPEMATRIX
+// TestPSConnStopAfterCloseKeepsTheTail (PIPEMATRIX
 // defect 1: on lossy direct sessions the dialler exited 6 with a partial
 // stream, the listener 0): the agent's stop resets a session right after
 // its clean Close; the peer, reading late, still reads every byte it

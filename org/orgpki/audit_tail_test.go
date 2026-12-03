@@ -41,7 +41,7 @@ func TestVerifyLogRefusesACheckpointWithoutTheRoot(t *testing.T) {
 // A log that lost lines at its tail is seen against the status the issuer
 // published (the relay's copy, signed under the root): CheckPublishedHead
 // is ErrTruncated for the shorter log, nil for the whole one and for a
-// status that does not verify (lane SECFIX2, review S19; mutant
+// status that does not verify (mutant
 // truncation-unseen).
 func TestCheckPublishedHeadSeesALostTail(t *testing.T) {
 	o := newOrg(t)

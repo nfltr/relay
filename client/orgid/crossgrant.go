@@ -3,21 +3,19 @@
 
 package orgid
 
-// Cross-organisation grants (nfltr docs/decisions/vendor-access-2026-11-30.md,
-// lane VENDORFLOW2; spec/crossgrant/CrossGrant.tla Open,
-// spec/proverif/crossgrant.pv Admit, BIND:xg.*). A vendor's engineer stays
-// in the vendor's organisation; the customer's root, or an approver the
-// customer's log names for the service, signs an approval (GrantAct) that
-// also names the vendor's organisation (VOrg: the genesis id of the
-// vendor's member log, which pins the vendor's root), the vendor's person
-// or group, a start, an end at most MaxCrossGrantLife after its signing,
-// and that every session is recorded (RecSessions). The customer's issuer
-// carries it in a grant certificate for the engineer's key, as for a
-// member (grant.go): its CRL denies the serial. The serving machine checks
-// the engineer's own chain with the vendor's verifier (Vendor): the
-// vendor's log admits exactly the session's key, the vendor's CRL and
-// checkpoint are fresh. The engineer is never a member of the customer's
-// organisation: no rule applies to it.
+// Cross-organisation grants (spec/crossgrant/CrossGrant.tla
+// Open, spec/proverif/crossgrant.pv Admit, BIND:xg.*). A vendor's engineer
+// stays in the vendor's organisation; the customer's root, or an approver the
+// customer's log names for the service, signs an approval (GrantAct) that also
+// names the vendor's organisation (VOrg: the genesis id of the vendor's member
+// log, which pins the vendor's root), the vendor's person or group, a start,
+// an end at most MaxCrossGrantLife after its signing, and that every session
+// is recorded (RecSessions). The customer's issuer carries it in a grant
+// certificate for the engineer's key, as for a member (grant.go): its CRL
+// denies the serial. The serving machine checks the engineer's own chain with
+// the vendor's verifier (Vendor): the vendor's log admits exactly the
+// session's key, the vendor's CRL and checkpoint are fresh. The engineer is
+// never a member of the customer's organisation: no rule applies to it.
 
 import (
 	"bytes"

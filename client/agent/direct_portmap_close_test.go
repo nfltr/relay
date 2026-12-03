@@ -14,7 +14,7 @@ import (
 // a round asks a gateway that never answers (silentBound, 1.75 s, of PCP,
 // NAT-PMP and UPnP waits); the round ends on its own. Close waited for it
 // on m.mu, and an org `cat cp` over a direct path exited ~2 s late on a
-// network whose gateway is silent (nfltr TestCatParity, lane CATCP2).
+// network whose gateway is silent (nfltr TestCatParity).
 func TestPortMapCloseDoesNotWaitForASilentRound(t *testing.T) {
 	pc, err := net.ListenPacket("udp", "127.0.0.1:0") // reads, never answers
 	if err != nil {

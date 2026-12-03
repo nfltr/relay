@@ -15,7 +15,7 @@ import (
 	"github.com/nfltr/relay/proto/wire/agentservices"
 )
 
-// Datagram services (nfltr docs/decisions/nf1-udp-2026-11-14.md, SDK):
+// Datagram services (SDK):
 // one session per target carries an association (client/dgram) of flows.
 
 // DatagramConn is one flow: a net.Conn with message semantics (each Write

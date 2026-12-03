@@ -7,7 +7,7 @@ package p2p
 // BIND:<id> row changes one field of an honest visitor's session and
 // requires the agent to refuse. The visitor is the pion stand-in of
 // browserpeer_test.go; BIND:browser.bundle is the extension's code pin
-// (client/internal/bundle, lane BP4). `make spec-bindings`.
+// (client/internal/bundle). `make spec-bindings`.
 
 import (
 	"context"

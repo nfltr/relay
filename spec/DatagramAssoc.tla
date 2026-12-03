@@ -1,9 +1,8 @@
 --------------------------- MODULE DatagramAssoc ---------------------------
 (* Datagram sessions between identities (design, no code yet): the
-   lifecycle of the flows of one association. The design is nfltr's
-   docs/decisions/nf1-udp-2026-11-14.md; this module is its checked state
+   lifecycle of the flows of one association. This module is the design's checked state
    machine (spec/README.md "DatagramAssoc.tla"). It refines the flow
-   lifecycle of UDPFlow.tla (lane UDPTUN) from one session per flow to
+   lifecycle of UDPFlow.tla from one session per flow to
    many flows on one association, and adds what that design left out: a
    second, lossy path (QUIC DATAGRAM frames on the direct connection),
    moving between the paths, revocation, and the amplification bound.
@@ -38,7 +37,7 @@
    deliver-after-close, reuse-id, tag-unchecked, direct-ignores-assoc,
    no-client-cap, no-agent-cap, grow-queue, block-on-credit,
    no-source-check, no-amp-cap, per-flow-budget, no-idle,
-   client-binds-first, agent-sends-unheard (lane DGRAMBIND). *)
+   client-binds-first, agent-sends-unheard. *)
 EXTENDS Naturals, Sequences, FiniteSets
 
 CONSTANTS
@@ -274,7 +273,7 @@ RecvC ==
 
 \* The client takes a frame off the direct connection: handed on only when
 \* its tag is this association's, bound here, and the flow is open. A frame
-\* for a flow still opening is its accept (lane UDP3): the agent sends one
+\* for a flow still opening is its accept: the agent sends one
 \* only on a flow it accepted, and it can overtake the accept on the
 \* stream; the flow opens and the reply goes on (the accept, when it
 \* comes, changes nothing).
@@ -342,7 +341,7 @@ RecvA ==
        /\ c2a' = Tail(c2a)
        \* An open the association has room for may still be refused: the
        \* service's bound on the flows of all its associations together
-       \* (dgram.Service, lane NF1UDPBOUND) or an unreachable target, both
+       \* (dgram.Service) or an unreachable target, both
        \* outside this association (W_RefusedWithRoom).
        /\ CASE m.k = "open" ->
                  LET fits == /\ ast[k] = "free" \/ (Mutant = "reuse-id" /\ ast[k] = "closed")
@@ -452,8 +451,8 @@ CleanupA ==
 \* The environment.
 
 \* The association binds to the direct connection (the punch and both
-\* tokens: cap_address.pv, DirectPath.tla), one end after the other
-\* (lane DGRAMBIND): the agent at its attach of the client's direct
+\* tokens: cap_address.pv, DirectPath.tla), one end after the other:
+\* the agent at its attach of the client's direct
 \* stream, after the client's token (BindA, never fair: a pair may never
 \* go direct); the agent's token goes on that stream only after it, and
 \* the client binds when it checked that token (BindC). client-binds-first:

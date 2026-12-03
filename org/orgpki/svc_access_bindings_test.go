@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The grants' bindings of spec/proverif/svc_access.pv (lane SA4, nfltr
-// docs/decisions/service-access-2026-11-25.md "Grants"): the agent admits
+// The grants' bindings of spec/proverif/svc_access.pv: the agent admits
 // by a grant only under the issuer's key (BIND:svc.grantsig, query 1),
 // naming the session's certified principal (BIND:svc.grantwho) and the
 // service it opened (BIND:svc.grantsvc); the issuer signs one only for an

@@ -12,7 +12,7 @@ import (
 )
 
 // The agent's access rules come from the newest signed status it took,
-// while that status is fresh (relay-server spec/GroupMirror.tla
+// while that status is fresh (the relay server's GroupMirror spec
 // PeerTake, PeerRuleAdmits; mutants peer-rule-unsigned, peer-rule-older,
 // peer-rule-no-expiry); a newer status without the rule cuts a held
 // session (W_RuleRemoved).
@@ -94,7 +94,7 @@ func TestAccessRulesFromTheSignedStatus(t *testing.T) {
 // A status's rules admit for RulesLife from its signing, whatever its
 // CRL's life: a status the relay serves again is the one held (not
 // taken), an older one is refused, and without a newer one the rules end
-// (relay-server spec/GroupMirror.tla PeerRuleStaleBound; mutant
+// (the relay server's GroupMirror spec PeerRuleStaleBound; mutant
 // rules-crl-life).
 func TestAccessRulesEndWithTheStatusAge(t *testing.T) {
 	now := time.Now()
@@ -255,12 +255,12 @@ func TestPolicyValid(t *testing.T) {
 	}
 }
 
-// The access rules end with the root they were signed under (lane SECFIX,
-// review S5; GroupMirror.tla RulesFollowRotation): after a rotation no
-// rule of the old root admits, and the new root's status is taken whatever
-// number the old root's holder put on its rules. A status is taken only
-// from an issuer the verifier would admit: unexpired, not on the root's
-// CRL of issuers.
+// The access rules end with the root they were signed under
+// (GroupMirror.tla RulesFollowRotation): after a rotation no rule of the
+// old root admits, and the new root's status is taken whatever number the
+// old root's holder put on its rules. A status is taken only from an
+// issuer the verifier would admit: unexpired, not on the root's CRL of
+// issuers.
 func TestAccessRulesEndAtRootRotation(t *testing.T) {
 	now := time.Now()
 	o := newTestOrg(t, now)

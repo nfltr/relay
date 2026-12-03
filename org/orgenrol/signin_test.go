@@ -100,7 +100,7 @@ func TestJoinSignInInstallsTheDevice(t *testing.T) {
 }
 
 // A sign-in join is held to the root its pins name (Join.tla SignIn,
-// mutant signin-any-recovery; lane SECFIX2, review S9): after a rotation
+// mutant signin-any-recovery): after a rotation
 // the relay's root, recovery-signed, is refused for pins of the root
 // before, before anything is posted.
 func TestJoinSignInIsHeldToThePinnedRoot(t *testing.T) {

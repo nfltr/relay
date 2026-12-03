@@ -467,7 +467,7 @@ func TestDatagramAssocNoDeliverAfterRevoke(t *testing.T) {
 	}
 }
 
-// A revocation names itself (lane UDPFIX): CloseWith(ReasonRevoked) tells
+// A revocation names itself: CloseWith(ReasonRevoked) tells
 // each open flow's client why (its Closed gets ReasonRevoked, a Conn's
 // Reason says it), nothing reaches the target after it returns, and a
 // plain Close still reads as the association's end (0).
@@ -528,7 +528,7 @@ func (s *slowReader) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// A revocation names itself to a client that is sending (lane FLAKE8): its
+// A revocation names itself to a client that is sending: its
 // write fails on the stream the agent closed after its tail of closes, and
 // the client still takes those closes (within tailGrace) before it ends,
 // so the flow's Closed gets ReasonRevoked, not the association's end (0).
@@ -733,7 +733,7 @@ func (d *countAtSend) OnDatagram(func([]byte)) {}
 
 // TestDatagramAssocDirectCountedBeforeItLeaves: a datagram sent direct is
 // counted (Stats.Direct) before the direct path has it, and one the path
-// refuses is not counted (lane DGRAMCOUNT: a reply read before the count
+// refuses is not counted (a reply read before the count
 // showed 49 of 50 sent direct).
 func TestDatagramAssocDirectCountedBeforeItLeaves(t *testing.T) {
 	to, _ := echo(t, 1)

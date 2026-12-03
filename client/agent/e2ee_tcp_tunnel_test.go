@@ -165,7 +165,7 @@ func TestE2EESessionWithoutOrgTunnelIsHTTP(t *testing.T) {
 
 // With Config.TCPE2EEOnly (nfltr tcp --e2ee) a session that is not end to
 // end encrypted is refused with ERROR_REASON_E2EE_REQUIRED, never
-// dialled: the relay could read its bytes (lane E2EEPIN). Its refusal
+// dialled: the relay could read its bytes. Its refusal
 // names no certificate: the answer is not authenticated.
 func TestOrgTunnelRefusesPlainSessions(t *testing.T) {
 	target := echoTarget(t)
@@ -274,7 +274,7 @@ func TestOrgSessionCutIsResetAtTarget(t *testing.T) {
 // An end-to-end encrypted session whose target resets its connection (an
 // RST, or any read error but EOF) reaches the client as a reset, never as
 // the agent's close_notify; the target's clean end is the client's clean
-// end (lane TCPRESET, spec/proverif/e2ee_tcp.pv query 13, mutant
+// end (spec/proverif/e2ee_tcp.pv query 13, mutant
 // abort-as-close).
 func TestOrgSessionTargetResetIsResetAtClient(t *testing.T) {
 	for _, reset := range []bool{false, true} {
@@ -355,7 +355,7 @@ func countingTarget(t *testing.T) (string, *atomic.Int32) {
 // A client the organisation refuses (outside the rule's groups, revoked,
 // not of the organisation) never reaches the service: the agent admits
 // before it dials, so the service accepts no connection at all, not even
-// an empty one (lane REVOKEMSG; MOATREC's Postgres log). An admitted
+// an empty one (MOATREC's Postgres log). An admitted
 // client's session then dials it once.
 func TestOrgRefusedSessionNeverDialsTarget(t *testing.T) {
 	target, accepted := countingTarget(t)

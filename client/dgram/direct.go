@@ -8,25 +8,22 @@ import (
 	"errors"
 )
 
-// The direct path (nfltr docs/decisions/nf1-udp-2026-11-14.md "The direct
-// path"): while the association's session is attached to a direct QUIC
-// connection, its datagrams ride QUIC DATAGRAM frames there (lossy,
-// unordered, never behind a lost packet) instead of D frames on the
-// stream. A frame's payload, under the session's tag, is the flow id
-// (uvarint) and the datagram. Control (O, A, R, C) always rides the
-// stream. The client sends a flow's datagrams direct once the agent
-// accepted the flow (before, they follow its O on the stream); the agent
-// sends every reply direct. The carrier sends direct only once the far end
-// is bound there (the client once the agent attached, the agent once it
-// took a client's frame; relay spec/DatagramAssoc.tla NoLostOnMove), else
+// The direct path: while the association's session is attached to a direct QUIC
+// connection, its datagrams ride QUIC DATAGRAM frames there (lossy, unordered,
+// never behind a lost packet) instead of D frames on the stream. A frame's
+// payload, under the session's tag, is the flow id (uvarint) and the datagram.
+// Control (O, A, R, C) always rides the stream. The client sends a flow's
+// datagrams direct once the agent accepted the flow (before, they follow its O on
+// the stream); the agent sends every reply direct. The carrier sends direct only
+// once the far end is bound there (the client once the agent attached, the agent
+// once it took a client's frame; relay spec/DatagramAssoc.tla NoLostOnMove), else
 // ErrNotDirect and the stream carries it. A datagram that does not fit in a packet
-// spills to the stream (counted Spills), never fragmented. A direct frame
-// is taken only while the association runs, for a flow open at this side:
-// the carrier (Direct) checks the session's state and tag first, so a
-// frame never reaches a target after the session's reset (relay
-// spec/DatagramAssoc.tla RecvDgA: direct-ignores-assoc). At the client a
-// direct reply to a flow still opening is its accept (it can overtake the
-// A on the stream: RecvDgC).
+// spills to the stream (counted Spills), never fragmented. A direct frame is taken
+// only while the association runs, for a flow open at this side: the carrier
+// (Direct) checks the session's state and tag first, so a frame never reaches a
+// target after the session's reset (relay spec/DatagramAssoc.tla RecvDgA:
+// direct-ignores-assoc). At the client a direct reply to a flow still opening is
+// its accept (it can overtake the A on the stream: RecvDgC).
 
 // Direct is an association's direct path: its session's datagrams beside
 // its stream (agent.DirectSession's, the agent's framed sessions').

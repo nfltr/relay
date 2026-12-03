@@ -19,7 +19,7 @@ type closingAgent struct {
 
 func (a closingAgent) Close() { close(a.in); <-a.release }
 
-// TestCloseWaitsForTheFirstClose (lane SENDBEST, nfltr-send --once): a
+// TestCloseWaitsForTheFirstClose (nfltr-send --once): a
 // second Close returns only once the first one finished. It returned at
 // once, so a program whose deferred Close ran while another goroutine's
 // Close was still resetting sessions and stopping the agent exited before

@@ -23,7 +23,7 @@ import (
 )
 
 // Org is an organisation's identity for a tcp service in organisation mode
-// (Service.Org; nfltr docs/decisions/org-enrolment-2026-11-09.md), the
+// (Service.Org), the
 // only end-to-end encrypted tcp mode: the agent ends its sessions' TLS
 // with this machine's certificate and admits a client only by its
 // certificate, checked by CheckClient. The SDK holds no policy of its
@@ -49,14 +49,12 @@ type Org interface {
 
 // OrgAuditor is an Org that keeps an audit record of each session it
 // admits (relay org orgmachine.Machine: a signed, numbered line of the
-// machine's log at the session's open and at its end; nfltr
-// docs/decisions/service-access-2026-11-25.md "4. Audit per service"),
-// and of each client it refuses. Audit is called in the handshake once
-// CheckClient admitted certs to service (one of services), and the end it
-// returns once the session ended; its error (the open record not written)
-// refuses the session before any byte (spec/AuditLog.tla
-// ServedIsDurable). AuditRefused once CheckClient refused certs service,
-// why.
+// machine's log at the session's open and at its end), and of each client
+// it refuses. Audit is called in the handshake once CheckClient admitted
+// certs to service (one of services), and the end it returns once the
+// session ended; its error (the open record not written) refuses the
+// session before any byte (spec/AuditLog.tla ServedIsDurable).
+// AuditRefused once CheckClient refused certs service, why.
 type OrgAuditor interface {
 	Audit(certs []*x509.Certificate, service string, services []string, opened time.Time) (end func(orgaudit.End), err error)
 	AuditRefused(certs []*x509.Certificate, service string, why error, at time.Time)
@@ -65,7 +63,7 @@ type OrgAuditor interface {
 // AuditReserver is an OrgAuditor that lists a session id in its owner
 // file ahead of any session (orgaudit.Log.Reserve): a serving table calls
 // it once at its start, so its first session's open waits for its open
-// line only (spec/AuditLog.tla Intent; lane CATSPEED).
+// line only (spec/AuditLog.tla Intent).
 type AuditReserver interface {
 	ReserveAudit()
 }
@@ -282,7 +280,7 @@ func checkIdentity(s Service) error {
 // close_notify (the relay cut it) is a reset to the target, never its half
 // close (tlsend; CLAIMS-A Q5, TestOrgSessionCutIsResetAtTarget); a
 // target's reset is one to the client, no close_notify (Join calls
-// tlsend's Reset; lane TCPRESET, TestOrgSessionTargetResetIsResetAtClient).
+// tlsend's Reset, TestOrgSessionTargetResetIsResetAtClient).
 // A refused client gets a TLS alert and the target is never dialled
 // (dial runs once the handshake admitted the client: TestOrgRefusedSessionNeverDialsTarget).
 //

@@ -20,8 +20,7 @@ import (
 
 // TestNF1ServiceDeclaresAndServes: a service under a capability address
 // declares its rendezvous id, takes E2EE sessions only, and serves them
-// through the listener's handshake to its target (nfltr
-// docs/decisions/nf1-rendezvous-2026-11-13.md).
+// through the listener's handshake to its target.
 func TestNF1ServiceDeclaresAndServes(t *testing.T) {
 	l, _, err := nf1.Mint("relay.example")
 	if err != nil {
@@ -62,7 +61,7 @@ func TestNF1ServiceDeclaresAndServes(t *testing.T) {
 		t.Fatalf("echo %q, %v", b, err)
 	}
 	// A client that cannot prove the address (it holds another) is refused
-	// before the target is dialled (lane REVOKEMSG).
+	// before the target is dialled.
 	other, _, err := nf1.Mint("relay.example")
 	if err != nil {
 		t.Fatal(err)
@@ -96,8 +95,7 @@ func TestNF1ServiceDeclaresAndServes(t *testing.T) {
 // TestNF1ServiceRegistrations: each capability address is declared with
 // its registration proof, which the relay's check accepts for its rid and
 // relay, a udp service's as a tcp one's; an address whose rid is not bound
-// to its key (minted before NF1RISKS) has none (nfltr
-// docs/decisions/nf1-risks-2026-11-14.md, nf1-udp-2026-11-14.md).
+// to its key (minted before NF1RISKS) has none.
 func TestNF1ServiceRegistrations(t *testing.T) {
 	l, key, err := nf1.Mint("relay.example")
 	if err != nil {
@@ -151,8 +149,7 @@ func (fakeBrowser) ServeBrowser(ctx context.Context, ctl net.Conn, l *nf1.Listen
 // TestNF1BrowserDirectService: a service with a browser direct path says
 // so in its signed hints, hands a session marked for it to its
 // BrowserDirect, whose streams reach the target; an unmarked session is
-// served as before, a direct-path mark without direct paths is closed
-// (nfltr docs/decisions/browser-peer-2026-11-16.md, lane BP3).
+// served as before, a direct-path mark without direct paths is closed.
 func TestNF1BrowserDirectService(t *testing.T) {
 	l, _, err := nf1.Mint("relay.example")
 	if err != nil {

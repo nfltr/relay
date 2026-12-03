@@ -13,7 +13,7 @@ import (
 	"github.com/nfltr/link"
 )
 
-// Lane RELAYCLOSE (link spec/RelayedClose.tla CloseTruth, mutant
+// Relayed close (link spec/RelayedClose.tla CloseTruth, mutant
 // close-before-ack): an accepted relayed session's Close returns once the
 // relay's Mux read every byte and the end, so a program that exits then
 // loses nothing; before, it returned at once.

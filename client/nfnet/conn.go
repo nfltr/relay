@@ -402,8 +402,7 @@ func asError(err error) *Error {
 // directRequired is the *Error of a session to or of an address served
 // with no account that found no direct path or lost it: the relay's cut
 // (ERROR_REASON_ACCOUNT_REQUIRED) or this end's give-up
-// (nf1.ErrDirectRequired), the same at both ends (nfltr
-// docs/decisions/nf1-anon-2026-11-16.md section 2).
+// (nf1.ErrDirectRequired), the same at both ends.
 func directRequired(err error) *Error {
 	if !errors.Is(err, nf1.ErrDirectRequired) {
 		err = fmt.Errorf("%w: %w", nf1.ErrDirectRequired, err)

@@ -17,10 +17,10 @@ refuse-own-tombstone | bundle.go | 			if !extendsLog(splitLines(members["org/"+L
 receive-drops-membership | bundle.go | 			if err := os.Rename(s.Path(f), filepath.Join(aside, f)); err != nil && !errors.Is(err, os.ErrNotExist) { | 			if err := os.Rename(dir, aside+f[:0]); err != nil && !errors.Is(err, os.ErrNotExist) { | TestReceiveKeepsTheMachinesMembership
 # The root's record of the issuer certificates it signs elsewhere and the
 # CRL of issuers a renewal's answer carries (spec/orgmove/OrgHosted.tla
-# Renew: sign-forgets, RootCRLCurrent; lane ORGH1R).
+# Renew: sign-forgets, RootCRLCurrent).
 signed-forgets | store.go | 	return orgfiles.Write(s.Path(SignedFile), append(old, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...), 0o600) | 	return orgfiles.Write(s.Path(SignedFile), append(old[:0], pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})...), 0o600) | TestStoreKeepsSignedIssuersAndNewerIssuerCRLs
 take-older-issuers | store.go | 		if err == nil && h.Number != nil && h.Number.Cmp(crl.Number) >= 0 { | 		if err == nil && h == nil { | TestStoreKeepsSignedIssuersAndNewerIssuerCRLs
 take-foreign-issuers | store.go | 	if err := crl.CheckSignatureFrom(root); err != nil { | 	if err := error(nil); err != nil { | TestStoreKeepsSignedIssuersAndNewerIssuerCRLs
 restore-skipped | bundle.go | 	if err := iss.Restore(crl, now, fleet...); err != nil { | 	if err := error(nil); err != nil { | TestRestoreThenMoveResumesAboveThePublishedCRL
-# OrgMove.tla OfferAny: this machine's member CRL counts in a restore (lane SECFIX2, review S8).
+# OrgMove.tla OfferAny: this machine's member CRL counts in a restore.
 restore-skips-member | bundle.go | 			fleet = append(fleet, own) | 			_ = own | TestRestoreTakesThisMachinesNewerMemberCRL

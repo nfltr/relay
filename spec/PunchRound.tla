@@ -1,7 +1,6 @@
 ----------------------------- MODULE PunchRound -----------------------------
 (* One punch round of a direct path: the control exchanges over the relay,
-   the timing of the client's dial and the retries (design: nfltr
-   docs/decisions/direct-punch-timing-2026-11-21.md; spec/README.md
+   the timing of the client's dial and the retries (spec/README.md
    "PunchRound.tla"). Prior art: a simultaneous open timed from an RTT
    measured over the relayed control channel, the dial at RTT/2 after the
    sync, up to three attempts each with its own exchange and measurement

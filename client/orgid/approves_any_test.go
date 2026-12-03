@@ -9,7 +9,7 @@ import (
 	"github.com/nfltr/relay/client/orglog"
 )
 
-// rootheld.pv AgentGrant, Grant.tla AnyApprovers (lane ADMINANY2; owner
+// rootheld.pv AgentGrant, Grant.tla AnyApprovers (owner
 // decision 2026-11-29): an admin the root delegated (the owner's own
 // machine is one) approves a grant the root named them no approver of; a
 // member named for nothing still does not, nor an admin undelegated

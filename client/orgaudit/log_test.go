@@ -204,7 +204,7 @@ func TestRefusedClientOneLineAMinute(t *testing.T) {
 	}
 }
 
-// TestRefusalBurstEachTold (lane REFUSALREC, spec/AuditLog.tla Fold,
+// TestRefusalBurstEachTold (spec/AuditLog.tla Fold,
 // Flush, RefusalsTold, EveryRefusalTold; mutants refused-dropped,
 // refused-count-waits-next, refused-dedup-by-peer): refusals at once
 // against one machine, each client and service its own line with its
@@ -304,7 +304,7 @@ func TestAuditOpenNotWrittenIsError(t *testing.T) {
 
 // TestTornLineCutBeforeTheNext: a line torn by a crash in its write is cut
 // before the next line is written, so the log stays whole lines that
-// chain (appendLine; lane CATOPEN3 cut only a torn tail, mutant
+// chain (appendLine cuts only a torn tail, mutant
 // torn-line-kept).
 func TestTornLineCutBeforeTheNext(t *testing.T) {
 	l := logs(t, 1)[0]

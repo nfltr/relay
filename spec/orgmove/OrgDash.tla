@@ -1,6 +1,6 @@
 ----------------------------- MODULE OrgDash -----------------------------
-\* The organisation in the dashboard (nfltr docs/decisions/org-dashboard-2026-11-21.md,
-\* spec/orgmove/README.md "OrgDash.tla"): the issuer's signed status the
+\* The organisation in the dashboard
+\* (spec/orgmove/README.md "OrgDash.tla"): the issuer's signed status the
 \* relay holds and a pinned reader shows; revoke and renew started from the
 \* dashboard as wishes the relay carries, made acts only by a root-signed
 \* order or answer the owner approved on the root's machine; one set of

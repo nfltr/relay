@@ -3,9 +3,7 @@
 
 package orgpki
 
-// The issuer as the member log's sequencer, never its authority (nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 3; lane RH3;
-// spec/onegroup/GroupIssuer.tla, spec/people/People.tla): the issuer
+// The issuer as the member log's sequencer, never its authority (spec/onegroup/GroupIssuer.tla, spec/people/People.tla): the issuer
 // appends an entry another signer signed (the root, an admin, a join's or
 // a redeem's one-shot key) only on the head it names (compare-and-set,
 // client/orglog Log.Append), refuses a stale one with the newer entries,
@@ -27,7 +25,7 @@ import (
 )
 
 // ErrNoMemberLog: the issuer holds no member log (an organisation made
-// before lane RH3): it sequences nothing.
+// before the member log): it sequences nothing.
 var ErrNoMemberLog = errors.New("org: the issuer holds no member log")
 
 // LogAppend is an entry for the issuer to append (Request.Log): any
@@ -48,7 +46,7 @@ type LogAnswer struct {
 }
 
 // CheckpointPost is a checkpoint of the member log for the issuer to
-// carry (Request.Checkpoint; lane CHECKPOINT): the root's or an admin's
+// carry (Request.Checkpoint): the root's or an admin's
 // (orglog.Checkpoint). The issuer signs none: it can only withhold one,
 // and a withheld checkpoint lapses (the fleet fails closed).
 type CheckpointPost struct {
@@ -215,7 +213,7 @@ func (i *Issuer) appendLog(line []byte, now time.Time) (LogAnswer, error) {
 	if err != nil {
 		return LogAnswer{}, fmt.Errorf("%w: %v", ErrRefused, err)
 	}
-	if !i.held() { // the root's genesis begins the log (nfltr org init; an organisation made before lane RH3)
+	if !i.held() { // the root's genesis begins the log (nfltr org init; an organisation made before the member log)
 		l, org, err := pinMemberLog(i.root.PublicKey, [][]byte{line})
 		if err != nil {
 			return LogAnswer{}, fmt.Errorf("%w: %v", ErrRefused, err)
@@ -322,7 +320,7 @@ func (i *Issuer) nameHasKey(n *nameRec, key string) bool {
 // leaf-unlogged-key, leaf-removed-key, renew-old-groups); a person the
 // leaf names must be the log's (a join's leaf names it, a redeemed
 // server's names none, as a token's did). Without a log
-// the issuer's own records stand, as before lane RH3. Callers hold mu.
+// the issuer's own records stand, as before the member log. Callers hold mu.
 func (i *Issuer) logGate(name string, groups []string, dev Device, pub crypto.PublicKey) (string, []string, Device, error) {
 	if !i.held() {
 		return name, groups, dev, nil
@@ -374,7 +372,7 @@ func (i *Issuer) EnrolByLog(req EnrolRequest, now time.Time) ([]byte, LogAnswer,
 	if k, err := orglog.EncodeKey(pub); err != nil || k != j.Key { // the relay cannot attach another key to the entry
 		return nil, LogAnswer{}, i.refuse(refusal, "the entry is for another key than the request's")
 	}
-	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent (lane ADMINANY2)
+	if n := i.names[j.Machine]; n != nil && n.revoked { // Enrol.tla reissue-revoked; refused before the append, so the code stays unspent
 		return nil, LogAnswer{}, i.refuse(refusal, j.Machine+" was revoked and is never certified again: a machine joins again under a new name")
 	}
 	a, err := i.appendLog(req.Entry, now)

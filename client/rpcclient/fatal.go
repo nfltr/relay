@@ -75,7 +75,7 @@ func FatalClass(err error) Fatal {
 // machine is revoked). A loop redials it rather than stop: a holder renews
 // ahead of the expiry and the redial presents the newest certificate; a
 // revoked machine's redial is refused, and that refusal is the fatal one
-// (relay-server spec/MachineAuth.tla AgentStopsOnlyRefused). Only for an
+// (the relay server's MachineAuth spec AgentStopsOnlyRefused). Only for an
 // accepted connection's end: a refusal at admission stays FatalAuth.
 func IsCredentialEnded(err error) bool {
 	s, ok := status.FromError(err) // unwraps

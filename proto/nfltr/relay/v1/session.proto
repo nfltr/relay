@@ -68,8 +68,7 @@ message SessionAnswer {
   string message = 2;
   // 3 was instance, the agent ref the relay chose for an open of
   // <service>@<group> (dropped 2026-11-12: the client learns the instance
-  // from the server certificate; nfltr
-  // docs/decisions/service-discovery-2026-11-12.md section 3).
+  // from the server certificate).
   reserved 3;
   reserved "instance";
 }

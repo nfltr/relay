@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 # spec-crossgrant.sh ci|check|live|mutants|witnesses|coverage: the TLA+
 # model of a vendor's engineer on a customer's cross-organisation grant
-# (spec/crossgrant/README.md; a design, lane VENDORFLOW).
+# (spec/crossgrant/README.md; a design).
 #   check     TLC on spec/crossgrant/CrossGrant.cfg: every invariant.
 #   live      TLC on spec/crossgrant/CrossGrantLive.cfg: SessionsEnd.
 #   mutants   each line of spec/crossgrant/mutants.txt must be caught.

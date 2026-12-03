@@ -22,7 +22,7 @@
 #             OrgHolds.cfg, OrgHoldsLive.cfg, each line of
 #             spec/orgmove/holds-mutants.txt caught, its witnesses
 #             reached, -coverage 1 (in ci).
-#   hosted    the opt-in hosted issuer's delegation (spec/orgmove/OrgHosted.tla):
+#   hosted    the optional hosted issuer's delegation (spec/orgmove/OrgHosted.tla):
 #             OrgHosted.cfg, OrgHostedLive.cfg, each line of
 #             spec/orgmove/hosted-mutants.txt caught, its witnesses
 #             reached, -coverage 1, hfixtures (in ci).
@@ -35,7 +35,7 @@
 #             spec/orgmove/restore-mutants.txt caught, its witnesses
 #             reached, -coverage 1; OrgMoveRestoreOlder.cfg (the relay
 #             offers an older CRL) with its witness and coverage (in ci).
-#   hfixtures each spec/orgmove/traces/hosted/<Invariant>-*.ndjson is
+#   hfixtures each <Invariant>-*.ndjson in the hosted subdirectory of spec/orgmove/traces/ is
 #             rejected by spec/orgmove/TraceOrgHosted.tla's <Invariant>.
 #   htraces   the tests of client/orgid, org/orgmachine and orgenrol built
 #             -tags enroltrace, each test's ENROLTRACE lines (the
@@ -73,7 +73,7 @@ restore_spec() {
 	covskip="Crash" # no crash here: OrgMove.cfg covers it
 }
 # older: OrgMoveRestoreOlder.cfg (the relay offers a restore an older CRL
-# than the fleet's: lane SECFIX2, S8), its witness, -coverage 1.
+# than the fleet's), its witness, -coverage 1.
 older() {
 	run OrgMoveRestoreOlder.cfg
 	cfg=OrgMoveRestoreOlder.cfg witnesses="WitnessOlderOffered"
@@ -375,7 +375,7 @@ coverage) coverage ;;
 # ci: each model's coverage run is its invariants' check too (the same
 # config, -coverage 1, failing on a violation), so ci runs it once.
 # OrgMoveLive.cfg's pass (MoveCompletes, about 6 minutes) is nightly (live,
-# make spec-traces); its mutants run here (lane SPECFAST).
+# make spec-traces); its mutants run here.
 ci) mutants && witnesses && coverage && fixtures && ofixtures &&
 	holds_spec && run OrgHoldsLive.cfg && mutants && witnesses && coverage &&
 	hosted_spec && run OrgHostedLive.cfg && mutants && witnesses && coverage && fixtures hosted &&

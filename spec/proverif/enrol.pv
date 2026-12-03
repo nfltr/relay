@@ -31,10 +31,10 @@
    each: the field changed in the honest request, as a relay can):
      BIND:rebind.mac  the new machine's key is bound to the rebind token by its HMAC (org/orgpki Enrol)
      BIND:rebind.name the certificate names the token's name, never the request's (org/orgpki rebind)
-     BIND:move.id     a move's new relay machine id is under the current key's signature (org/orgpki Renew, lane SEAMLESS)
-     BIND:enrol.id    a join's stated relay machine id is under the token's HMAC (org/orgpki Enrol, lane LOGINREDS)
+     BIND:move.id     a move's new relay machine id is under the current key's signature (org/orgpki Renew)
+     BIND:enrol.id    a join's stated relay machine id is under the token's HMAC (org/orgpki Enrol)
 
-   A reissue (lane REISSUE, nfltr docs/decisions/org-reissue-2026-11-22.md:
+   A reissue (:
    a rebind token to the name's own relay machine id, made only while the
    name holds no valid certificate) is RebindRedeem: the same token, HMAC
    and name binding, no new field; its precondition is the issuer's state
@@ -93,9 +93,9 @@ event Revoked(mname).
 event Accepted(mname, pkey, bitstring, epoch).
 event Admitted(mname, pkey).
 event Renewed(mname, epoch).        (* the issuer renewed a certificate of that epoch *)
-event Repeated(mname).              (* the issuer answered a renewal asked again (lane CANARYCERT) *)
+event Repeated(mname).              (* the issuer answered a renewal asked again *)
 
-(* The issuer's log, as far as the repeat and lane REISSUE's rejected
+(* The issuer's log, as far as the repeat and the rejected
    design read it: renewedFor(s, k), the name's newest serial renewed s for
    key k; newer(s, s'), s' is a newer serial of s's name; presented(s), the
    issuer took a renewal from s (through the relay, which chooses). *)
@@ -115,8 +115,7 @@ event TrustsIssuer(pkey).
    fixed when the owner made it for a name not enrolled; the request binds
    the machine's key to the token by an HMAC, so the relay never sees the
    token and cannot attach another key to it. *)
-(* A login bundle's token names no relay machine id (lane LOGINREDS,
-   spec/enrol/Join.tla JoinedBound): the join states its own (rid; none
+(* A login bundle's token names no relay machine id (spec/enrol/Join.tla JoinedBound): the join states its own (rid; none
    when it states none) under the token's HMAC (mi), and the issuer
    certifies the name for it; the relay cannot put an id of its choosing
    (mutant bind-id-unmacd: the id beside the HMAC, the relay's to change).
@@ -146,7 +145,7 @@ let Redeem(t: bitstring, n: mname, g: group) =
     event Issued(nn, k2, s2, ep_now, g);
     out(c, sign(leaf(nn, k2, s2, ep_now, g), skIss))).
 
-(* A rebind (nfltr docs/decisions/org-rebind-2026-11-17.md; RFC 7030
+(* A rebind (RFC 7030
    simplereenroll): the owner's single-use rebind token names an enrolled
    name and the new relay machine id; the machine of that id redeems it
    as an enrolment (the HMAC binds its key), and the issuer certifies the
@@ -187,8 +186,8 @@ let Renew =
   event Issued(n, k2, s2, ep_now, g);
   out(c, sign(leaf(n, k2, s2, ep_now, g), skIss)).
 
-(* A renewal asked again (lane CANARYCERT, spec/enrol/Enrol.tla Repeat,
-   nfltr docs/decisions/org-renew-answer-again-2026-11-22.md): a superseded
+(* A renewal asked again (spec/enrol/Enrol.tla Repeat):
+   a superseded
    expired serial, within the grace, that the name's newest serial renewed
    for the key the CSR names is renewed again, for that key only (mutant
    repeat-any-key: any key, so the old disk's rotated-out key renews). *)
@@ -204,7 +203,7 @@ let Repeat =
   event Issued(n, k2, s2, ep_now, g);
   out(c, sign(leaf(n, k2, s2, ep_now, g), skIss)).
 
-(* Lane REISSUE's rejected zero-action recovery (design A, mutant
+(* the rejected zero-action recovery (design A, mutant
    reissue-unpresented; spec/enrol/Enrol.tla Unpresented): a superseded
    expired serial is renewed for any key when its newer serial was never
    presented to the issuer. The relay withholds web's renewal from its
@@ -220,7 +219,7 @@ let Unpresented =                      (* ONLY:reissue-unpresented *)
   event Issued(n, k2, s2, ep_now, g);  (* ONLY:reissue-unpresented *)
   out(c, sign(leaf(n, k2, s2, ep_now, g), skIss)).   (* ONLY:reissue-unpresented *)
 
-(* A move (lane SEAMLESS; nfltr docs/decisions/seamless-certificates-2026-11-20.md):
+(* A move:
    a renewal that names the machine's new relay machine id (it enrolled
    with the relay again), signed with the current key over the new key
    and the id; the issuer then certifies the name for that id and retires

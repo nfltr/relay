@@ -65,7 +65,7 @@ func traceCarry(via string, m any, der []byte, t time.Time, took bool, err error
 }
 
 // traceIDs keeps every machine traceID named alive, so its address, the
-// id, is never another's (client/orgid's traceID; lane ENROLTRACE).
+// id, is never another's (client/orgid's traceID).
 var traceIDs sync.Map
 
 func traceID(p any) string {

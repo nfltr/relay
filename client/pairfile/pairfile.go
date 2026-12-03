@@ -4,7 +4,7 @@
 // Package pairfile replaces a key file and the certificate file of that key
 // as one pair, so that a writer stopped at any step (killed, a power loss,
 // a failed write) leaves a pair every reader takes: no user action after a
-// crash (spec/pair/MachinePair.tla, lane CERTATOMIC). Each file is replaced
+// crash (spec/pair/MachinePair.tla). Each file is replaced
 // by one rename (written aside, fsynced, renamed, the directory fsynced);
 // the new key goes beside the old one first (<key>.next), then the
 // certificate, then the new key is renamed over the old. Read takes

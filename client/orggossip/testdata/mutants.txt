@@ -1,10 +1,10 @@
 # Planted bugs of orggossip (scripts/go-mutants.sh client/orggossip/testdata/mutants.txt,
 # make test-go-mutants): each line "<mutant> | <file> | <exact line text> | <replacement> | <test>".
-# Model: spec/rootheld/MemberLog.tla Sync, SessionsAdmitted (lane RH2).
+# Model: spec/rootheld/MemberLog.tla Sync, SessionsAdmitted.
 gossip-not-taken | orggossip.go | 	changed, _ = g.TakeGossip(in.Entries, peer.Issuers, peer.Checkpoint) // a peer's bad entry is refused, the rest taken | 	changed = false | TestExchangeHeads
 gossip-skips-issuers | orggossip.go | 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) { | 	if peer.Head == mine.Head && peer.N == mine.N && (bytes.Equal(peer.Issuers, mine.Issuers) || true) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) { | TestExchangeHeads
 gossip-skips-checkpoint | orggossip.go | 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) { | 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) { | TestExchangeHeads
-# Cross-organisation exchange (lane VENDORFLOW2): a waiting server sends a
+# Cross-organisation exchange: a waiting server sends a
 # client naming its own organisation nothing; the proof is followed by
 # the client's check.
 serve-vendor-own-org | orggossip.go | 	if peer.Org == "" || peer.Org == mine.Org { | 	if false { | TestCrossOrgExchange

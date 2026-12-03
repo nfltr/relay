@@ -13,7 +13,7 @@ import (
 )
 
 // A served call's credit lives from its stream to its end (end), with no
-// context callback per call (lane CALLCREDIT2: context.AfterFunc cost
+// context callback per call (context.AfterFunc cost
 // allocations on every served call): a stream and its end allocate at
 // most what the stream, its context and its credit need. And end forgets
 // the credit: a Send waiting for it returns.
@@ -44,7 +44,7 @@ func TestServedCallCreditEndsWithTheCall(t *testing.T) {
 // stdout and stderr). Two of them waiting for credit, one grant of two
 // sends both: a grant reaches every waiting sender, not only the one
 // link.Credit's wake token woke (spec/CallCreditSenders.tla
-// NoStrandedWaiter; lane FLAKECC: TestConcurrentServerStreamSend stalled
+// NoStrandedWaiter: TestConcurrentServerStreamSend stalled
 // at 427 of 500 frames with credit there).
 func TestConcurrentSendersShareAGrant(t *testing.T) {
 	a := NewAgent("agent-a", newMockStream(t.Context()))

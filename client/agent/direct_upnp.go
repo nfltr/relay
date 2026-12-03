@@ -4,8 +4,7 @@
 package agent
 
 // UPnP-IGD port mapping of the direct socket's UDP port, asked when the
-// gateway maps with neither PCP nor NAT-PMP (nfltr
-// docs/decisions/hardnat-2026-11-25.md; spec/PortMap.tla Mapped,
+// gateway maps with neither PCP nor NAT-PMP (spec/PortMap.tla Mapped,
 // NotMapped): SSDP M-SEARCH for an InternetGatewayDevice, its
 // description's WANIPConnection or WANPPPConnection control URL,
 // AddPortMapping with a lease, GetExternalIPAddress. Every URL must be on

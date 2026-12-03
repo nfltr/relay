@@ -44,7 +44,7 @@ func waitNoEntry(t *testing.T, a *Agent, txn string) {
 // A request frame that reaches the target after the call's handler
 // returned is dropped: it never starts a second handler call for the
 // transaction (spec/CallLifecycle.tla AtMostOneCall; mutant
-// CL:late-new-call is the code before lane CONFORM6-RELAY, where it ran
+// CL:late-new-call is the earlier code, where it ran
 // the handler again with the call's later requests).
 func TestLateRequestFrameStartsNoCall(t *testing.T) {
 	ms := newMockStream(t.Context())

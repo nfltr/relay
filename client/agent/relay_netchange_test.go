@@ -15,7 +15,7 @@ import (
 // TestAgentRedialsAtOnceWhenItsAddressGoes: the host's address the
 // agent's relay connection was dialled from goes (nfltr network-faults
 // nat-rebind: the host moved to another network). The relay never ends
-// the old connection and TCP gives no error, so before lane NATREBIND only
+// the old connection and TCP gives no error, so before the network-change handling only
 // the liveness timers noticed (about 15 s; this fake relay sends no
 // heartbeat, so never). The agent must redial within a second of the
 // change; a change that leaves its address in place must not.

@@ -39,7 +39,7 @@ var hostedBindings = map[string]func(t *testing.T){
 		// The issuer's own certificate presented as a client's is no
 		// machine's: it would be its own issuer and find its own CRL
 		// (review S4, mutant ca-as-leaf), even when a log admits its key
-		// (lane RH3: else the log alone refuses it).
+		// (else the log alone refuses it).
 		o.logged(t, o.iss)
 		_, err := o.ver.Check(o.iss, nil, Peer{}, at)
 		refused(t, "the issuer's certificate as a leaf", err)
@@ -66,7 +66,7 @@ var hostedBindings = map[string]func(t *testing.T){
 		at := o.iss.NotAfter.Add(-time.Minute)
 		forged := o.logged(t, mint(t, leafTemplate(t, o.orgID, "web-1", []string{"web"}, at), o.iss, newKey(t).Public(), o.issKey)) // its key logged: the bound is the issuer's
 		o.takeCRL(t, at)
-		_, err := o.ver.TakeCheckpoint(o.ml.checkpointAt(at), at) // lane CHECKPOINT: fresh at at
+		_, err := o.ver.TakeCheckpoint(o.ml.checkpointAt(at), at) // fresh at at
 		check(t, err)
 		id, err := o.ver.Check(forged, o.iss, Peer{Name: "web-1"}, at)
 		check(t, err)

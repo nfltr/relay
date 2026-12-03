@@ -129,7 +129,7 @@ type endAcker interface {
 
 // traceHold: link sends the ENDACK inside the Read that takes the end,
 // before takeEnd could log it, so X's End could come first in the trace,
-// the order of mutant ack-on-receipt (lane TRACEEND). In trace mode Y
+// the order of mutant ack-on-receipt. In trace mode Y
 // holds the ENDACK (link Session.HoldEndAck) until traceTake logged the
 // take, then sends it (AckEnd): the trace's order is the code's (take,
 // then ack). Release builds hold nothing (trace_off.go).

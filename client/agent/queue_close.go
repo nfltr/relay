@@ -13,13 +13,13 @@ import (
 	"github.com/nfltr/link/peerlink"
 )
 
-// Lane DIRECTCLOSE, PIPEMATRIX defect 1: an accepted session's Close
-// returned at once, its program exited 0, and the agent's stop reset the
-// direct session once its drain passed with the tail still
-// unacknowledged (nfltr-pipe listen exited 0, dial read a short stream
-// and exited 6). On a direct path Accept's conn's Close now returns once
-// the peer acknowledged every byte and the end, or an error
-// (spec/AgentStop.tla CloseTruth, mutant close-returns-early).
+// PIPEMATRIX defect 1: an accepted session's Close returned at once, its
+// program exited 0, and the agent's stop reset the direct session once
+// its drain passed with the tail still unacknowledged (nfltr-pipe listen
+// exited 0, dial read a short stream and exited 6). On a direct path
+// Accept's conn's Close now returns once the peer acknowledged every
+// byte and the end, or an error (spec/AgentStop.tla CloseTruth, mutant
+// close-returns-early).
 
 // closeSync is the delivery of Accept's conn's end. The session's
 // goroutine decides whether one is reported: joinTarget on a direct path
@@ -131,7 +131,7 @@ type ackedEnd struct {
 
 func (c ackedEnd) CloseWrite() error {
 	err := c.Session.CloseWrite()
-	if err == nil && !c.a.WaitAcked(c.a.Written()+1, psCloseBound) { // +1: the END, acknowledged once the peer's program read it (lane ENDACK)
+	if err == nil && !c.a.WaitAcked(c.a.Written()+1, psCloseBound) { // +1: the END, acknowledged once the peer's program read it
 		err = errUnacked
 	}
 	if err != nil {

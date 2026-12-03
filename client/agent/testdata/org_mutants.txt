@@ -31,10 +31,10 @@ direct-no-token | direct_client.go | 		if !hmac.Equal(got, t.want) { | 		if !hma
 prflx-any-tag | direct_prflx.go | 		ch := e.probes.by[string(b[1:n])] | 		var ch chan netip.AddrPort; for _, c := range e.probes.by { ch = c } | TestDirectProbeRoutesOnlyItsTag
 prflx-untagged | direct_server.go | 			_ = d.ep.probe(peer, tag) | 			_ = d.ep.probe(peer, tag[:0]) | TestDirectSymmetricAgentGoesDirectPeerReflexively
 prflx-no-dial | direct_prflx.go | 				start(a) | 				_ = a | TestDirectSymmetricAgentGoesDirectPeerReflexively
-# A LAN path first (owner 2026-11-16; DirectPunch.tla PreferLan, mutant
+# A LAN path first (DirectPunch.tla PreferLan, mutant
 # first-wins): a LAN connection replaces a non-LAN winner.
 lan-first-wins | direct_prflx.go | 			case won == nil || e.isLAN(r.a) && !e.isLAN(wonAt): | 			case won == nil: | TestDirectPunchPrefersLAN
-# Port mapping (direct_portmap.go; nfltr docs/decisions/portmap-2026-11-16.md):
+# Port mapping (direct_portmap.go):
 # the mapped address offered, the mapping deleted on Close, only a silent
 # gateway left alone (a refusal or a restarted router is asked again).
 portmap-not-offered | direct.go | 	if a := <-e.mapping(); a.IsValid() { | 	if a := <-e.mapping(); false && a.IsValid() { | TestDirectMappedAgentGoesDirect
@@ -57,10 +57,8 @@ agent-ignores-kind | service_alpn.go | 	if b.datagram { | 	for i, n := 0, len(p)
 # CATOPEN3): the relay that resolves <machine>/<service> picks the agent.
 agent-no-machine-alpn | service_alpn.go | 	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) { | 	if m := certMachine(cert); false && m != "" { | TestServiceModelBindings
 agent-machine-alpn-any-name | service_alpn.go | 	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) { | 	if m := "other"; m != "" && m != alpnAgent(b.agent) { | TestServiceModelBindings
-# Direct paths under a group dial (e2ee_tcp.pv 36; nfltr
-# docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
-# group dial"): the first exchange's check of the session's machine, its
-# exclusion of the other instances.
+# Direct paths under a group dial (e2ee_tcp.pv 36): the first exchange's
+# check of the session's machine, its exclusion of the other instances.
 group-control-no-name | direct_client.go | 				_, err := d.cfg.Machine.CheckServer(cs.PeerCertificates, p.machine, time.Now()) | 				_, err := time.Now(), error(nil) | TestDirectGroupDialGoesDirectToItsInstance
 group-control-no-exclude | direct_client.go | 		if other != "" && !slices.Contains(exclude, other) && len(exclude) < dataplane.MaxExclude { | 		if other != "" && !slices.Contains(exclude, other) && false { | TestDirectGroupDialGoesDirectToItsInstance
 # nf1 direct paths (direct_nf1.go; cap_address.pv queries 15-18): the
@@ -90,7 +88,7 @@ jti-fixed | org_identity.go | 		Groups: c.groups, Iat: now.Unix(), Exp: now.Add(
 proxy-no-header | org_identity.go | 		_, err := target.Write(proxyV2Header(c)) | 		_, err := 0, error(nil) | TestSvcAccessModelBindings
 identity-off | org.go | 	if p.ident != IdentityOff { // IdentityOff reads nothing of the caller | 	if false { | TestSvcAccessModelBindings
 # Every request of a session is rewritten until the app switches protocol
-# (http_switch.go; svc_access.pv README, lane SECFIX, review S2, S17): a
+# (http_switch.go; svc_access.pv README): a
 # raw copy only after the app's 101 or 2xx to CONNECT, on the identity
 # path and the E2EE stream path; no identity trailer or Connection token;
 # switched bytes go on as they come.
@@ -99,7 +97,7 @@ stream-switch-unanswered | e2ee_session.go | 		if sw.switched(ch) { // the backe
 trailer-from-client | org_identity.go | 		dropIdentity(b.req.Trailer) | 		_ = b.req.Trailer | TestSvcAccessModelBindings
 connection-token | org_identity.go | 				if tok = strings.TrimSpace(tok); tok != "" && !isIdentity(tok) { | 				if tok = strings.TrimSpace(tok); tok != "" { | TestSvcAccessModelBindings
 switched-buffered | org_identity.go | 			_, err := io.Copy(out, br) // each read as it comes: a frame waits for no other | 			_, err := io.Copy(w, br); _ = w.Flush() | TestIdentityHTTPUpgrade
-# The session audit (OrgAuditor; nfltr docs/decisions/service-access-2026-11-25.md "SA5").
+# The session audit (OrgAuditor).
 audit-no-bytes | org.go | 		e.In, e.Out = in-gin, out-gout | 		_, _, _, _ = in, gin, out, gout | TestOrgSessionAudited
 audit-no-revoke-reason | org.go | 				cut(orgaudit.ReasonRevoked) | 				cut(orgaudit.ReasonExpiry) | TestOrgSessionAudited
 audit-not-ended | org.go | 		adm.close(e) | 		_ = e | TestOrgSessionAudited

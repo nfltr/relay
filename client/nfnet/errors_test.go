@@ -30,8 +30,7 @@ func TestCodeStrings(t *testing.T) {
 }
 
 // TestCodeOfNF1Errors: nf1.Dial's and capaddr's errors land on the exit
-// codes of nfltr docs/decisions/nf1-rendezvous-2026-11-13.md section 6,
-// wrapped or not; an *Error's own code wins over its cause.
+// codes, wrapped or not; an *Error's own code wins over its cause.
 func TestCodeOfNF1Errors(t *testing.T) {
 	for _, tc := range []struct {
 		err  error

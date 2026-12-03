@@ -12,7 +12,7 @@ import (
 	"github.com/nfltr/link/pathswitch"
 )
 
-// TestDirectReattachOfForgottenSessionEndsIt (lane DIRECTEND, nfltr
+// TestDirectReattachOfForgottenSessionEndsIt (nfltr
 // conformance TestGroupDialHealth, TestGroupDial, TestE2EEPolicy/require
 // under load): an agent that no longer holds a session (it forgot it, or
 // restarted) answers its client's relayed re-attach with ABORT

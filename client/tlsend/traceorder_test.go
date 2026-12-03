@@ -16,10 +16,10 @@ import (
 	"time"
 )
 
-// TestTraceTakeBeforeAck (lane TRACEEND): link acknowledges Y's take of
+// TestTraceTakeBeforeAck: link acknowledges Y's take of
 // the end (ENDACK) inside the Read that takes it, so a Y slow to log EOF
 // after that Read let X log End first: correct code's trace in the order
-// of mutant reject-tlsend-ack-on-receipt (about 1 in 60, lane FILLGATE2).
+// of mutant reject-tlsend-ack-on-receipt (about 1 in 60).
 // traceTakeDelay widens that window; EOF must still come before End.
 func TestTraceTakeBeforeAck(t *testing.T) {
 	dir := os.Getenv("RELAYTRACE") // spec-tetraces': TLC checks this trace too

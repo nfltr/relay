@@ -14,9 +14,9 @@
 
    Mutants (scripts/spec.sh mutants): "no-credit-req", "no-credit-resp"
    (that direction uncredited, its receive loop waiting on a full buffer:
-   the code before lane CALLCREDIT, one direction at a time);
+   the earlier code, one direction at a time);
    "drop-after-eom" (the relay drops the caller's window updates after its
-   request EOM: the relay before lane CALLCREDIT). *)
+   request EOM: the earlier relay). *)
 EXTENDS Naturals, Sequences
 
 CONSTANTS
@@ -55,7 +55,7 @@ Sum(s) == LET f[i \in 0..Len(s)] == IF i = 0 THEN 0 ELSE f[i-1] + s[i] IN f[Len(
 \* The entries of FIFO s of kind k, direction d and call c (data: 1 each;
 \* a window update: its count when cnt). SelectSeq, not a recursive
 \* function: a long trace's FIFOs (TraceCallCreditBoth.tla) would take one
-\* Java frame per entry (lane TRACEFIX2's CallCredit Of).
+\* Java frame per entry (the CallCredit Of).
 Entries(s, k, d, c) == SelectSeq(s, LAMBDA m : m.k = k /\ m.d = d /\ m.c = c)
 OfK(s, k, d, c, cnt) == LET t == Entries(s, k, d, c) IN
     IF cnt THEN Sum([i \in 1..Len(t) |-> t[i].n]) ELSE Len(t)

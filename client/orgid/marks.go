@@ -14,8 +14,8 @@ import (
 )
 
 // MarksFile holds the newest CRL number, rules number and status time a
-// machine took, and the newest ThisUpdate it saw, under the root it pins
-// (lane SECFIX, review S10, S18). A fresh process takes them as floors
+// machine took, and the newest ThisUpdate it saw, under the root it pins.
+// A fresh process takes them as floors
 // (LoadMarks): the relay's older list or status is refused also after a
 // restart, when the verifier holds none (crl.der lapsed, a client
 // keeps no status.json), and a clock set back before the newest list

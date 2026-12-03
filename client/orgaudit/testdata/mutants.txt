@@ -1,7 +1,5 @@
 # Planted bugs of orgaudit (scripts/go-mutants.sh client/orgaudit/testdata/mutants.txt,
-# make test-go-mutants): the check of nfltr
-# docs/decisions/service-access-2026-11-25.md "SA5: the record, its check,
-# the names", one per finding it must make; spec/proverif/svc_access.pv
+# make test-go-mutants): the check one per finding it must make; spec/proverif/svc_access.pv
 # query 7 (BIND:svc.auditsig) for the signature and the machine's key.
 no-sig-check | orgaudit.go | 	if !verify(r.Key, recordContext, s.Rec, s.Sig) { | 	if false { | TestAuditGapAndAlterationFound
 no-key-check | orgaudit.go | 	if !c.machineKey(r.Signer, r.Key, r.Machine) { | 	if false { | TestAuditGapAndAlterationFound
@@ -14,16 +12,16 @@ no-new-log | orgaudit.go | 			find("new log %s (log %s ended at seq %d)", r.Log,
 head-no-sig | orgaudit.go | 	if !verify(h.Key, headContext, s.Head, s.Sig) { | 	if false { | TestAuditHeadFindsWithheldLines
 no-withheld | orgaudit.go | 	if seq, _ := c.Held(h.Machine, h.Log); seq < h.Seq { | 	if seq, _ := c.Held(h.Machine, h.Log); false && seq < h.Seq { | TestAuditHeadFindsWithheldLines
 never-silent | orgaudit.go | 	if open == 0 || now.Sub(heard) < SilentAfter { | 	if true { | TestAuditHeadFindsWithheldLines
-# spec/AuditLog.tla (lane SA5GAPS): a gone process's sessions closed lost, the log's rotation.
+# spec/AuditLog.tla: a gone process's sessions closed lost, the log's rotation.
 audit-recover-live | log.go | 	unlock, err := tryLockFile(path + ".lock") | 	unlock, err := func() {}, error(nil) | TestKilledProcessSessionClosedLost
 audit-no-recovery | log.go | 		k, err := l.closeOwner(id, now) | 		k, err := 0, error(nil) | TestKilledProcessSessionClosedLost
 audit-recover-no-log-check | log.go | 			if !ok { | 			if !ok && false { | TestKilledBetweenStepsClosedOnce
 audit-rotate-unacked | log.go | 		cut = min(acked, end-int64(len(last))-1) | 		cut = end - int64(len(last)) - 1 | TestAuditRotationKeepsTheLog
 audit-rotate-all | log.go | 		cut = min(acked, end-int64(len(last))-1) | 		cut = min(acked, end) | TestAuditRotationKeepsTheLog
 audit-rotate-drops-open | log.go | 			cut = min(cut, o) | 			_ = o | TestAuditRotationKeepsTheLog
-# A torn last line is cut before the next (lane CATOPEN3: only a torn tail).
+# A torn last line is cut before the next (only a torn tail).
 torn-line-kept | log.go | 	} else if end < fi.Size() { | 	} else if end < fi.Size() && false { | TestTornLineCutBeforeTheNext
-# Lane REFUSALREC (spec/AuditLog.tla Fold, Flush): a refusal within a client's minute dropped; its
+# Refusal bursts (spec/AuditLog.tla Fold, Flush): a refusal within a client's minute dropped; its
 # count waiting for the client's next refusal (the code before); folded by client, not client and service.
 refused-dropped | log.go | 		last.n++ | 		last.n += 0 | TestRefusalBurstEachTold
 refused-count-waits-next | log.go | 			after(RefusedEvery-at.Sub(last.at), func() { l.flushRefused(who, service, key) }) | 			_ = after | TestRefusalBurstEachTold

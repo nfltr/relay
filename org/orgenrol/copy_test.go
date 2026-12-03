@@ -18,7 +18,7 @@ var errMailboxDown = errors.New("mailbox: 502 bad gateway")
 var errDeaf = errors.New("mailbox: 403 invalid credential")
 
 // copyRelay is the test relay with its copy of each organisation's CRL
-// (relay-server /api/v1/org-crl/<org id>): the issuer puts it
+// (the relay server's /api/v1/org-crl/<org id>): the issuer puts it
 // (CRLCopyWriter), members read it (CRLCopy). A fleet without it has the
 // mailbox alone (the push and backstop tests).
 type copyRelay struct{ *relay }

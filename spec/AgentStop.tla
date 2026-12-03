@@ -19,7 +19,7 @@
    (CloserReset), stops the agent (CloserAgent), waits for it
    (CloserAwait), closes the service table (its own directServer.stop,
    the "table" call), and returns; a second Close waits for the first
-   (CloserWait, lane SENDBEST). The agent's stop (connect.go): its relayed
+   (CloserWait). The agent's stop (connect.go): its relayed
    sessions run until they end or Drain passes (waitIdle), then the
    primary's directServer.stop runs (PrimaryStart, call "primary"); the
    cycle's end runs its own (CycleStart, call "cycle") after the primary
@@ -40,7 +40,7 @@
    time 0 (the bounds are from the stop). Mutant puts back
    one bug each (scripts/spec.sh mutants).
 
-   Late sessions (lane STOPGAP): a session of Late registers (Register:
+   Late sessions: a session of Late registers (Register:
    registerSession) at any time the agent's link still carries new
    sessions (before CycleEnd), the stop's included, starts relayed and may
    move to its direct path (Move: acceptDirect's Attach; never once
@@ -54,7 +54,7 @@
    call waits a fresh grace for it past the stop's bound). A session that begins after the
    stop began gets no drain of its own (the stop takes no new work).
 
-   A target's Close (lane DIRECTCLOSE, PIPEMATRIX defect 1; CloseWaits):
+   A target's Close (PIPEMATRIX defect 1; CloseWaits):
    the target's clean close (CloseWrite here: its tail committed, its
    end among its bytes, as TLS close_notify) waits (ret: wait) until the
    peer took every byte, or the session failed, and returns clean only

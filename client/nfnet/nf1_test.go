@@ -257,12 +257,11 @@ func (c *helloSniff) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// The ClientHello goes with the open, before the agent's answer (nfltr
-// docs/decisions/nf1-ttfb-2026-11-15.md): the relay stand-in hands the
-// session to the listener only once the client's ClientHello passed it. A
-// client that waits for the answer first never sends it (the dial fails
-// with no answer): the open's round trip through the relay and the agent
-// is back.
+// The ClientHello goes with the open, before the agent's answer: the
+// relay stand-in hands the session to the listener only once the client's
+// ClientHello passed it. A client that waits for the answer first never
+// sends it (the dial fails with no answer): the open's round trip through
+// the relay and the agent is back.
 func TestNF1ClientHelloGoesWithOpen(t *testing.T) {
 	l, _, err := nf1.Mint("relay.example:443")
 	if err != nil {
@@ -327,7 +326,7 @@ func refusingNF1Relay(t *testing.T, reason relayv1.ErrorReason, msg string) Conf
 // A refused open keeps the relay's reason (exit 4 refused, not 6 reset):
 // the ClientHello sent with the open fails at its write, before TLS reads
 // the refusal (nf1.AnswerConn.Err; found by the connect conformance suite's
-// per-address cap, lane NF1TTFB).
+// per-address cap).
 func TestNF1RefusedOpenKeepsItsReason(t *testing.T) {
 	cfg := refusingNF1Relay(t, relayv1.ErrorReason_ERROR_REASON_LIMIT_EXCEEDED, "over the relay's limit")
 	l, _, err := nf1.Mint("relay.example:443")
@@ -411,13 +410,13 @@ func TestNF1CloseKeepsWhatWasWritten(t *testing.T) {
 }
 
 // An early nf1 session (a dial with direct paths off: nf1.AnswerConn over
-// the relay's session) resets as the link session under it does: the
-// relay reads a reset, never a clean end. nf1.AnswerConn's embedded
-// net.Conn once hid the session's end from tlsend: Reset was a clean
-// close, and Close sent no FIN and waited for no ENDACK (nf1
+// the relay's session) resets as the link session under it does: the relay
+// reads a reset, never a clean end. nf1.AnswerConn's embedded net.Conn
+// once hid the session's end from tlsend: Reset was a clean close, and
+// Close sent no FIN and waited for no ENDACK (nf1
 // TestAnswerConnPassesTheSessionsEnd), so a relayed nfltr-pipe listener's
-// CloseWriteSync read the dialer's whole close as a reset (lane PIPERESET,
-// link ENDACKTRUTH).
+// CloseWriteSync read the dialer's whole close as a reset (link
+// ENDACKTRUTH).
 func TestNF1EarlySessionResetIsAReset(t *testing.T) {
 	l, _, err := nf1.Mint("relay.example:443")
 	if err != nil {
@@ -445,7 +444,7 @@ func TestNF1EarlySessionResetIsAReset(t *testing.T) {
 // the session whole: the peer's CloseWriteSync then returns nil. A Close
 // at the close_notify alone (crypto/tls reads no further) raced the FIN
 // in flight, and the peer's wait read the whole close as a reset (link
-// ENDACKTRUTH; lane PIPERESET: nfltr-pipe's relayed dialer exited 6 when
+// ENDACKTRUTH: a relayed pipe dialer exited 6 when
 // the listener's agent closed first). The server here sends its FIN only
 // once the client's Close took its own end's acknowledgement.
 func TestNF1CloseTakesThePeersEnd(t *testing.T) {
@@ -494,7 +493,7 @@ func TestNF1CloseTakesThePeersEnd(t *testing.T) {
 // transport's FIN (Conn.CloseWrite's contract): the server's session reads
 // its end at once. tlsend's CloseWrite was crypto/tls's alone, the FIN
 // left to Close: a peer's Close after the close_notify then waited for an
-// end that was not sent (lane PIPERESET, spec/TLSEnd.tla XFin).
+// end that was not sent (spec/TLSEnd.tla XFin).
 func TestNF1CloseWriteEndsTheSession(t *testing.T) {
 	l, _, err := nf1.Mint("relay.example:443")
 	if err != nil {

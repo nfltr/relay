@@ -18,7 +18,7 @@ import (
 
 // The issuer takes the root's access policy only as the root signed it,
 // newer than the one held, logs it, and carries it in every signed status
-// from then, a reopened issuer too (relay-server spec/GroupMirror.tla
+// from then, a reopened issuer too (the relay server's GroupMirror spec
 // RuleApply, RuleOnlyAsked: mutant rule-without-root).
 func TestIssuerCarriesTheRootsPolicy(t *testing.T) {
 	o := newOrg(t)
@@ -77,9 +77,9 @@ func TestIssuerCarriesTheRootsPolicy(t *testing.T) {
 // members' agents, which take only the pinned root's rules (client/orgid
 // Rules, review S5), admit after the rotation as before it. A policy the
 // old root did not sign is never signed again: the rotation is refused
-// (relay-server spec/GroupMirror.tla Rotate, RulesUnderRoot,
+// (the relay server's GroupMirror spec Rotate, RulesUnderRoot,
 // RotateKeepsRules, ResignOnlySigned: mutants rotate-drops-rules,
-// rotate-carries-unsigned; lane ROTATERULES).
+// rotate-carries-unsigned).
 func TestRotationCarriesTheRootsPolicy(t *testing.T) {
 	o := newOrg(t)
 	want := orgid.Policy{OrgID: o.iss.OrgID(), Number: 3, Rules: []orgid.Rule{{Who: "group:web", Where: "group:db", Service: "pg"}},

@@ -200,7 +200,7 @@ func TestDirectGroupDialGoesDirectToItsInstance(t *testing.T) {
 	}
 }
 
-// TestDirectNameDialLearnsItsRoute (cat-parity "Lane CATOPEN4"): a
+// TestDirectNameDialLearnsItsRoute (open by name): a
 // session opened by name, web-2/blob, that machine web-2 took under its
 // machine form knows no agent; its first control exchange opens by name,
 // checks web-2's certificate, and learns the route web-2.web from the

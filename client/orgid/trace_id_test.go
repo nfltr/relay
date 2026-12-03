@@ -13,7 +13,7 @@ import (
 // A verifier's trace id is never another verifier's, also after the first
 // is collected: TraceEnrol.tla keys a verifier's CRLs by it, so a reused id
 // reads as one verifier taking CRL 1 twice (accept-older-crl, a false
-// RevokedMachineRefused; lane ENROLTRACE).
+// RevokedMachineRefused).
 func TestTraceIDNotReusedAfterGC(t *testing.T) {
 	seen := map[string]bool{}
 	for i := 0; i < 200; i++ {

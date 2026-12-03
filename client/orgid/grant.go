@@ -3,32 +3,30 @@
 
 package orgid
 
-// Grants: just-in-time, time-limited, approved access to one service (nfltr
-// docs/decisions/service-access-2026-11-25.md "Grants"; spec/grant/Grant.tla
-// Open, Tick, Deliver; spec/proverif/svc_access.pv query 1,
-// BIND:svc.grantsig, BIND:svc.grantwho, BIND:svc.grantsvc). A grant is a
-// short-lived certificate the organisation's issuer signs for the
+// Grants: just-in-time, time-limited, approved access to one service
+// (spec/grant/Grant.tla Open, Tick, Deliver; spec/proverif/svc_access.pv
+// query 1, BIND:svc.grantsig, BIND:svc.grantwho, BIND:svc.grantsvc). A grant
+// is a short-lived certificate the organisation's issuer signs for the
 // requester's own key once an approver approved the request (relay org
-// orgpki Issuer.ApplyGrant), with one URI SAN
-// nfltr://<org id>.internal/grant/<request>?who=..&where=..&service=..&by=..
-// (a short-lived certificate carrying the access, as Teleport's access
-// requests and SSH certificates' validity windows do). The client presents
-// it after its own certificate and its issuer's, inside the session's TLS;
-// the serving agent admits by it only for the grant's principal and
-// service, under the organisation's root, before its NotAfter, while it is
-// not on the issuer's CRL and that CRL is fresh. Verifier.check refuses a
-// grant as a machine's certificate.
+// orgpki Issuer.ApplyGrant), with one URI SAN nfltr://<org
+// id>.internal/grant/<request>?who=..&where=..&service=..&by=.. (a
+// short-lived certificate carrying the access, as Teleport's access requests
+// and SSH certificates' validity windows do). The client presents it after
+// its own certificate and its issuer's, inside the session's TLS; the
+// serving agent admits by it only for the grant's principal and service,
+// under the organisation's root, before its NotAfter, while it is not on the
+// issuer's CRL and that CRL is fresh. Verifier.check refuses a grant as a
+// machine's certificate.
 //
 // Once the serving machine holds the organisation's member log (root-held
-// membership, nfltr docs/decisions/root-held-membership-2026-11-28.md
-// section 2 step 3, lane RH2), the issuer's signature admits nothing: the
-// grant URI carries the approval as the approver's machine signed it
-// (GrantAct, SignedAct), and the serving machine checks it against the
-// log: a key the log binds to a person the root's approvers entry names
-// for that service and place, not the requester, over the requester's
-// principal, the service, the place and the end (spec/proverif/rootheld.pv
-// AgentGrant). The certificate is only its carrier; its issuer can still
-// deny it (the CRL lists its serial).
+// membership), the issuer's signature admits nothing: the grant URI
+// carries the approval as the approver's machine signed it (GrantAct,
+// SignedAct), and the serving machine checks it against the log: a key the
+// log binds to a person the root's approvers entry names for that service
+// and place, not the requester, over the requester's principal, the
+// service, the place and the end (spec/proverif/rootheld.pv AgentGrant).
+// The certificate is only its carrier; its issuer can still deny it (the
+// CRL lists its serial).
 
 import (
 	"bytes"
@@ -206,7 +204,7 @@ func (v *Verifier) CheckGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 
 // ApprovesAny reports whether the member-log key (orglog.KeyID) approves
 // a grant to any service without being named its approver (owner
-// decision 2026-11-29; lane ADMINANY2): an admin key the root delegated,
+// decision 2026-11-29): an admin key the root delegated,
 // the owner's own machine among them (nfltr org init, org init).
 // A machine the log merely files under the owner (a server) is no admin
 // (rootheld.pv AgentGrant, Grant.tla AnyApprovers).
@@ -221,7 +219,7 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 	if !ok {
 		return gr, time.Time{}, "format", errors.New("not a grant certificate")
 	}
-	if v.log == nil { // lane RH3: no log held, no one admitted
+	if v.log == nil { // no log held, no one admitted
 		return gr, time.Time{}, "log", fmt.Errorf("%w: no grant admitted", ErrNoMemberLog)
 	}
 	return v.checkApproval(g, gr, issuer, leaf, client, self, services, now)
@@ -230,7 +228,7 @@ func (v *Verifier) checkGrant(g, issuer, leaf *x509.Certificate, client, self Ch
 // checkApproval is checkGrant: the approval gr carries, checked against
 // the member log (rootheld.pv AgentGrant); the certificate g is only its
 // carrier, under the organisation's root so that the issuer's CRL can
-// deny its serial (BIND:svc.grantsig; lane RH3: a carrier the client
+// deny its serial (BIND:svc.grantsig: a carrier the client
 // signs itself, with a serial no CRL lists, outlived a revoke), restating
 // the approval (BIND:svc.grantwho, BIND:svc.grantsvc: the issuer
 // shortens, never names another). Callers hold mu.

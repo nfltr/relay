@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // Package machinecert is a machine's side of nfltr machine certificates
-// (relay-server spec/MachineAuth.tla): the machine makes its key and keeps
+// (the relay server's MachineAuth spec): the machine makes its key and keeps
 // it (NewKey, SaveKey: a 0600 file), sends only a CSR to the relay's
 // accounts service (Client.Enrol with a code or an enrolment token), and
 // renews its 24 h certificate at half its lifetime, up to 10 % later
@@ -18,7 +18,7 @@
 // client/pairfile). The process that presents and renews them
 // is client/machinecred; this package stays standard library only (and
 // client/pairfile), so the
-// relay's own enrolment (relay-server service-enrol) links it without the
+// relay's own enrolment (the relay server's service-enrol) links it without the
 // agent SDK.
 package machinecert
 
@@ -47,7 +47,7 @@ import (
 	"github.com/nfltr/relay/client/relaytrust"
 )
 
-// The relay's routes (relay-server services/accounts/accountswire).
+// The relay's routes (the relay server's accounts wire package).
 const (
 	EnrolPath   = "/api/v1/machines/enrol"
 	ReissuePath = "/api/v1/machines/reissue"
@@ -201,7 +201,7 @@ func (e *RefusedError) Final() bool {
 // https:// URL) with HTTP (nil: a minute's timeout). An HTTP without a
 // Transport (nil, or one that sets only a timeout) gets the relay's
 // transport, trusting its pinned certificate from the first call: Pin,
-// else relaytrust.PinEnv (relaytrust.Transport; lane PINENROL: a timeout
+// else relaytrust.PinEnv (relaytrust.Transport: a timeout
 // alone used Go's default transport, which trusts no pin).
 type Client struct {
 	BaseURL string

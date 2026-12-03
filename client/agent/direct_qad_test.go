@@ -16,7 +16,7 @@ import (
 	"time"
 )
 
-// QAD against more than one relay (nfltr docs/decisions/direct-paths-2026-11-11.md):
+// QAD against more than one relay:
 // one rendezvous relay per pair, the agent's, named in the offer; a client
 // that cannot ask it asks its own; differing answers are counted, never
 // acted on.

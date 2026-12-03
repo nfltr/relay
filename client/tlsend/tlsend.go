@@ -8,7 +8,7 @@
 // review CLAIMS-A Q5; spec/proverif/README.md e2ee_tcp queries 11-12).
 // Its Reset is the other half: an end that aborts closes the transport
 // without close_notify, so the peer reads a reset, never a clean end
-// (lane TCPRESET, queries 15-16).
+// (queries 15-16).
 package tlsend
 
 import (
@@ -69,7 +69,7 @@ func (c *Conn) Reset() error {
 
 // CloseWrite is the half close: the close_notify, then the transport's
 // (a link session's FIN), so the peer's reads and its Close take both
-// (spec/TLSEnd.tla XNotify, XFin; lane PIPERESET: crypto/tls's alone left
+// (spec/TLSEnd.tla XNotify, XFin: crypto/tls's alone left
 // the FIN to Close, and a peer's Close waited for it).
 func (c *Conn) CloseWrite() error {
 	if err := c.Conn.CloseWrite(); err != nil {
@@ -135,7 +135,7 @@ func (c *Conn) traceEnd(err error) {
 // acknowledges ends (one with CloseWriteSync or CloseWriteSyncReceived:
 // its FIN behind the close_notify), within EndBound: a close before it races that FIN, and a
 // link peer's CloseWriteSync reads such a close as a reset (link
-// ENDACKTRUTH; lane PIPERESET). crypto/tls reads nothing past the
+// ENDACKTRUTH). crypto/tls reads nothing past the
 // close_notify.
 func (c *Conn) Close() error {
 	if c.raw.reset.Load() {
@@ -177,7 +177,7 @@ const EndBound = 5 * time.Second
 // EndBound, in the background (Close waits for it): link acknowledges an
 // end once the program read it, and crypto/tls reads nothing past the
 // close_notify, so without this both ends' half closes waited for each
-// other (spec/TLSEnd.tla YTake, mutant stop-at-notify; lane ENDACK). In
+// other (spec/TLSEnd.tla YTake, mutant stop-at-notify). In
 // the background, a peer that sends its FIN only after this end's Close
 // costs the Read nothing.
 func (c *Conn) Read(p []byte) (int, error) {

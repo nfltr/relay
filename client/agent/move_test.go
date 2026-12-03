@@ -579,9 +579,9 @@ func TestCloseEndsEveryConnection(t *testing.T) {
 
 // TestWaitIdleDrainsOnStop: a stop while a connection that ended (moved
 // off, taken over) still carries a TCP session drains it for Config.Drain,
-// as on a live connection, instead of cutting it at once (lane RECONSTALL:
-// a rolling update's old pod cut its open streams at SIGTERM); the drain
-// bounds the wait; without a drain the stop ends it.
+// as on a live connection, instead of cutting it at once (a rolling
+// update's old pod cut its open streams at SIGTERM); the drain bounds the
+// wait; without a drain the stop ends it.
 func TestWaitIdleDrainsOnStop(t *testing.T) {
 	stopped, stop := context.WithCancel(t.Context())
 	stop()

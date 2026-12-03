@@ -32,7 +32,7 @@ func AnswersMailbox(orgID string) string { return "org." + orgID + ".answers" }
 func RootMailbox(orgID string) string    { return "org." + orgID + ".root" }
 
 // MemberLogMailbox is where the issuer publishes the member log's chain
-// (LogMessage; lane RH3, root-held membership section 3).
+// (LogMessage).
 func MemberLogMailbox(orgID string) string { return "org." + orgID + ".log" }
 
 // LogMessage is MemberLogMailbox's message: the issuer's chain, genesis
@@ -78,7 +78,7 @@ type Request struct {
 	// signer's, signed on the head it holds (ID: random).
 	Log *LogAppend `json:"log,omitempty"`
 	// Checkpoint is a checkpoint of the member log for the issuer to
-	// carry (memberlog.go; lane CHECKPOINT): the root's or an admin's
+	// carry (memberlog.go): the root's or an admin's
 	// machine's (ID: random).
 	Checkpoint *CheckpointPost `json:"checkpoint,omitempty"`
 	// KeyOffer is a passkey offered for enrolment as an approver key
@@ -144,8 +144,7 @@ type Answer struct {
 	HostCert []byte `json:"host_cert,omitempty"` // SSH wire form (Issuer.HostCert)
 	// TokenMAC is an enrolment answer's MAC under its token (AnswerMAC):
 	// the join takes no answer the relay made, under a root it holds the
-	// keys of (spec/enrol/Join.tla InstallForged, mutant answer-unmacd;
-	// lane SECFIX2, review S9).
+	// keys of (spec/enrol/Join.tla InstallForged, mutant answer-unmacd).
 	TokenMAC []byte `json:"token_mac,omitempty"`
 	Refused  string `json:"refused,omitempty"`
 	// SignInEnded: the refusal is ErrSignInEnded (the device signs in again).

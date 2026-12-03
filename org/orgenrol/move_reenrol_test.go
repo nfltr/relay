@@ -35,7 +35,7 @@ func (a *account) set(name, id string) {
 	a.id[name] = id
 }
 
-// Enrol.tla Move (lane SEAMLESS): web-1 enrolled with the relay again (a
+// Enrol.tla Move: web-1 enrolled with the relay again (a
 // new relay machine id, same name, the issuer's account) while it was off
 // for 20 days, its organisation certificate expired: the keeper moves its
 // name to the new id with no command, and renews under it.

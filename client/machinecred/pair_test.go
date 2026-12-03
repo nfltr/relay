@@ -14,7 +14,7 @@ import (
 )
 
 // A process that read machine.json before a whole `nfltr config login` and
-// the key after it reads again (lane CERTPAIR) instead of presenting the
+// the key after it reads again instead of presenting the
 // new key with the old certificate; the files here stand for what it read.
 func TestLoadWaitsForTheWritersCertificate(t *testing.T) {
 	dir := t.TempDir()

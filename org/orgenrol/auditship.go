@@ -3,8 +3,7 @@
 
 package orgenrol
 
-// The keeper's half of the session audit (nfltr
-// docs/decisions/service-access-2026-11-25.md "SA5"): the lines of the
+// The keeper's half of the session audit: the lines of the
 // machine's audit log the issuer has not acknowledged go to it sealed
 // (orgpki.SealAudit) on the enrol drop box with the machine's signed
 // head, every orgaudit.ShipEvery while there are some, the head alone

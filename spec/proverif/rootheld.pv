@@ -1,9 +1,8 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   rootheld.pv: the root-held member log (nfltr
-   docs/decisions/root-held-membership-2026-11-28.md; the log is
-   client/orglog (lane RH1), the agent's check client/orgid (lane RH2); its
+   rootheld.pv: the root-held member log (the log is
+   client/orglog, the agent's check client/orgid; its
    state machine, forks and undelegation are spec/rootheld/MemberLog.tla).
    spec/proverif/README.md.
 
@@ -35,8 +34,7 @@
    - After admission the agent sends the session secret to the admitted
      key (the TLS session key, abstracted).
 
-   Bindings (make spec-bindings; rh.dlgroot and rh.notissuer: client/orglog,
-   lane RH1; the others the verifier's, lane RH2):
+   Bindings (make spec-bindings; rh.dlgroot and rh.notissuer: client/orglog; the others the verifier's):
      BIND:rh.dlgroot     a member entry's signer only under the root's delegation
      BIND:rh.memberkey   ... for exactly the session's key (=pkp)
      BIND:rh.notissuer   the issuer key signs no member entry the agent takes
@@ -47,7 +45,7 @@
      BIND:rh.grantsvc    ... the request's service is the one opened (=s)
      BIND:rh.apprall     ... the approval is over the whole request (lAppr, req)
      BIND:rh.fresh       the issuer's freshness statement is required: none held refuses
-   The member log's checkpoint (lane CHECKPOINT; its lapse, newest-only
+   The member log's checkpoint (its lapse, newest-only
    and holding what it names are state: MemberLog.tla Fresh, CpTakes): a
    verifier takes one only under the root's or a delegated admin's
    signature over all of it (query 9). Rows in client/orgid
@@ -136,8 +134,8 @@ let Admit(p: bitstring, pkp: bitstring, s: bitstring, d: bitstring, r: bitstring
 
 (* Admission by a grant: the requester's member entry as above; the
    approval under a key a member entry binds to the approver; the
-   approver named by the root for the service, or one who approves any
-   (lane ADMINANY2): a key the root delegated as an admin's (the owner's
+   approver named by the root for the service, or one who approves any:
+   a key the root delegated as an admin's (the owner's
    own machine is one: nfltr org init). A machine the log merely files
    under the owner (a server) is no admin and approves nothing unnamed. *)
 let AgentGrant =
@@ -201,7 +199,7 @@ query m: bitstring, k: bitstring; event(AdmittedByRule(bob, m, k, gDev, sv2)).
 query m: bitstring, k: bitstring; event(AdmittedByRule(carol, m, k, gDev, sv2)).
 query k: bitstring, d: bitstring, r: bitstring; event(AdmittedByGrant(bob, k, sv1, d, r)).
 (* 9. a checkpoint a verifier takes is one the root or a delegated admin
-   signed, every field (lane CHECKPOINT) *)
+   signed, every field *)
 query o: bitstring, hd: bitstring, is: bitstring, t: bitstring, l: bitstring;
   event(CpTaken(o, hd, is, t, l)) ==> event(CpSigned(o, hd, is, t, l)).
 (* 10. witness: a checkpoint is taken (reads false) *)

@@ -60,7 +60,7 @@ func blackhole(t *testing.T) string {
 // names only an address that never answers (its relay's view under an
 // endpoint-dependent NAT); its tagged probe reaches the client from where
 // it does answer, and the client dials that address: direct
-// (docs/decisions/nat-symmetric-lan-2026-11-16.md, DirectPunch.tla
+// (DirectPunch.tla
 // W_PrflxWon).
 func TestDirectSymmetricAgentGoesDirectPeerReflexively(t *testing.T) {
 	r := newDirectRig(t, directReflexive) // no host candidates: the reflexive one only

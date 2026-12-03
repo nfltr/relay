@@ -33,13 +33,13 @@ after a rotation) is `Join.tla`.
 | RebindBound | CrlLife after a rebind no verifier holds a session of a serial it retired (the old machine id's certificates), whatever CRLs the relay delivered | `rebind-keeps-serials` (the rebind's CRL lists none of the name's earlier serials) |
 | RetiredRefused | once a verifier took the rebind's CRL, it holds no session of a retired serial | `rebind-keeps-serials` |
 | NoRenewOfRetired | the issuer renews no serial a rebind retired (the old disk's renewal request, still in the relay's mailbox) | `renew-rebound` |
-| NoRenewPastGrace | the issuer renews a certificate after its NotAfter only within RenewGrace of it (`orgpki.RenewGrace`, 90 days since lane SEAMLESS) | `renew-past-grace` |
+| NoRenewPastGrace | the issuer renews a certificate after its NotAfter only within RenewGrace of it (`orgpki.RenewGrace`, 90 days) | `renew-past-grace` |
 | MoveOnlyByKey (Rebind.cfg) | a name moves to a new relay machine id without the owner's token only on its own current key's request (the id under the key's signature: `enrol.pv` query 20) | `move-no-key` |
 | MoveOnlyOwnAccount (Rebind.cfg) | ... and only to a machine of the issuer's own relay account by that name: another account's machine never takes the name's membership | `move-any-account` |
-| GraceOnlyNewest | ... and only the name's newest serial (a superseded one's key is retired: `enrol.pv` 2), or one superseded only by answers to the same request asked again (same certificate, same key: `Repeat`, lane CANARYCERT), or one whose key is the newest serial's (`NewestKey`: a backlog answered twice, lane ORGRENEW) | `grace-any-serial` (the old disk's expired serial, `Stale`, renews), `repeat-any-key` (a request asked again is answered for any key) |
-| OldDiskNeverCertified | the old disk (a copied, rotated-out key: `Stale`) never gets a certificate: a machine that took a newer certificate keeps its name, whatever the relay hands the issuer | `grace-any-serial`, `repeat-any-key`, `reissue-unpresented` (lane REISSUE's rejected zero-action recovery: a superseded serial renewed when every newer one expired without being presented to the issuer; the issuer sees only what the relay carries, and a machine that took the newer certificate presents it only at its next renewal, or never while it is off) |
-| ReissueRetiresOnlyExpired (Rebind.cfg) | a reissue (a rebind to the name's own relay machine id, lane REISSUE) is made only while the name holds no valid certificate, so no serial it retires is admitted after it (no CRL window with two live certificates of one machine id) | `reissue-while-valid` |
-| RenewsAfterExpiry (LiveSpec) | a machine whose certificate expired while the issuer was out of reach renews once it answers, without a restart (or the grace ended, or it was revoked); an answer it never installed (lost, late, or its process ended first) no longer stops it: it asks again for the same key (kept on disk, `orgenrol.RenewKeyFile`) and the issuer answers again (`Repeat`; lane CANARYCERT, `new-key-per-retry`, `no-repeat`: the code before, which made the v2.1.80 canary's machines re-enrol by hand); after a deaf issuer answers a request and its retry at once (`EnrolDeaf.cfg`, `Backlog`), the sibling the machine took renews past its NotAfter (lane ORGRENEW, `grace-newest-serial`: the issuer before, which stranded the metrics sidecar and the VM's access agent, 2026-11-22) | `no-renew-after-expiry` (the design before 2026-11-20: the issuer refused every expired certificate, so an outage through the last third of the lifetime needed a new enrolment, nfltr `docs/decisions/org-renew-after-outage-2026-11-20.md`) |
+| GraceOnlyNewest | ... and only the name's newest serial (a superseded one's key is retired: `enrol.pv` 2), or one superseded only by answers to the same request asked again (same certificate, same key: `Repeat`), or one whose key is the newest serial's (`NewestKey`: a backlog answered twice) | `grace-any-serial` (the old disk's expired serial, `Stale`, renews), `repeat-any-key` (a request asked again is answered for any key) |
+| OldDiskNeverCertified | the old disk (a copied, rotated-out key: `Stale`) never gets a certificate: a machine that took a newer certificate keeps its name, whatever the relay hands the issuer | `grace-any-serial`, `repeat-any-key`, `reissue-unpresented` (the rejected zero-action recovery: a superseded serial renewed when every newer one expired without being presented to the issuer; the issuer sees only what the relay carries, and a machine that took the newer certificate presents it only at its next renewal, or never while it is off) |
+| ReissueRetiresOnlyExpired (Rebind.cfg) | a reissue (a rebind to the name's own relay machine id) is made only while the name holds no valid certificate, so no serial it retires is admitted after it (no CRL window with two live certificates of one machine id) | `reissue-while-valid` |
+| RenewsAfterExpiry (LiveSpec) | a machine whose certificate expired while the issuer was out of reach renews once it answers, without a restart (or the grace ended, or it was revoked); an answer it never installed (lost, late, or its process ended first) no longer stops it: it asks again for the same key (kept on disk, `orgenrol.RenewKeyFile`) and the issuer answers again (`Repeat`, `new-key-per-retry`, `no-repeat`: the code before, which made the v2.1.80 canary's machines re-enrol by hand); after a deaf issuer answers a request and its retry at once (`EnrolDeaf.cfg`, `Backlog`), the sibling the machine took renews past its NotAfter (`grace-newest-serial`: the issuer before, which stranded the metrics sidecar and the VM's access agent, 2026-11-22) | `no-renew-after-expiry` (the design before 2026-11-20: the issuer refused every expired certificate, so an outage through the last third of the lifetime needed a new enrolment) |
 | TakesEffect (LiveSpec) | every revoke reaches every verifier | `push-only` (no backstop read: a lost push is never made good) |
 | MachinesFollowRotation (LiveSpec) | every machine still enrolled moves to the new root (or its certificate lapses visibly) | `no-reissue-on-rotation` (renewal by time only), `no-retry` (a machine whose request or answer the relay lost never asks again) |
 
@@ -62,15 +62,15 @@ RebindBound states), `WitnessMoved` (a name moved on its key's request),
 |---|---|
 | Tick | time passes; each verifier's timer ends sessions at the certificate's NotAfter and at its CRL's NextUpdate |
 | Admit | a peer presents a certificate (honest, a stolen machine's, or forged); TLS VerifyConnection: chain, name, NotAfter, CRL |
-| Request | the machine (`orgenrol.Keeper`) is due (half its lifetime, up to 10 % later (lane SEAMLESS), or at once after a rotation; its certificate valid or within RenewGrace after its NotAfter), makes a new key (kept in `orgenrol.RenewKeyFile` until installed) and posts a renewal signed by the current one to `org.<org>.enrol`; with an earlier request or answer lost or late (none pending for its key), in this process or the next, it asks again for the same key (lane CANARYCERT; mutant `new-key-per-retry`: another key) |
+| Request | the machine (`orgenrol.Keeper`) is due (half its lifetime, up to 10 % later, or at once after a rotation; its certificate valid or within RenewGrace after its NotAfter), makes a new key (kept in `orgenrol.RenewKeyFile` until installed) and posts a renewal signed by the current one to `org.<org>.enrol`; with an earlier request or answer lost or late (none pending for its key), in this process or the next, it asks again for the same key (mutant `new-key-per-retry`: another key) |
 | Issue | the issuer (`nfltr org serve`, `orgenrol.Service`) reads a request and decides under its lock as of now: it refuses a revoked name, a certificate expired RenewGrace ago and an expired one whose key is not the name's newest serial's (`NewestKey`, `orgpki.Issuer.newestKey`; `orgpki.RenewGrace`), unless asked again (Repeat: the newest renewed it for the request's key), renews only a serial its own log holds, and posts the answer to `org.<org>.answers` under the request's id; with `Backlog` it answers one request twice (a request and its retry, the same key, read at once after an outage) |
 | IssueForged | mutant `renew-forged` only: the issuer renews a forged certificate the attacker presents |
 | Install | the machine installs an answer for the key it made last (`orgmachine.Install`: any other is refused) |
 | Lose | the relay loses a request or an answer (bounded by MaxLost) |
 | Stale | the old disk (a backup, a rotated-out key: `enrol.pv` 2) asks to renew an expired superseded serial whose key is not the current one's, for a key of its own; `orgpki.Issuer.Renew` refuses it (GraceOnlyNewest) |
 | Revoke | `nfltr org revoke <name>`: one CRL listing every unexpired serial of the name |
-| Rebind | `nfltr org token --rebind <name> --machine-id <new>` redeemed by the new machine (`orgpki.Enrol` of a rebind token: one `rebound` log entry certifying it and retiring the name's earlier serials, nfltr `docs/decisions/org-rebind-2026-11-17.md`); the CRL signed then lists them; `Renew` refuses a retired serial. To the name's own machine id (`same`: a reissue, lane REISSUE) only while every current serial has expired (`orgpki.MakeRebindToken` and the redemption both check, `noValidCert`; the trace's `rebind` line says `same`). Its authority (only the operator's token, only its name) is `enrol.pv` query 11 |
-| Move | lane SEAMLESS (nfltr `docs/decisions/seamless-certificates-2026-11-20.md`): the keeper (`orgenrol.Keeper`, `RelayMachineID`) finds the relay machine id changed (`nfltr config login` again) and sends a renewal naming the new id under its key's signature (`orgpki.NewMoveRequest`); `orgpki.Issuer.Renew` asks its `MovePolicy` (nfltr: the id is the issuer's own account's machine of that name, `machines resolve`) and applies the `rebound` log entry, as Rebind |
+| Rebind | `nfltr org token --rebind <name> --machine-id <new>` redeemed by the new machine (`orgpki.Enrol` of a rebind token: one `rebound` log entry certifying it and retiring the name's earlier serials); the CRL signed then lists them; `Renew` refuses a retired serial. To the name's own machine id (`same`: a reissue) only while every current serial has expired (`orgpki.MakeRebindToken` and the redemption both check, `noValidCert`; the trace's `rebind` line says `same`). Its authority (only the operator's token, only its name) is `enrol.pv` query 11 |
+| Move | the keeper (`orgenrol.Keeper`, `RelayMachineID`) finds the relay machine id changed (`nfltr config login` again) and sends a renewal naming the new id under its key's signature (`orgpki.NewMoveRequest`); `orgpki.Issuer.Renew` asks its `MovePolicy` (nfltr: the id is the issuer's own account's machine of that name, `machines resolve`) and applies the `rebound` log entry, as Rebind |
 | Rebound | the effect Rebind and Move share (one `rebound` log entry: the name's new machine id, its earlier serials retired, `orgpki.Issuer` `rebind`), not a step of its own |
 | Republish | the issuer re-signs the CRL before its NextUpdate |
 | Take | a verifier takes a newer CRL and re-checks its sessions |
@@ -100,13 +100,13 @@ the relay loses one request or answer; one rotation.
 | NoIssueAfterRevoke | nothing is issued under a token after the name's revoke | `reissue-revoked` |
 | NoRetiredKeyRevived | a key a renewal retired is never certified by the token again | `reissue-after-renewal` |
 | JoinRootsAreOwners | a machine joins only under a root the owner made | `any-root` |
-| JoinRootNotOlder | ... and never under one older than the root the token was made under (the token names that root's NotBefore; the relay hands any root the owner ever made: lane SECFIX, review S9; `JoinOlder.cfg`, TokGen 2) | `older-root` (any recovery-signed root, the code before) |
-| JoinedByIssuer | a token join completes only with a certificate the issuer issued, unless the token leaked: the answer carries the token's MAC over its certificates (`orgpki.Answer` TokenMAC, `orgpki.CheckAnswerMAC`), which the relay cannot make, so a forgery under a root superseded after the token was made (its keys the relay may hold) is refused, and the issuer's real answer under the current root fails the chain check (lane SECFIX2, review S9) | `answer-unmacd` (no MAC on the answer, the code before) |
+| JoinRootNotOlder | ... and never under one older than the root the token was made under (the token names that root's NotBefore; the relay hands any root the owner ever made; `JoinOlder.cfg`, TokGen 2) | `older-root` (any recovery-signed root, the earlier code) |
+| JoinedByIssuer | a token join completes only with a certificate the issuer issued, unless the token leaked: the answer carries the token's MAC over its certificates (`orgpki.Answer` TokenMAC, `orgpki.CheckAnswerMAC`), which the relay cannot make, so a forgery under a root superseded after the token was made (its keys the relay may hold) is refused, and the issuer's real answer under the current root fails the chain check | `answer-unmacd` (no MAC on the answer, the code before) |
 | JoinRootNotOlder (sign-in, `JoinSignIn.cfg`) | a sign-in join (`orgenrol.JoinSignIn`, `SignIn`) names no token: it is held to the pinned root exactly, a rotation since the pins were made and an older root refused (a sign-in link made after the rotation pins the new root); its answer carries no secret, so a root superseded after the link was made is its residual | `signin-any-recovery` (any root the pinned recovery key certifies, an older one too: the code before) |
 | RefusedOnlyForCause (relabel) | ... or the relay changed the request's relay machine id or named another sender (it can refuse a join, as it can by not carrying it) | |
 | BindOnlyStated | a certificate binds a relay machine id only as the token's holder stated it under the token's MAC (`orgpki.EnrolRequest` MachineID, MachineMAC; BIND:enrol.id): the relay cannot choose it | `bind-unmacd` (the id the MAC does not cover, such as the sender the relay names, bound) |
 | BindOnlyOwnAccount | ... and only the issuer's account machine of the name (the move policy, as Enrol.tla Move) | `bind-any-account` |
-| JoinedBound | a join the relay did not tamper with installs a certificate naming its relay machine id, so the keeper of its first `nfltr cat serve` moves nothing (lane LOGINREDS: that move replaced the pair while a second serve read it) | `bind-none` (the code before: a login bundle's certificate named no id) |
+| JoinedBound | a join the relay did not tamper with installs a certificate naming its relay machine id, so the keeper of its first `nfltr cat serve` moves nothing (that move replaced the pair while a second serve read it) | `bind-none` (the code before: a login bundle's certificate named no id) |
 
 Witnesses: `WitnessRetriedJoin`, `WitnessReissued`,
 `WitnessJoinedAfterLoss`, `WitnessJoinedAfterRotation`,
@@ -136,7 +136,7 @@ lets the join skip it (a liveness gap, no safety one).
 ## `RevokePush.tla`
 
 How fast a revoke reaches the revoked machine's peers, and what bounds it
-when an event is lost (2026-11-16, lane ORGREVPUSH; before, the issuer
+when an event is lost (2026-11-16; before, the issuer
 published a CRL another process wrote only at its next round,
 `serveWait` 10 s, most of the measured ~9 s cut). `nfltr org revoke`
 writes the CRL into the issuer's directory; the file-change notice of
@@ -185,19 +185,17 @@ copies), and a stat poll (a poll). The watcher covers every writer.
 
 ## `CrlCarriers.tla`
 
-The CRL off the mailbox (2026-11-20, lane MAILBOXSPOF, nfltr
-`docs/decisions/crl-off-mailbox-2026-11-20.md`; the 2026-11-19 mailbox
+The CRL off the mailbox (2026-11-20; the 2026-11-19 mailbox
 outage lapsed every member's CRL after an hour). The issuer publishes
 each CRL on two carriers that fail apart: the mailbox
-(`orgid.CRLMailbox`, the push) and the relay's own copy (relay-server
+(`orgid.CRLMailbox`, the push) and the relay's own copy (the relay server
 `/api/v1/org-crl/<org id>`, kept in the relay's process: a restart loses
 it, and the issuer puts it again every CopyEvery). A member reads the
 copy every FollowEvery besides the push, and takes either through the one
 rule (`orgid.Verifier.TakeCRL`: signed under the trusted root, newer than
 the CRL held, NextUpdate not passed). The relay may withhold, replay or
 make up either carrier's CRL. CrlLife is Enrol.tla's RevocationBound,
-the worst case with every carrier withheld; since lane ISSUEROUT (nfltr
-`docs/decisions/issuer-outage-2026-11-25.md`) it is a day, re-signed
+the worst case with every carrier withheld;  it is a day, re-signed
 every hour (Every: RFC 5280 5.1.2.5 lets NextUpdate lie well past the
 next issue), so an issuer outage up to CrlLife - Every - CopyEvery -
 FollowEvery (Ride: 22 h 45 min in the code) refuses no session, while a
@@ -227,7 +225,7 @@ after it (the bound's margin covers the other order).
 | RideOutage | an issuer outage shorter than Ride after the issuer was up CopyEvery + FollowEvery leaves the verifier a current CRL: no session refused | `hour-life` (the CRL valid a little longer than its re-sign interval: the design before ISSUEROUT, an hour) |
 | QuietWhileIssuerUp | no warning while the issuer has been up CopyEvery + FollowEvery (needs Every + CopyEvery + FollowEvery < WarnAge) | `warn-early` (warning at the re-sign age) |
 | WarnWhileIssuerDown | the member warns once the issuer has been down WarnAge, long before the CRL lapses | `warn-on-lapse` (nothing said until the CRL lapses: the design before ISSUEROUT) |
-| FreshBound (`CrlCarriersFresh.cfg`) | a fresh-bounded service (nfltr up `fresh:`, lane SECFIX item 8) admits and holds no session while the CRL held was signed FreshAge ago or more, whatever the relay withholds | `fresh-ignored` (the key read, the bound not applied: a session held on a withheld CRL to its NextUpdate) |
+| FreshBound (`CrlCarriersFresh.cfg`) | a fresh-bounded service (nfltr up `fresh:`) admits and holds no session while the CRL held was signed FreshAge ago or more, whatever the relay withholds | `fresh-ignored` (the key read, the bound not applied: a session held on a withheld CRL to its NextUpdate) |
 | FreshQuiet (`CrlCarriersFresh.cfg`) | no session of it is cut for freshness while the issuer has been up CopyEvery + FollowEvery (needs FreshAge >= WarnAge: `orgid.FreshMin`) | `fresh-short` (a bound at the re-sign interval: every session cut at each hourly re-sign while the issuer is up; why the minimum is 2 h, not 10 minutes) |
 
 Witnesses: `WitnessLapsed` (an issuer outage lapses the CRL: the bound
@@ -244,15 +242,15 @@ bound: the push path cut), `WitnessFreshRefused` (`CrlCarriersFresh.cfg`:
 a current CRL too old for the fresh-bounded service), `WitnessFreshHeld`
 (a session held to the step before the bound).
 
-Fresh (lane SECFIX item 8): FreshAge is one service's bound (nfltr up
+Fresh: FreshAge is one service's bound (nfltr up
 `fresh:`; 0, the other configurations: no key). The service's machine
 admits a session only while the CRL it holds is younger (Admit) and cuts
 it when time passes the bound (Tick): `orgid.Verifier.FreshBound` sets
 the admission's until to the CRL's ThisUpdate + fresh, which
 `holdAdmission` cuts at, and a newer CRL taken (a change) moves it.
 
-Replicas (lane MAILBOXSPOF2): a put lands on one replica, which keeps it
-and publishes it on the replicas' bus (relay-server's Redis pub/sub, as
+Replicas: a put lands on one replica, which keeps it
+and publishes it on the replicas' bus (the relay server's Redis pub/sub, as
 its revocations); every other replica keeps it on delivery (Deliver,
 before time passes) unless it holds a newer copy (by the CRL's
 ThisUpdate). A read lands on any replica. A restart loses the
@@ -267,8 +265,8 @@ up puts again within CopyEvery < Vanish).
 |---|---|
 | Republish, Revoke | `orgenrol.service.maintain` (`orgpki.Issuer.CRL`), `nfltr org revoke` |
 | Publish | `service.publish` to `orgid.CRLMailbox` |
-| PutCopy | `service.putCopy`: `mailboxclient.Client.PutOrgCRL` when the CRL changed or `copyEvery` passed; relay-server `orgCRLCopies.serve` keeps it and publishes it to the peer replicas |
-| Deliver | relay-server `runOrgCRLCopies`: a peer replica keeps a put the bus delivered |
+| PutCopy | `service.putCopy`: `mailboxclient.Client.PutOrgCRL` when the CRL changed or `copyEvery` passed; the relay server `orgCRLCopies.serve` keeps it and publishes it to the peer replicas |
+| Deliver | The relay server `runOrgCRLCopies`: a peer replica keeps a put the bus delivered |
 | Renew | `orgpki.Issuer.Renew` (Enrol.tla Issue) |
 | IssuerDown/Back, MailboxDown/Back, RelayRestart | outages: the issuer's process, the mailbox service, a relay replica's process (its copy is in memory) |
 | Push | `orgid.Follow`'s long-poll of the mailbox |
@@ -293,9 +291,7 @@ trace check (`TraceCrlCarriers.tla`, "Traces") runs in `traces`.
 
 ## `CertRide.tla`
 
-A machine's certificate through an outage of its renewal path (lane
-ORGCERT72, nfltr `docs/decisions/issuer-outage-2026-11-25.md` "Machine
-certificates"). The CRL rides out an issuer outage of up to 22 h 45 min
+A machine's certificate through an outage of its renewal path. The CRL rides out an issuer outage of up to 22 h 45 min
 (`CrlCarriers.tla` RideOutage); the certificate must not bound it lower.
 A machine renews at half its certificate's lifetime, up to a tenth later
 (`orgmachine.RenewDue`), and asks again at most FollowEvery apart while
@@ -306,8 +302,7 @@ design: Ride 24 (outages up to 23 h in all), FollowEvery 1, the spread a
 tenth rounded up. The certificate is due at 0 without loss of generality
 (an outage that starts earlier spends Ride without hurting).
 
-The SSH host certificate (lane ORGCERT72b, the lead's decision
-2026-11-26) keeps a life of its own, `orgpki.HostLife` 24 h: OpenSSH
+The SSH host certificate keeps a life of its own, `orgpki.HostLife` 24 h: OpenSSH
 reads no CRL, so its life is ssh's revocation bound when a relay
 withholds every CRL. The issuer signs it with every machine certificate,
 from the certificate's NotBefore, for HostLife or the certificate's own
@@ -361,8 +356,7 @@ hour (556740 states, 5 s); `CertRideDay.cfg`: the same with CertLife
 CertRideOutage: a 24 h certificate lapses in an outage the CRL rides
 out, mutant `day-life`); all three in `ci` and `coverage`.
 
-The change lands in two releases (lane ORGCERT72b, the lead's decision
-2026-11-26): step A, the host certificate's own life and the renewal at
+The change lands in two releases: step A, the host certificate's own life and the renewal at
 the earlier half life with `orgpki.MachineLife` still 24 h, so every
 certificate a step-A issuer signs has equal lives, which clients before
 it require (`CertRideDay.cfg`); step B, `MachineLife` 72 h
@@ -383,7 +377,7 @@ mutants and witnesses run on its constants), `Join.cfg`
 and the trace fixtures, the mutants and witnesses side by side
 (`scripts/pool.sh`, SPEC_JOBS). The liveness properties' full check,
 `live` (`EnrolLive.cfg`: Enrol.cfg under LiveSpec, 7 min; `EnrolDeaf.cfg`: one machine, the backlog answered twice, under LiveSpec, half a minute, also in `ci`; `EnrolLoss.cfg`
-under LiveSpec), is nightly, in `make spec-traces` (lane CIFAST). Losses are a config
+under LiveSpec), is nightly, in `make spec-traces`. Losses are a config
 of their own because they multiply Enrol.cfg's states tenfold (MaxLost 1
 there: 1.46M states). `coverage`: `-coverage 1`, fails on an action never
 taken (EvilRotate and IssueForged aside, mutant-only steps; Lose in
@@ -415,7 +409,7 @@ check rejects the recorded traces by that mutant's property. `traces/<Invariant>
 named invariant, `traces/Accepted-*.ndjson` fixtures it must accept (a
 renewal 30 days after the NotAfter: inside SEAMLESS's 90-day grace; a
 check refused with why `log`, the member log's refusal that
-spec/rootheld MemberLog.tla models, while the CRL admits: lane R98SPEC,
+spec/rootheld MemberLog.tla models, while the CRL admits,
 and `Conforms-check-refused-uncaused` the same refusal with no cause)
 (`fixtures`, in `ci`). `scripts/check-spec-actions.sh`
 fails when a line kind TraceEnrol reads is no longer written by orgpki or
@@ -478,12 +472,12 @@ fixtures each rejected by its invariant.
 | a verifier's clock is within the skew the lifetimes allow (minutes against CrlLife = 24 h and CRLWarnAge = 2 h) | Tick | the design |
 | the issuer's log and CRL are written under one lock: a renewal is ordered before or after a revoke | Issue, Revoke | `orgissuer.Lock` |
 | the relay may lose, keep or replay a request or an answer but forge neither: requests are signed by the current key or bound to a token, answers are the issuer's certificates for a key the machine checks | Lose, Install | `spec/proverif/enrol.pv`; `orgmachine.Checked` |
-| the issuer is out of reach for a while (its mailbox or its process down) and the machine may be off: the model does not force time to pass (Tick is not fair), so RenewsAfterExpiry asks renewal to complete once the issuer answers, not before a deadline | Tick, Request, Issue | nfltr `docs/decisions/org-renew-after-outage-2026-11-20.md` (the 2026-11-19 mailbox outage) |
+| the issuer is out of reach for a while (its mailbox or its process down) and the machine may be off: the model does not force time to pass (Tick is not fair), so RenewsAfterExpiry asks renewal to complete once the issuer answers, not before a deadline | Tick, Request, Issue |  (the 2026-11-19 mailbox outage) |
 | a timer may run slower than the wall clock (host sleep): the machine reads the clock again at least every minute | Request | `orgenrol` wakeEvery |
-| the relay's copy is in each replica's process: a restart loses it (the issuer puts it again every CopyEvery); the replicas' bus (Redis pub/sub) delivers a put to every subscribed replica within moments and keeps nothing for one that was away | CrlCarriers RelayRestart, Deliver, ReadCopy | nfltr `docs/decisions/crl-off-mailbox-2026-11-20.md`; Redis pub/sub's at-most-once delivery (redis.io "Pub/Sub") |
+| the relay's copy is in each replica's process: a restart loses it (the issuer puts it again every CopyEvery); the replicas' bus (Redis pub/sub) delivers a put to every subscribed replica within moments and keeps nothing for one that was away | CrlCarriers RelayRestart, Deliver, ReadCopy |; Redis pub/sub's at-most-once delivery (redis.io "Pub/Sub") |
 | the monitoring keeps the copies' count for a day (Prometheus retention well past it) | CrlCarriers Alert (OrgCRLCopyVanished) | nfltr `deploy/metrics/` |
 | a fresh-bounded service's machine cuts at its admission's until by a timer on the monotonic clock (Go `time.Timer`); ThisUpdate is whole seconds (RFC 5280 UTCTime), so the bound ends up to a second early, never late | CrlCarriers Tick, Admit (FreshBound) | Go `time` package ("Monotonic Clocks"); `orgmachine` `TestFreshCutsAtTheBound` |
-| a machine's Install is one step: its key and certificate are two files replaced write-ahead as one pair (`client/pairfile`: the new key beside the old, the certificate, then the swap; the next writer finishes a stopped swap), and every reader takes the key the certificate certifies (`orgid.ReadPair`; read again, at most 5 s, only while another process replaces the pair) | Install | `spec/pair/MachinePair.tla` (lane CERTATOMIC; before it lane CERTPAIR: nfltr `TestLoginJoinsTheOrganisation`, `nfltr cat serve --ssh` read a renewal's new key with the old certificate); guards `TestEveryStoppedRenewalOpens`, `TestReadPairWaitsForTheWritersCertificate`, mutants `read-pair-once` and `client/pairfile/testdata/mutants.txt` |
+| a machine's Install is one step: its key and certificate are two files replaced write-ahead as one pair (`client/pairfile`: the new key beside the old, the certificate, then the swap; the next writer finishes a stopped swap), and every reader takes the key the certificate certifies (`orgid.ReadPair`; read again, at most 5 s, only while another process replaces the pair) | Install | `spec/pair/MachinePair.tla` (before it: nfltr `TestLoginJoinsTheOrganisation`, `nfltr cat serve --ssh` read a renewal's new key with the old certificate); guards `TestEveryStoppedRenewalOpens`, `TestReadPairWaitsForTheWritersCertificate`, mutants `read-pair-once` and `client/pairfile/testdata/mutants.txt` |
 | the recovery key is never online with the primary | RootsAreOwners | the design |
 | one issuer acts on the log at a time, also across a move to another machine (`nfltr org move`): the old machine acts no more after its fence, the new one continues the same log and CRL Number | Issue, Revoke, Republish | `spec/orgmove/OrgMove.tla` (AtMostOneIssuer, OldCannotIssue, CRLMonotone) |
 | the issuer's own certificate is not modelled: a stolen issuer key mints within its NameConstraints and groups until its NotAfter (30 days), a rotation or the root's CRL of issuers, and a session admitted under it ends at that NotAfter at the latest (`orgid` `Checked.Until`, the chain's earliest NotAfter; `spec/orgmove/OrgHosted.tla` DelegationBound and RevokedIssuerRefused) | (stated bound, not a property) | the threat model: an issuer key is a key the owner protects |

@@ -16,18 +16,18 @@ import (
 )
 
 // The service a session of organisation mode reaches is bound in its TLS,
-// as one ALPN protocol (spec/proverif/e2ee_tcp.pv queries 30-35; nfltr
-// docs/decisions/service-discovery-2026-11-12.md section 4). The machine
-// certificate names the machine, which all its agents and services share:
-// without the binding a relay routes web/pg to web's vault. The client
-// offers the protocol naming what it dialled (MachineALPN, GroupALPN) and
-// requires it negotiated (BindServiceTLS); the agent accepts only the
-// protocol of the service the session was routed to, for a group only one
-// it publishes that service under (Service.Group) and its certificate's OU
-// holds, else the handshake ends (no_application_protocol). ALPN is in the
-// ClientHello and the agent's choice in EncryptedExtensions, both under
-// the handshake's transcript: a relay that changes either fails it. No
-// protocol, no session: a client that offers none is refused.
+// as one ALPN protocol (spec/proverif/e2ee_tcp.pv queries 30-35). The
+// machine certificate names the machine, which all its agents and services
+// share: without the binding a relay routes web/pg to web's vault. The
+// client offers the protocol naming what it dialled (MachineALPN,
+// GroupALPN) and requires it negotiated (BindServiceTLS); the agent
+// accepts only the protocol of the service the session was routed to, for
+// a group only one it publishes that service under (Service.Group) and its
+// certificate's OU holds, else the handshake ends
+// (no_application_protocol). ALPN is in the ClientHello and the agent's
+// choice in EncryptedExtensions, both under the handshake's transcript: a
+// relay that changes either fails it. No protocol, no session: a client
+// that offers none is refused.
 
 // ServiceALPNPrefix starts every stream service's protocol, and
 // DatagramALPNPrefix every datagram (udp) service's: the protocol carries
@@ -156,7 +156,7 @@ func (b serviceBind) protos(cert *tls.Certificate) []string {
 	p := []string{MachineALPN(b.agent, b.service)}
 	// The machine form also by cert's own machine name: the relay that
 	// resolves <machine>/<service> at the open picks the agent, and the
-	// client names the machine (BIND:org.open; lane CATOPEN3).
+	// client names the machine (BIND:org.open).
 	if m := certMachine(cert); m != "" && m != alpnAgent(b.agent) {
 		p = append(p, MachineALPN(m, b.service))
 	}

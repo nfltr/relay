@@ -46,19 +46,19 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
-// Credential is the machine certificate a process presents to the relay
-// as its TLS client certificate, instead of an API key: a machine that
-// holds one for the relay presents only it (chosen once at start, never
-// switched to the key at run time: a fallback would let a revoked machine
-// keep working on its key). Run renews it in place (at half its lifetime,
-// up to 10 % later: machinecert.Loop), so each new connection presents the
+// Credential is the machine certificate a process presents to the relay as
+// its TLS client certificate, instead of an API key: a machine that holds
+// one for the relay presents only it (chosen once at start, never switched
+// to the key at run time: a fallback would let a revoked machine keep
+// working on its key). Run renews it in place (at half its lifetime, up to
+// 10 % later: machinecert.Loop), so each new connection presents the
 // newest. An expired one (the machine was off, or the relay's accounts
 // service out of reach) is renewed before a handshake presents it, with
 // the machine's key, while the relay's grace lasts; until it is, the
-// handshake fails as a network error and the caller redials (relay-server
-// spec/MachineAuth.tla Refused, BackAfterExpiry). A refused certificate
-// (revoked, rotated away, past the grace) ends the command with
-// ErrRefused.
+// handshake fails as a network error and the caller redials (the relay
+// server's MachineAuth spec Refused, BackAfterExpiry). A refused
+// certificate (revoked, rotated away, past the grace) ends the command
+// with ErrRefused.
 type Credential struct {
 	key       crypto.Signer
 	store     machinecert.Store
@@ -82,7 +82,7 @@ type Credential struct {
 // the API key is never tried instead.
 // Its words name no program's command and no certificate: the program
 // names its sign-in command (SetSignIn), which Refusal's error ends with
-// (lane CERTGAPS: past the grace nfltr up printed the command four times,
+// (past the grace nfltr up printed the command four times,
 // with the relay's answer and its "certificate").
 var ErrRefused = errors.New("the relay no longer accepts this machine (revoked, or offline for more than 90 days)")
 
@@ -90,10 +90,9 @@ var ErrRefused = errors.New("the relay no longer accepts this machine (revoked, 
 // depends on the relay in use): Refusal's error ends "sign in again: cmd".
 func (c *Credential) SetSignIn(cmd string) { c.signIn.Store(&cmd) }
 
-// Reason is why the relay refused this machine, as its refusal names it
-// (a google.rpc.ErrorInfo reason; relay-server
-// docs/decisions/machine-refusal-reason-2026-11-29.md). ReasonUnknown: the
-// refusal names none (an older relay, or a path that does not type it).
+// Reason is why the relay refused this machine, as its refusal names it (a
+// google.rpc.ErrorInfo reason). ReasonUnknown: the refusal names none (an
+// older relay, or a path that does not type it).
 type Reason int32
 
 // Reasons.
@@ -300,7 +299,7 @@ func sameRelay(host, server string) bool {
 // load reads dir's certificate and the key it certifies as one pair: a
 // login replaces them write-ahead (machinecert.SavePair), so a reader
 // during a login, or after one stopped at any step, still finds a pair
-// (lane CERTATOMIC, spec/pair/MachinePair.tla; guard
+// (spec/pair/MachinePair.tla; guard
 // TestLoadWaitsForTheWritersCertificate). With machinecert.KeyEnv the
 // certificate must certify that key (machinecert.DirStore).
 func load(dir string) *Credential {
@@ -393,8 +392,7 @@ const (
 
 // closeEarly: a connection to the relay closes this long before the
 // certificate it presented expires, so no call on it reaches a relay whose
-// clock runs ahead (relay-server spec/README.md "Environment assumptions":
-// skew below 5 min); one opened inside that window closes at the NotAfter.
+// clock runs ahead (the relay server's specs assume skew below 5 min); one opened inside that window closes at the NotAfter.
 const closeEarly = 5 * time.Minute
 
 // Transport is TransportFor the relay's pinned certificate
@@ -410,8 +408,8 @@ func (c *Credential) Transport() *http.Transport {
 // the machine at each request, as on gRPC. Each connection closes before
 // the certificate its handshake presented expires (5 min before), so a
 // long-lived process's next call opens one presenting the newest, an
-// expired one renewed first (relay-server spec/MachineAuth.tla
-// KeptConnValid, lane ISSUERKEEP; guard
+// expired one renewed first (the relay server's MachineAuth spec
+// KeptConnValid; guard
 // TestKeptConnectionPresentsTheRenewedCertificate). ponytail: through an
 // HTTPS proxy net/http does its own TLS and no connection is closed; add a
 // proxy-aware dialer when a relay client runs behind one.

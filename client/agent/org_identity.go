@@ -26,11 +26,9 @@ import (
 )
 
 // Identity is what an organisation-mode tcp service tells its target
-// about who called (Service.Identity; nfltr
-// docs/decisions/service-access-2026-11-25.md "3. Identity to the app",
-// spec/proverif/svc_access.pv queries 5 and 6): always the admitted
-// client certificate's name, person and groups, never a value the client
-// sent.
+// about who called (Service.Identity, spec/proverif/svc_access.pv
+// queries 5 and 6): always the admitted client certificate's name,
+// person and groups, never a value the client sent.
 type Identity string
 
 const (
@@ -292,7 +290,7 @@ func (a assertion) sign(c caller, now time.Time) (string, error) {
 
 // newJTI is an assertion's jti (RFC 7519 4.1.7): 128 random bits, so an
 // app that keeps the jti of each assertion it took until its exp refuses
-// one replayed within its life (lane SECFIX2, review S17).
+// one replayed within its life.
 func newJTI() string {
 	var b [16]byte
 	_, _ = rand.Read(b[:]) // crypto/rand.Read never fails (Go 1.24+)

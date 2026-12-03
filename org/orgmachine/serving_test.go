@@ -29,7 +29,7 @@ func TestServingMachineTakesAnotherProcesssRenewal(t *testing.T) {
 	o.Enrol(t, dir, "web", now, "web")
 	serving, keeper := open(t, dir), open(t, dir)
 	cur, curKey := keeper.Current()
-	key, err := curKey, error(nil) // a renewal keeps the key the member log admits (lane RH3)
+	key, err := curKey, error(nil) // a renewal keeps the key the member log admits
 	if err != nil {
 		t.Fatal(err)
 	}

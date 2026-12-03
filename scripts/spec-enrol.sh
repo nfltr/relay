@@ -98,7 +98,7 @@ consts() { sed -n '/^CONSTANTS/,/^SPECIFICATION/p' $dir/${1:-Enrol.cfg} | grep -
 # mutant1 M P WANT MOD ID: one mutant, caught when its TLC output matches WANT
 # (a pool check). ID (M, P and the configuration) names its files: a mutant
 # and property recur with several configurations (ask-once HostRideOutage),
-# which the pool checks at once; one name made them share a file (lane R85PREP).
+# which the pool checks at once; one name made them share a file.
 mutant1() {
 	MOD=$4 tlc "$work/X-$5.cfg" >"$work/x-$5.out" 2>&1 || true
 	if grep -Eq "$3" "$work/x-$5.out"; then
@@ -392,7 +392,7 @@ witnesses) witnesses ;;
 coverage) coverage ;;
 ci)
 	# The mutants' pool and CrlCarriers.cfg (the longest, about 12
-	# minutes) beside the other configurations (lane SPECFAST: it ran after
+	# minutes) beside the other configurations (it ran after
 	# them).
 	(mutants) >"$work/mutants.out" 2>&1 &
 	mp=$!

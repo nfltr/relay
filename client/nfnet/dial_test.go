@@ -510,7 +510,7 @@ func (deadlineCtx) Deadline() (time.Time, bool) { return time.Now().Add(-time.Mi
 // An attempt cut by a connection deadline equal to the open bound, while a
 // refusal is held, ends with that refusal (not_found), not the cut
 // attempt's i/o timeout (unreachable), whichever of the two timers fires
-// first (TestNF1Address flake in nfltr's connect conformance, lane IDFLAKE).
+// first (TestNF1Address flake in nfltr's connect conformance).
 func TestHoldDeadlineCutsAHeldAttempt(t *testing.T) {
 	offline := &Error{Code: CodeNotFound, Reason: relayv1.ErrorReason_ERROR_REASON_AGENT_OFFLINE.String()}
 	n := 0

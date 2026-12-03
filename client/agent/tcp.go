@@ -449,8 +449,8 @@ func (t *tcpTunnel) pump(id string, q *bytequeue.Queue, conn net.Conn) {
 	}
 	t.mu.Unlock()
 	// An accepted conn (a SessionQueue's) reports its end's delivery: its
-	// Close returns once the relay's app took it (lane ENDGRPC finding 4),
-	// decided before the first read.
+	// Close returns once the relay's app took it, decided before the first
+	// read.
 	qc := queueOf(conn)
 	if !t.endDone {
 		qc = nil
@@ -644,7 +644,7 @@ func runTCPTunnel(ctx context.Context, client pb.DispatcherClient, dial RelayDia
 	// Ask for the end acknowledgement (relay-core spec/README.md finding 2):
 	// a relay that keeps it echoes the header.
 	streamCtx = metadata.AppendToOutgoingContext(streamCtx, dataplane.EndAckHeader, "1")
-	// and for the delivery report (lane ENDGRPC): an accepted conn's Close
+	// and for the delivery report: an accepted conn's Close
 	// returns once the relay's app took its end.
 	streamCtx = metadata.AppendToOutgoingContext(streamCtx, dataplane.EndDoneHeader, "1")
 	// Answer the opens that ask (TCPData.answer) once the target is reached.

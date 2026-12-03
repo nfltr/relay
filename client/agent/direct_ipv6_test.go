@@ -13,7 +13,7 @@ import (
 // TestDirectIPv6HostCandidates: each end offers only an IPv6 host
 // candidate beside a reflexive one that never answers (an IPv4 NAT that
 // opens nothing): the dual-stack socket goes direct over IPv6, where no
-// NAT stands (nfltr docs/decisions/hardnat-2026-11-25.md, technique 2).
+// NAT stands.
 func TestDirectIPv6HostCandidates(t *testing.T) {
 	if c, err := net.ListenPacket("udp6", "[::1]:0"); err != nil {
 		t.Skipf("no IPv6 loopback on this machine: %v", err)

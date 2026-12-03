@@ -18,7 +18,7 @@ import (
 var update = flag.Bool("update", false, "rewrite testdata/vectors.json")
 
 // vectorFile is testdata/vectors.json: a chain of entries with their
-// keys, exact lines, signed bytes and ids, for lane RH2's verifier and
+// keys, exact lines, signed bytes and ids, for the verifier and
 // any second implementation. A P-256 signature is randomised, so only an
 // Ed25519 line is re-signed byte for byte; every line's signed bytes and
 // id are fixed by its fields.
@@ -78,7 +78,7 @@ func TestVectors(t *testing.T) {
 	const path = "testdata/vectors.json"
 	if *update {
 		f, names, by := vectorChain(t)
-		vf := vectorFile{Comment: "nfltr member log entries (relay client/orglog; nfltr docs/decisions/root-held-membership-2026-11-28.md section 1): each line is the exact bytes; signed = \"nfltr-org-log-v1\\u0000\" + the line without its sig member; id = sha256(signed), hex; ECDSA P-256 signs sha256(signed), ASN.1 DER; Ed25519 signs signed itself. Canonical JSON: Go encoding/json field order, no HTML escaping, no spaces."}
+		vf := vectorFile{Comment: "nfltr member log entries (relay client/orglog): each line is the exact bytes; signed = \"nfltr-org-log-v1\\u0000\" + the line without its sig member; id = sha256(signed), hex; ECDSA P-256 signs sha256(signed), ASN.1 DER; Ed25519 signs signed itself. Canonical JSON: Go encoding/json field order, no HTML escaping, no spaces."}
 		for i, line := range f.log.Chain() {
 			e, _ := Parse(line)
 			alg, priv := private(t, by[i])

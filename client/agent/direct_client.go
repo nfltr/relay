@@ -53,11 +53,9 @@ type DirectClientConfig struct {
 	// RelayedGroup opens a session through the relay to the group dial
 	// name (<service>@<group>, its service), the instances exclude names
 	// (machine names) left out, answered: a group dial's first control
-	// exchange toward an instance (nfltr
-	// docs/decisions/service-discovery-2026-11-12.md "Direct paths under a
-	// group dial"); or by name (<where>/<service>, pb.TCPData.Name), an
-	// open by name's that the machine took. nil: group-dialled and
-	// name-dialled sessions stay relayed.
+	// exchange toward an instance; or by name (<where>/<service>,
+	// pb.TCPData.Name), an open by name's that the machine took. nil:
+	// group-dialled and name-dialled sessions stay relayed.
 	RelayedGroup func(ctx context.Context, name string, exclude []string) (net.Conn, error)
 	// QADTLS is the TLS QAD dials the relay at addr with.
 	QADTLS func(addr string) *tls.Config
@@ -170,7 +168,7 @@ type DirectClient struct {
 	watched    chan struct{} // closed once watch returned (NetMonitor)
 	// known: the last address check's answer (any relay's), sent with
 	// the next exchange's first message; nil before the first and after
-	// a network change (lane FASTDIRECT)
+	// a network change
 	known atomic.Pointer[netip.AddrPort]
 	// checking: closed once the last check (startCheck) ended
 	checking atomic.Pointer[chan struct{}]
@@ -282,7 +280,7 @@ func (d *DirectClient) check(own string, qtls func(string) *tls.Config) {
 // early is this end's candidates for an exchange's first message: its
 // host addresses and the address check known from before, room kept for
 // the slow ones (the fresh check, the port mapping); none: the exchange
-// keeps the order before lane FASTDIRECT (its candidates after the offer).
+// keeps the order of candidates after the offer.
 // With nothing known yet it waits for a check still running, qadGrace at
 // most: the client's first session starts it, beside its own handshake,
 // and a first message without the reflexive address costs the punch a
@@ -596,7 +594,7 @@ func (s *DirectSession) emit(e PathEvent) {
 }
 
 // loop tries a direct path while the session lasts. The first punch runs
-// at once, beside the agent's handshake (lane FASTDIRECT, link spec
+// at once, beside the agent's handshake (link spec
 // DirectPath.tla Early); a move waits until the agent acknowledged the
 // bytes below proof (the client's handshake): the agent takes a move only
 // once its own handshake ended (the token's key), and a move leaves the
@@ -790,7 +788,7 @@ func (s *DirectSession) punch(p *directPair, n int, tr roundTrace) (reason strin
 	defer stop()
 	enc, r := json.NewEncoder(tc), bufio.NewReader(io.LimitReader(tc, 8<<10))
 	var offer directOffer
-	// Early candidates (lane FASTDIRECT; link spec/DirectPath.tla Early):
+	// Early candidates (link spec/DirectPath.tla Early):
 	// on a round's first attempt this end's known ones go with the
 	// request, so the agent probes them as soon as it sent its offer and
 	// both ends punch at once; the slow ones (the fresh address check, the

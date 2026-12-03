@@ -1,6 +1,6 @@
 ---------------------------- MODULE TraceMoveAudit ----------------------------
 (* Trace validation of MoveAudit.tla (spec/README.md "AuditLog and        *)
-(* MoveAudit traces", lane SA5TRACE): one test process's steps (-tags     *)
+(* MoveAudit traces"): one test process's steps (-tags     *)
 (* 'enroltrace audittrace': the machine's lines from client/orgaudit      *)
 (* trace_on.go, the issuer's from relay org internal/audittrace) must be  *)
 (* a behaviour of MoveAudit, in order. Logged: a line the machine wrote   *)

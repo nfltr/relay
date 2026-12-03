@@ -3,7 +3,7 @@
 
 package orglog
 
-// A checkpoint (lane CHECKPOINT; owner decision 2026-11-30, the design's
+// A checkpoint (owner decision 2026-11-30, the design's
 // question 1, answer (a); spec/rootheld/MemberLog.tla Cp, CpValid,
 // CpTakes, Fresh): the root or a delegated admin signs the head of the log
 // it holds and the number of the root's CRL of issuers it holds, with the

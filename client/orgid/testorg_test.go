@@ -50,7 +50,7 @@ type testOrg struct {
 	revoked []*big.Int
 	ver     *Verifier
 	dirs    []string   // machine directories, for CRL updates
-	ml      *memberLog // the member log enrol and enrolDir add their leaves to (lane RH3: no log, no admission)
+	ml      *memberLog // the member log enrol and enrolDir add their leaves to (no log, no admission)
 	// alice: the approver of machine:web/svc grantFor's grants carry
 	alice    *x509.Certificate
 	aliceKey ed25519.PrivateKey

@@ -2,8 +2,7 @@
    SPDX-License-Identifier: Apache-2.0
 
    crossgrant.pv: a vendor's engineer on a customer's cross-organisation
-   grant (nfltr docs/decisions/vendor-access-2026-11-30.md, lane
-   VENDORFLOW; a design, no code yet). Its time, revocation, removal and
+   grant (a design, no code yet). Its time, revocation, removal and
    recording are state: spec/crossgrant/CrossGrant.tla. The member logs'
    own rules (delegation, forks, checkpoints) are rootheld.pv's and
    spec/rootheld/MemberLog.tla's. spec/proverif/README.md.

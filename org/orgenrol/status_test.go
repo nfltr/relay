@@ -49,8 +49,7 @@ func (f *fleet) status(t *testing.T) *orgpki.Status {
 }
 
 // The issuer service puts its signed status on the relay's copy and puts
-// it again when it changes: a revoke shows (org-dashboard-2026-11-21.md
-// "Status"; OrgDash.tla Publish).
+// it again when it changes: a revoke shows (OrgDash.tla Publish).
 func TestServicePutsItsStatus(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) { f.copy = true })
 	member := func(st *orgpki.Status) *orgpki.StatusMember {
@@ -160,9 +159,9 @@ func (r copyRelay) OrgStatus(_ context.Context, orgID string) ([]byte, error) {
 // The root's access policy reaches a kept machine: the issuer takes it
 // from the drop box, carries it in the status it puts on the relay's copy
 // and pushes a CRL, whose take wakes the keeper's read of the copy
-// (relay-server spec/GroupMirror.tla RuleApply, PeerTake). The machine
+// (the relay server's GroupMirror spec RuleApply, PeerTake). The machine
 // then admits a client of group web to pg, as the rule says, and no other
-// service (lane SA3).
+// service.
 func TestKeptMachineTakesTheRootsAccessRules(t *testing.T) {
 	f := newFleetWith(t, func(f *fleet) { f.copy = true })
 	f.holdLog(t)
@@ -189,8 +188,7 @@ func TestKeptMachineTakesTheRootsAccessRules(t *testing.T) {
 	}
 }
 
-// The root's move order (relay-server spec/GroupMirror.tla Move, Pickup;
-// nfltr docs/decisions/one-group-2026-11-25.md): applied and answered, the
+// The root's move order (the relay server's GroupMirror spec Move, Pickup): applied and answered, the
 // relay's status copy shows web-1 in db, and its keeper, seeing its
 // serial in the CRL, renews at once into db (mutant no-renew-when-moved).
 func TestServiceAppliesTheRootsMoveOrder(t *testing.T) {
@@ -228,8 +226,7 @@ func TestServicePutsItsStatusAgainWhenTheRelayIsBack(t *testing.T) {
 }
 
 // An issuer whose log lost its last lines does not serve: the relay's
-// copy of its status names a head the log lacks (orgpki.ErrTruncated;
-// lane SECFIX2, review S19, mutant truncation-served). The whole log
+// copy of its status names a head the log lacks (orgpki.ErrTruncated; mutant truncation-served). The whole log
 // serves.
 func TestIssuerWithALostTailDoesNotServe(t *testing.T) {
 	now := time.Now().Truncate(time.Second)

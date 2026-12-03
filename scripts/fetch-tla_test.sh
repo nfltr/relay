@@ -10,7 +10,7 @@
 # download); a good cache is used with no fetch; a bad download fails and
 # leaves nothing behind; the java printed caps the heap. FETCH_TLA=<script>
 # tests another copy. The same file
-# in nfltr, link, relay, relay-core and relay-server.
+# in nfltr, link, relay, relay-core and the relay server.
 set -eu
 script=${FETCH_TLA:-$(dirname "$0")/fetch-tla.sh}
 t=$(mktemp -d)

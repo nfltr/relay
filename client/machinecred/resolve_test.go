@@ -13,7 +13,7 @@ import (
 
 const self, box = "m-aaaaaaaaaaaaaaaaaaaaaaaaaa", "m-bbbbbbbbbbbbbbbbbbbbbbbbba"
 
-// The relay's resolve route as relay-server machines_api.go answers it.
+// The relay's resolve route as the relay server answers it.
 func relay(t *testing.T, calls *int) string {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		*calls++

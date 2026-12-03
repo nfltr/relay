@@ -12,15 +12,14 @@ import (
 	"github.com/nfltr/link/pathswitch"
 )
 
-// TestDirectRevokedClientCutOnEveryPath (nfltr docs/decisions/
-// direct-paths-2026-11-11.md "Lane REVOKEDIRECT"): a session on the direct
-// path whose client the agent's organisation revokes ends at both ends
-// within the bound (the agent's holdAdmission resets it: the ABORT goes on
-// the direct stream, Enrol.tla RevocationBound, DirectPath.tla
-// ResetReaches); no byte of it flows after; a relayed re-attach finds no
-// live session (only the reset); a re-punch (a new control exchange) is
-// refused; and the agent closes the pair's direct connection, which the
-// revoked client may otherwise keep.
+// TestDirectRevokedClientCutOnEveryPath: a session on the direct path
+// whose client the agent's organisation revokes ends at both ends within
+// the bound (the agent's holdAdmission resets it: the ABORT goes on the
+// direct stream, Enrol.tla RevocationBound, DirectPath.tla ResetReaches);
+// no byte of it flows after; a relayed re-attach finds no live session
+// (only the reset); a re-punch (a new control exchange) is refused; and
+// the agent closes the pair's direct connection, which the revoked client
+// may otherwise keep.
 func TestDirectRevokedClientCutOnEveryPath(t *testing.T) {
 	const bound = 5 * time.Second
 	r := newDirectRig(t, DirectOn)

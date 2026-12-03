@@ -12,8 +12,7 @@ import (
 )
 
 // Enrol.tla Rebind (same), ReissueRetiresOnlyExpired (mutant
-// reissue-while-valid): the canary state of 2026-11-22 (nfltr
-// docs/decisions/org-reissue-2026-11-22.md). web holds its first
+// reissue-while-valid): the canary state of 2026-11-22. web holds its first
 // certificate and key; an answer it never took (a renewal for another key)
 // superseded it; both expired. No renewal and no plain token recovers it;
 // the owner's rebind token to web's own machine id does, once nothing of

@@ -18,13 +18,12 @@ import (
 	"github.com/nfltr/quic-go"
 )
 
-// Peer-reflexive candidates (nfltr docs/decisions/nat-symmetric-lan-2026-11-16.md,
-// spec/DirectPunch.tla; ICE, RFC 8445 sections 7.2.5.3.1 and 7.3.1.3). The
-// agent's probes carry a tag only the two ends of the control exchange
-// can make; a client that hears one from an address it does not dial
-// dials that address too. An agent behind an endpoint-dependent NAT
-// probes from a fresh mapping toward the client, which its offer could
-// not name and only the client's answer there passes.
+// Peer-reflexive candidates (spec/DirectPunch.tla; ICE, RFC 8445 sections
+// 7.2.5.3.1 and 7.3.1.3). The agent's probes carry a tag only the two ends of the
+// control exchange can make; a client that hears one from an address it does not
+// dial dials that address too. An agent behind an endpoint-dependent NAT probes
+// from a fresh mapping toward the client, which its offer could not name and only
+// the client's answer there passes.
 
 // directProbeLabel is the probe tag's exporter of the control session's
 // TLS. Not a binding of who answers (the certificate check and the path
@@ -150,7 +149,7 @@ func (e *DirectEndpoint) isLAN(a netip.AddrPort) bool {
 // first connection whose handshake passes tc's check, unless a LAN one
 // passes later: a LAN path replaces a non-LAN winner, the LAN dials
 // outlive a non-LAN win by lanGrace and a LAN probe is still dialled in
-// it (owner 2026-11-16: a LAN path first, then the lowest handshake RTT;
+// it (a LAN path first, then the lowest handshake RTT;
 // DirectPunch.tla PreferLan). It closes every other connection and
 // returns once no dial of it is left (OneConnection). ctx bounds it.
 func (e *DirectEndpoint) punch(ctx context.Context, cands []netip.AddrPort, learned <-chan netip.AddrPort, tc *tls.Config, qc *quic.Config) (*quic.Conn, error) {

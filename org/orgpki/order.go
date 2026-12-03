@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The root's order to the issuer (nfltr docs/decisions/org-dashboard-2026-11-21.md
-// "Revoke"; spec/orgmove/OrgDash.tla Approve, Apply; spec/proverif/orgdash.pv
+// The root's order to the issuer (spec/orgmove/OrgDash.tla Approve, Apply; spec/proverif/orgdash.pv
 // queries 3-4): a revoke the owner asked for in the dashboard, signed by
 // the root on the root's machine after the owner's approval (one Touch ID
 // on a prompt naming organisation, name and serial), carried by the relay
@@ -33,8 +32,7 @@ const OrderLife = 24 * time.Hour
 // Acts of an Order.
 const (
 	ActRevokeOrder = "revoke" // revoke Name at Serial
-	// ActMoveOrder: move Name, at Serial, into Groups (nfltr
-	// docs/decisions/one-group-2026-11-25.md; relay-server
+	// ActMoveOrder: move Name, at Serial, into Groups (the relay server
 	// spec/GroupMirror.tla Move; spec/proverif/orggroup.pv query 5,
 	// BIND:group.movesig). The issuer applies it by re-certifying the name
 	// with Groups and revoking every certificate of its enrolment so far.

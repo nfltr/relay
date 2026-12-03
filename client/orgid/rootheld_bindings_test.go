@@ -3,9 +3,8 @@
 
 package orgid
 
-// The verifier's bindings of spec/proverif/rootheld.pv (lane RH2; nfltr
-// docs/decisions/root-held-membership-2026-11-28.md section 2): a member
-// only for exactly the session's key (rh.memberkey), a grant only by an
+// The verifier's bindings of spec/proverif/rootheld.pv: a member only
+// for exactly the session's key (rh.memberkey), a grant only by an
 // approval under a key the log binds to the approver the root named
 // (rh.apprmember, rh.apprpol), over the whole request (rh.apprall), for
 // the client's principal and the service opened (rh.grantwho,

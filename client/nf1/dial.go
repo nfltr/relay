@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The relay dial (gRPC, the data plane) is native only: a js/wasm build of
-// this package is the handshake alone (nfltr
-// docs/decisions/browser-peer-2026-11-16.md, lane BP1; make wasm-nf1).
+// this package is the handshake alone (make wasm-nf1).
 
 //go:build !js
 
@@ -167,7 +166,7 @@ func (c *conn) Reset() error {
 // AbortDirectRequired ends c, a session to or of an address served with
 // no account, as relay ERROR_REASON_ACCOUNT_REQUIRED when it is a link
 // session (the relay passes the ABORT on, so the other end reads the same
-// reason; nfltr docs/decisions/nf1-anon-2026-11-16.md section 2), else
+// reason), else
 // resets or closes it.
 func AbortDirectRequired(c net.Conn) error {
 	switch v := c.(type) {

@@ -1,9 +1,8 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// Package dgram is a datagram association (nfltr
-// docs/decisions/nf1-udp-2026-11-14.md section 2): many flows of one
-// datagram service inside one session of its target (an nf1 session, an
+// Package dgram is a datagram association: many flows of one datagram
+// service inside one session of its target (an nf1 session, an
 // organisation session, an account session to a udp service), relayed.
 // The session's bytes are frames: one type byte, then uvarints.
 //

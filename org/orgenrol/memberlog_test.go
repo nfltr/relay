@@ -3,7 +3,7 @@
 
 package orgenrol
 
-// The member log over the relay (memberlog.go; lane RH3).
+// The member log over the relay (memberlog.go).
 
 import (
 	"bytes"
@@ -80,7 +80,7 @@ func newLogFleetWith(t *testing.T, prep func(*logFleet)) *logFleet {
 }
 
 // checkpoint has the root sign a checkpoint of l's head now and the issuer
-// carry it (SendCheckpoint; lane CHECKPOINT: a machine with none admits no
+// carry it (SendCheckpoint: a machine with none admits no
 // one).
 func (f *logFleet) checkpoint(t *testing.T) {
 	t.Helper()
@@ -157,7 +157,7 @@ func TestAppendCatchesUpAStaleCopy(t *testing.T) {
 // signer's on every one of its first 8 tries still appends: each stale
 // answer carries the winner's entry, so the log moves on every round and
 // the catch-ups are bounded by that progress, not a count (the org-enrol
-// smoke's 20 machines redeeming at once, lane ADMINANY; before, 5 tries).
+// smoke's 20 machines redeeming at once; before, 5 tries).
 func TestAppendCatchesUpWhileOthersWin(t *testing.T) {
 	f := newLogFleet(t)
 	other, err := ReadLog(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), 0)
@@ -266,7 +266,7 @@ func TestJoinSignInUnderTheLog(t *testing.T) {
 // issuer's (it publishes on its next pass; here the publish of the invite
 // is lost), so the device signs its join on an older head: the issuer's
 // refusal carries the newer entries and the device signs again on the
-// head and joins (People.tla Stale). Before lane ENROLTRACE a sign-in's
+// head and joins (People.tla Stale). Before the fix a sign-in's
 // refusal carried none and the join failed "not on the log's head"
 // (TestJoinSignInUnderTheLog's intermittent red under load).
 func TestJoinSignInOnAStaleCopyOfTheLog(t *testing.T) {
@@ -301,7 +301,7 @@ func TestJoinSignInOnAStaleCopyOfTheLog(t *testing.T) {
 
 // holdLog gives the fleet's machine a member log the root signed admitting
 // its token-enrolled key (the issuer of these fixtures sequences none):
-// lane RH3's verifier admits no one without one. rotate appends the
+// the member log's verifier admits no one without one. rotate appends the
 // recovery key's rotate entry to it.
 func (f *fleet) holdLog(t *testing.T) {
 	t.Helper()
@@ -330,7 +330,7 @@ func (f *fleet) logSign(t *testing.T, s crypto.Signer, op string, body any) {
 	check(t, err)
 	check(t, f.log.Append(line, f.clk.Now()))
 	check(t, os.WriteFile(filepath.Join(f.dir, orgmachine.LogFile), append(bytes.Join(f.log.Lines(), []byte("\n")), '\n'), 0o600))
-	cp, err := orglog.SignCheckpoint(f.org.rootKey, orglog.NewCheckpoint(f.log, nil, f.clk.Now())) // lane CHECKPOINT: with none it admits no one
+	cp, err := orglog.SignCheckpoint(f.org.rootKey, orglog.NewCheckpoint(f.log, nil, f.clk.Now())) // with none it admits no one
 	check(t, err)
 	check(t, os.WriteFile(filepath.Join(f.dir, orgid.CheckpointFile), cp, 0o600))
 	if f.m != nil {
@@ -369,7 +369,7 @@ func TestServiceTakesAnotherProcesssAppend(t *testing.T) {
 
 // TestTrustTakesThePublishedLog: the root holder's view of the
 // organisation (Trust: a machine it keys under it) holds the log the
-// issuer published, so it admits a logged machine (lane RH3: a verifier
+// issuer published, so it admits a logged machine (a verifier
 // holding no log admits no one).
 func TestTrustTakesThePublishedLog(t *testing.T) {
 	f := newLogFleet(t)
@@ -389,7 +389,7 @@ func TestTrustTakesThePublishedLog(t *testing.T) {
 	}
 }
 
-// TestIssuerCarriesTheCheckpoint (lane CHECKPOINT): the issuer carries the
+// TestIssuerCarriesTheCheckpoint: the issuer carries the
 // root's checkpoint, never signs one: a join's answer brings it (the
 // machine's checkpoint file), the log's mailbox publishes it, and one its
 // log does not support (the issuer's own key, a stranger's) is refused.
@@ -417,7 +417,7 @@ func TestIssuerCarriesTheCheckpoint(t *testing.T) {
 	}
 }
 
-// TestAdminMachineRenewsTheCheckpoint (lane CHECKPOINT, MemberLog.tla
+// TestAdminMachineRenewsTheCheckpoint (MemberLog.tla
 // Renew): a machine the root delegated as an admin signs a new checkpoint
 // once the one it holds is 3 days old, the issuer carries it and the
 // machine holds it; before then, and on a machine that is no admin, none.

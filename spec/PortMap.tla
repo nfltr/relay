@@ -1,6 +1,5 @@
 ------------------------------ MODULE PortMap ------------------------------
-(* A direct endpoint's port mapping in three protocols (design: nfltr
-   docs/decisions/hardnat-2026-11-25.md; spec/README.md "PortMap.tla").
+(* A direct endpoint's port mapping in three protocols (spec/README.md "PortMap.tla").
    At each offer the endpoint asks its gateway to map its UDP port: PCP
    (RFC 6887) first, NAT-PMP (RFC 6886) when the gateway answers PCP with
    a version-0 answer or not at all, UPnP-IGD (AddPortMapping) last; the

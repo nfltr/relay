@@ -3,7 +3,7 @@
 
 package orgid
 
-// The checkpoint rule (lane CHECKPOINT; spec/rootheld/MemberLog.tla
+// The checkpoint rule (spec/rootheld/MemberLog.tla
 // Fresh, CpTakes, CheckpointBound): a serving machine admits no one once
 // its newest checkpoint has lapsed, takes one only when it holds what it
 // names, and keeps it across a restart.

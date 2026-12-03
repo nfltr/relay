@@ -10,14 +10,13 @@ import (
 )
 
 // AnswerConn is a session opened at the address's relay whose first Read
-// takes the answers to the open: the relay's (Answered) and the
-// rendezvous answer (ReadAnswer, CheckKind). ClientTLS runs on it as soon
-// as the open is sent: its ClientHello depends on no answer and carries no
-// secret, so it travels with the open, and the answers are checked before
-// TLS reads the server's first byte (the client still acts on nothing the
-// server sent before the pin and the record are checked). This saves the
-// open's round trip through the relay and the agent (nfltr
-// docs/decisions/nf1-ttfb-2026-11-15.md); the wire and the server are
+// takes the answers to the open: the relay's (Answered) and the rendezvous
+// answer (ReadAnswer, CheckKind). ClientTLS runs on it as soon as the open
+// is sent: its ClientHello depends on no answer and carries no secret, so
+// it travels with the open, and the answers are checked before TLS reads
+// the server's first byte (the client still acts on nothing the server
+// sent before the pin and the record are checked). This saves the open's
+// round trip through the relay and the agent; the wire and the server are
 // unchanged. Guard: nfnet TestNF1ClientHelloGoesWithOpen.
 type AnswerConn struct {
 	net.Conn
@@ -90,7 +89,7 @@ func (a *AnswerConn) CloseWrite() error {
 // far end's ENDACK. On a conn without one it only runs received. Hidden
 // behind net.Conn, a relayed early dial's Close sent no FIN: its whole
 // close then reached the listener before its end was acknowledged, a reset
-// there (lane PIPERESET; link WIRE.md 13, ENDACKTRUTH).
+// there (link WIRE.md 13, ENDACKTRUTH).
 func (a *AnswerConn) CloseWriteSyncReceived(received func()) error {
 	if s, ok := a.Conn.(sessionEnd); ok { // a link session: its FIN, then the far end's ENDACK
 		return s.CloseWriteSyncReceived(received)

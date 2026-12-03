@@ -63,7 +63,7 @@ func ReasonOf(err error) string {
 }
 
 // Share declarations (Client.Share): a shared mailbox's holder or one of
-// its members (relay-server docs/decisions/mailbox-shared-holds-2026-11-13.md).
+// its members.
 const (
 	ShareHolder = "holder"
 	ShareMember = "member"
@@ -212,7 +212,7 @@ func decodeError(code int, data []byte) error {
 	return e
 }
 
-// shareHeader carries Client.Share (relay-server mailbox.ShareHeader).
+// shareHeader carries Client.Share (the relay server's mailbox share header).
 const shareHeader = "X-Nfltr-Mailbox-Share"
 
 func mailboxPath(name, suffix string) string {

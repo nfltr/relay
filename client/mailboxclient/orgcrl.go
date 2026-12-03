@@ -12,9 +12,8 @@ import (
 	"strings"
 )
 
-// The relay's own copy of an organisation's newest CRL message (relay-server
-// /api/v1/org-crl/<org id>, nfltr docs/decisions/crl-off-mailbox-2026-11-20.md):
-// a carrier of the CRL apart from the mailbox service, kept in the relay's
+// The relay's own copy of an organisation's newest CRL message (the relay's
+// /api/v1/org-crl/<org id>): a carrier of the CRL apart from the mailbox service, kept in the relay's
 // process for the caller's account. Like the mailbox it is untrusted: a
 // member takes what it reads by the CRL's signature (orgid TakeCRL), never
 // by where it came from (spec/enrol/CrlCarriers.tla).

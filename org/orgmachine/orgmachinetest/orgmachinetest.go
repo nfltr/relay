@@ -64,7 +64,7 @@ func New(t testing.TB, now time.Time) *Org {
 	iss, err := orgpki.Open(lines, ikey, func([]byte) error { return nil })
 	check(t, err)
 	o := &Org{Issuer: iss, root: root, rootKey: rk, rec: rec, recKey: recKey}
-	// The member log the issuer sequences (lane RH3): the root's genesis,
+	// The member log the issuer sequences: the root's genesis,
 	// recovery by recKey, and the owner a person.
 	_, other, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
@@ -123,7 +123,7 @@ func check(t testing.TB, err error) {
 func (o *Org) Enrol(t testing.TB, dir, name string, now time.Time, groups ...string) *x509.Certificate {
 	t.Helper()
 	// The root's code for the owner's machine in groups, redeemed by the
-	// machine's own entry (lane RH3); a name enrolled again leaves first.
+	// machine's own entry; a name enrolled again leaves first.
 	for k, m := range o.Issuer.MemberLogState().Machines {
 		if m.Machine == name {
 			o.logged(t, o.rootKey, orglog.OpMachineRemove, orglog.MachineRemove{Key: k}, now)
@@ -187,7 +187,7 @@ func (o *Org) PublishCRL(t testing.TB, now time.Time) {
 		check(t, os.WriteFile(filepath.Join(d, orgid.CheckpointFile), cp, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.CRLFile), der, 0o600))
 		check(t, os.WriteFile(filepath.Join(d, orgmachine.StatusFile), msg, 0o600))
-		check(t, os.WriteFile(filepath.Join(d, orgmachine.LogFile), members, 0o600)) // the issuer's mailbox's (lane RH3)
+		check(t, os.WriteFile(filepath.Join(d, orgmachine.LogFile), members, 0o600)) // the issuer's mailbox's
 	}
 }
 
@@ -206,7 +206,7 @@ func (o *Org) PublishStatus(t testing.TB, now time.Time) {
 }
 
 // Checkpoint is the root's checkpoint of the issuer's log head, signed an
-// hour before the test runs (lane CHECKPOINT: a machine with none admits
+// hour before the test runs (a machine with none admits
 // no one), which the issuer then carries (enrolment answers).
 func (o *Org) Checkpoint(t testing.TB) []byte {
 	t.Helper()

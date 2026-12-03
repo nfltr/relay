@@ -2,8 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 // The relay dial (gRPC, the data plane) is native only: a js/wasm build of
-// this package is the handshake alone (nfltr
-// docs/decisions/browser-peer-2026-11-16.md, lane BP1; make wasm-nf1).
+// this package is the handshake alone (make wasm-nf1).
 
 //go:build !js
 
@@ -72,9 +71,8 @@ func fakeRelay(t *testing.T, l *Listener) (dial func(context.Context, string) (n
 }
 
 // TestNF1HalfClose: Dial's conn keeps the TLS session's half close
-// (close_notify): the server reads EOF after the client's bytes and its
-// own bytes still reach the client (nfltr docs/decisions/p2p-sdk-2026-11-14.md
-// "Half close"; cat pipe needs it).
+// (close_notify): the server reads EOF after the client's bytes and its own
+// bytes still reach the client (cat pipe needs it).
 func TestNF1HalfClose(t *testing.T) {
 	l, _ := mint(t)
 	dial, srvc, _ := fakeRelay(t, l)
@@ -112,8 +110,7 @@ func TestNF1HalfClose(t *testing.T) {
 }
 
 // TestNF1DialCutIsTruncated: a relay that ends the session without the
-// server's close_notify is a cut, tlsend.ErrTruncated, never io.EOF
-// (nfltr docs/decisions/p2p-sdk-2026-11-14.md "EOF is never forged").
+// server's close_notify is a cut, tlsend.ErrTruncated, never io.EOF.
 func TestNF1DialCutIsTruncated(t *testing.T) {
 	l, _ := mint(t)
 	dial, srvc, raws := fakeRelay(t, l)

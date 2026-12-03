@@ -19,7 +19,7 @@ import (
 // (its stop resets the sessions it holds, then its node and socket close)
 // and waits for every session to end: a session whose peer no longer
 // answers ends only at its detach bound after the reset, and its
-// registerSession goroutine must not outlive the test (lane RELAYLEAK).
+// registerSession goroutine must not outlive the test.
 func closeTestDirect(d *directServer) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
@@ -31,10 +31,10 @@ func closeTestDirect(d *directServer) {
 	}
 }
 
-// TestDirectTableCleanupEndsItsSessions (lane RELAYLEAK): the test tables'
+// TestDirectTableCleanupEndsItsSessions: the test tables'
 // cleanups drained the node and closed the socket but never stopped the
 // server, so a session whose peer no longer answered (a client torn down
-// before its end reached the agent, as a loaded CI VM does) outlived the
+// before its end reached the agent, as a loaded CI machine does) outlived the
 // test by its detach bound: leakcheck failed on registerSession's
 // goroutine. A test table's cleanup ends every session it holds.
 func TestDirectTableCleanupEndsItsSessions(t *testing.T) {

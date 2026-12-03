@@ -18,7 +18,7 @@ import (
 // grantFor is a grant to client's key of web/svc until until carrying
 // alice's approval (alice-1, the root's approver of machine:web/svc in the
 // member log, written to every directory): the certificate the issuer
-// carried it in before lane RH3 deletes its grant path, put in the
+// carried it in before its grant path is deleted, put in the
 // client's status.json (the copy its keeper writes).
 func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, until time.Time) *x509.Certificate {
 	t.Helper()

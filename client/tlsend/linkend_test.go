@@ -127,9 +127,9 @@ func within(t *testing.T, ch chan error, what string) error {
 // (syncsEnd: a link session). A direct path's conn ends its own way (its
 // Close waits for the peer's end in the background), so Close there
 // closes at once, even when the peer keeps its transport: waiting
-// EndBound there failed nfltr-pipe's direct dials (exit 6; lane
-// PIPERESET, guarded only by pipe's direct cases until lane ENDTRACE;
-// Go mutant direct-takes-end).
+// EndBound there failed nfltr-pipe's direct dials (exit 6, guarded only
+// by pipe's direct cases ; Go mutant
+// direct-takes-end).
 func TestCloseOnADirectPathTakesNoEnd(t *testing.T) {
 	reader, writer, _ := pair(t, true)
 	if err := writer.CloseWrite(); err != nil { // the close_notify alone: the transport stays

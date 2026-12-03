@@ -63,7 +63,7 @@ type Entry struct {
 	Serials   []string    `json:"serials,omitempty"` // a restored line's: the published CRL's
 	From      string      `json:"from,omitempty"`
 	Key       string      `json:"key,omitempty"`
-	Pub       string      `json:"pub,omitempty"` // an issued leaf's key, orglog.EncodeKey (lane RH6: what RosterLog carries)
+	Pub       string      `json:"pub,omitempty"` // an issued leaf's key, orglog.EncodeKey (what RosterLog carries)
 	Digest    string      `json:"digest,omitempty"`
 	Token     string      `json:"token,omitempty"`
 	Rebind    bool        `json:"rebind,omitempty"` // a token: a rebind token (MakeRebindToken)
@@ -205,7 +205,7 @@ func VerifyLog(lines [][]byte) ([]Entry, string, error) {
 			}
 			// Every checkpoint is the root's too (RenewIssuer, InstallRenewal
 			// sign none without it): one without is refused, not skipped
-			// (lane SECFIX2, review S19; mutant checkpoint-root-optional).
+			// (mutant checkpoint-root-optional).
 			if !verifyRootSig(root, msg, e.RootSig) {
 				return nil, "", fmt.Errorf("audit line %d: checkpoint: not the root's signature", i+1)
 			}

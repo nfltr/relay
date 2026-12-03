@@ -3,8 +3,7 @@
 
 package orgpki
 
-// The root's move order (nfltr docs/decisions/one-group-2026-11-25.md;
-// relay-server spec/GroupMirror.tla Move, MovedOnlyAsked, PeerStaleBound;
+// The root's move order (the relay server's GroupMirror spec Move, MovedOnlyAsked, PeerStaleBound;
 // spec/proverif/orggroup.pv queries 3 and 5): the issuer moves a member
 // into new groups only by the root's signed order, revokes every
 // certificate of it so far in the next CRL, signs the status only after

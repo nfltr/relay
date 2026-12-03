@@ -229,7 +229,7 @@ func TestRecoveryKeys(t *testing.T) {
 }
 
 // TestJoinTakesTheInvitesGroups: an invite may name the joining machine's
-// groups (lane RH3: a sign-in rule's, signed by the root or an admin with
+// groups (a sign-in rule's, signed by the root or an admin with
 // the invite); a join then adds the machine in them. An invite naming none
 // encodes as before (vectors unchanged).
 func TestJoinTakesTheInvitesGroups(t *testing.T) {

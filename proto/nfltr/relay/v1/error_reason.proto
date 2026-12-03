@@ -25,7 +25,7 @@ enum ErrorReason {
   // session ends with a gRPC status (rpcclient.IsSessionReplaced).
   reserved 4, 5;
   reserved "ERROR_REASON_SESSION_REPLACED", "ERROR_REASON_SESSION_RECONNECTED";
-  // 15, 24 and 25 were the blob service's (left with it, lane BLOBREST).
+  // 15, 24 and 25 were the blob service's (left with it).
   reserved 15, 24, 25;
   reserved "ERROR_REASON_BLOB_HASH_MISMATCH", "ERROR_REASON_BLOB_NOT_FOUND", "ERROR_REASON_BLOB_UPLOAD_GAP";
   // The peer does not support the requested feature.

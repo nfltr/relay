@@ -21,7 +21,7 @@ import (
 
 // An nf1 session whose target resets reads as a reset at the client,
 // never as the service's clean end: the agent ends its end-to-end TLS
-// without close_notify (lane NFCAT: peerlink.Join closed the plain
+// without close_notify (peerlink.Join closed the plain
 // *tls.Conn, its close_notify a clean end, so an nfltr-pipe listener's
 // failure read as the end of the other side's stdout). A clean end
 // still reads as one.

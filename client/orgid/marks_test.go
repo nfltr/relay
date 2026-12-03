@@ -14,7 +14,7 @@ import (
 )
 
 // A fresh process holds the newest CRL number, rules number and status
-// time a machine took, and the clock's floor (MarksFile; lane SECFIX,
+// time a machine took, and the clock's floor (MarksFile,
 // review S10, S18): the relay's older list or status is refused after a
 // restart, also once crl.der lapsed, and a clock set back before the
 // newest list taken admits no one and takes no list.
@@ -65,7 +65,7 @@ func TestMarksHoldAcrossARestart(t *testing.T) {
 // A fresh process's Load of a directory whose marks hold what it takes
 // writes nothing: the marks file is rewritten (and fsynced) only when a
 // floor moves. Every organisation-mode client open loads the identity, and
-// that fsync was its largest cost (lane CATOPEN: nfltr cat's first byte).
+// that fsync was its largest cost (nfltr cat's first byte).
 func TestLoadOfUnchangedMarksWritesNothing(t *testing.T) {
 	now := time.Now()
 	o := newTestOrg(t, now)

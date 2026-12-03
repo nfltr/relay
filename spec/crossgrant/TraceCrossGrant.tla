@@ -1,5 +1,5 @@
 ------------------------- MODULE TraceCrossGrant -------------------------
-(* Trace check (spec/crossgrant/README.md "Traces", lane VENDORFLOW2): the *)
+(* Trace check (spec/crossgrant/README.md "Traces"): the *)
 (* serving machine's cross-organisation admission checks (client/orgid     *)
 (* crossgrant.go CheckCrossGrant) that the tests write with -tags          *)
 (* enroltrace (XGTRACE=<dir>), one JSON line each:                         *)

@@ -194,7 +194,7 @@ func (d *Dialer) dialOnce(ctx context.Context, t Target, o DialOptions) (*Conn, 
 }
 
 // orgOf is a dial's organisation identity, nil for a plain one: Config.Org,
-// or Config.LoadOrg's, read from here on beside the open (lane CATOPEN5).
+// or Config.LoadOrg's, read from here on beside the open.
 func (d *Dialer) orgOf(ctx context.Context, o DialOptions) func() (*orgid.Identity, error) {
 	switch {
 	case o.Plain || (d.cfg.Org == nil && d.cfg.LoadOrg == nil):
@@ -256,7 +256,7 @@ func (d *Dialer) open(ctx context.Context, t Target, loadOrg func() (*orgid.Iden
 	}
 	if !ls.Answers() {
 		_ = ls.Close()
-		return nil, &Error{Code: CodeRefused, Message: "the relay does not answer session opens (relay-server before v0.22.0): update the relay"}
+		return nil, &Error{Code: CodeRefused, Message: "the relay does not answer session opens (nfltr-relay before v0.22.0): update the relay"}
 	}
 	c := d.newConn(t, traceOf(ls))
 	if o.Early {
@@ -305,14 +305,14 @@ func answered(ctx context.Context, ls *dataplane.Session) error {
 
 // nameUnresolved is err, an open's refusal, saying so when the relay
 // refused an open by name as one naming no agent: a relay before
-// pb.TCPData.Name (relay-server r98) does not resolve names at the open.
-// No other path is tried (nfltr cat-parity "Lane CATOPEN4").
+// pb.TCPData.Name (an older relay) does not resolve names at the open.
+// No other path is tried.
 func nameUnresolved(t Target, err error) error {
 	e, ok := errors.AsType[*Error](err)
 	if !ok || t.Kind != NameTarget || e.Reason != relayv1.ErrorReason_ERROR_REASON_INVALID_ARGUMENT.String() || !strings.HasPrefix(e.Message, "invalid agent ID") {
 		return err
 	}
-	e.Message = "this relay does not resolve names at the open (" + t.String() + "; relay-server before r98): update the relay (" + e.Message + ")"
+	e.Message = "this relay does not resolve names at the open (" + t.String() + "; an older nfltr-relay): update the relay (" + e.Message + ")"
 	return e
 }
 
@@ -380,7 +380,7 @@ func answerError(a *link.Abort, trace string) *Error {
 }
 
 // holdInterval is the least time between two held opens. A relay that
-// holds the open itself (relay-server v0.33.5+: it wakes it when the agent
+// holds the open itself (v0.33.5+: it wakes it when the agent
 // registers, up to 500 ms) answers offline only after its hold, so the
 // next open goes out at once; one that answers at once is asked again
 // after holdInterval.

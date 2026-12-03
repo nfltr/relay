@@ -3,4 +3,4 @@
 client/rpcclient/a2a_handler_heartbeat_test.go:agentHeartbeatInterval unexported timeout/interval knob shortened by the test; follow-up: field on the owning struct
 client/agent/direct_portmap_test.go:discoverGateway its init only: keeps every test off the machine's real LAN gateway (a NAT-PMP router would map the test's ports); a test that serves a gateway sets DirectEndpoint.gateway
 client/agent/direct_portmap_test.go:ssdpGroup its init only: keeps every test from sending a multicast M-SEARCH to the real LAN (a UPnP IGD would answer and map the test's ports); a test that serves an IGD answers the unicast probe
-client/tlsend/traceorder_test.go:traceTakeDelay a -tags relaytrace knob only (trace_on.go): holds Y's EOF log back to force the window where link's ENDACK raced it (lane TRACEEND); release builds have no such variable
+client/tlsend/traceorder_test.go:traceTakeDelay a -tags relaytrace knob only (trace_on.go): holds Y's EOF log back to force the window where link's ENDACK raced it; release builds have no such variable

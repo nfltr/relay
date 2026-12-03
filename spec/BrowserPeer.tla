@@ -1,6 +1,6 @@
 ------------------------- MODULE BrowserPeer -------------------------
-(* An nf1 address opened in a browser (lane BROWSERPEER, design, no code
-   yet; nfltr docs/decisions/browser-peer-2026-11-16.md). One visitor tab,
+(* An nf1 address opened in a browser (design, no code
+   yet). One visitor tab,
    one address, N streams (each an app stream or one HTTP request of the
    page), the serving agent's side.
 

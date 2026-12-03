@@ -11,12 +11,11 @@ import (
 	"github.com/nfltr/relay/client/agent"
 )
 
-// A network change of this host's (agent.NetMonitor, lane NETCHANGE): a
-// direct client re-checks its direct paths, and first the Dialer's
-// connections to the relay (relayChanged), so that the sessions falling
-// back dial the relay from the new address at once instead of opening on
-// a connection that died with the old one (nfltr
-// docs/decisions/iroh-lab-2026-11-29.md, row nfltr-netchange).
+// A network change of this host's (agent.NetMonitor): a direct client
+// re-checks its direct paths, and first the Dialer's connections to the
+// relay (relayChanged), so that the sessions falling back dial the relay
+// from the new address at once instead of opening on a connection that
+// died with the old one (row nfltr-netchange).
 
 // netMonitor is a direct client's monitor of this host's network
 // (agent.NewNetMonitor); nil when none opens here: its paths' liveness

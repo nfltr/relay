@@ -1,9 +1,8 @@
 (* Copyright 2026 nfltr
    SPDX-License-Identifier: Apache-2.0
 
-   direct_once.pv: decrypt each byte once on a direct path (lane
-   DIRECTCRYPT, a design: nfltr docs/decisions/direct-once-2026-11-22.md;
-   code lane DIRECTONCE). spec/proverif/README.md "direct_once.pv".
+   direct_once.pv: decrypt each byte once on a direct path (design and code).
+   spec/proverif/README.md "direct_once.pv".
 
    Today (cap_address.pv 15-20, e2ee_tcp.pv 21-28) link pathswitch sits
    under the session's end-to-end TLS: on a direct path each byte is

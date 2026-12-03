@@ -37,7 +37,7 @@ func TestRefusalOnlyForTheCertificate(t *testing.T) {
 
 // Past the grace the command's error is one plain line that names the
 // program's sign-in command once and no certificate; the relay's answer
-// (its own words) stays the cause (lane CERTGAPS, CERTPROOF's row 9).
+// (its own words) stays the cause (CERTPROOF's row 9).
 func TestRefusalIsOnePlainLine(t *testing.T) {
 	answer := &machinecert.RefusedError{Status: 401, Message: "machine_offline_too_long: this machine's certificate expired more than 90 days ago; run `nfltr config login` on it"}
 	c := &Credential{}
@@ -73,9 +73,9 @@ func relayRefusal(t *testing.T, reason relayv1.ErrorReason) (grpcErr error, http
 
 // Each reason the relay names reaches the command's error, typed
 // (errors.As RefusedError) and in its words with the sign-in command, on
-// gRPC, on the data connection's refused upgrade (lane REFUSALWHY2) and in
+// gRPC, on the data connection's refused upgrade and in
 // the renewal's answer, and survives a wrap; a refusal naming
-// none keeps today's words (lane REFUSALWHY).
+// none keeps today's words.
 func TestRefusalNamesTheRelaysReason(t *testing.T) {
 	for _, tc := range []struct {
 		reason relayv1.ErrorReason

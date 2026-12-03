@@ -1,5 +1,4 @@
-# make check-hadolint (scripts/check-hadolint.sh). Triage and reasons:
-# github.com/nfltr/nfltr docs/reports/conformance-round8c-2026-10-08.md.
+# make check-hadolint (scripts/check-hadolint.sh). Triage and reasons below.
 failure-threshold: warning
 ignored:
   # Distro package version pins (apk add pkg=ver, apt-get install pkg=ver):

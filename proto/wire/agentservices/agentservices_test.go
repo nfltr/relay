@@ -106,8 +106,8 @@ func FuzzParse(f *testing.F) {
 	})
 }
 
-// TestParseNF1 is the capability address's registration
-// (nfltr docs/decisions/nf1-rendezvous-2026-11-13.md section 1): ";nf1=<rid
+// TestParseNF1 is the capability address's registration:
+// ";nf1=<rid
 // hex>" on a tcp+e2ee service alone, a non-zero rid, once per declaration.
 func TestParseNF1(t *testing.T) {
 	rid := [16]byte{1, 2, 3}
@@ -155,7 +155,7 @@ func TestParseRejectsBareAttrs(t *testing.T) {
 }
 
 // A registration proof round-trips; malformed, duplicate, empty and
-// oversized values are refused (nfltr docs/decisions/nf1-risks-2026-11-14.md).
+// oversized values are refused.
 func TestParseReg(t *testing.T) {
 	rid := [RIDSize]byte{0xab, 2, 3}
 	proof := []byte("proof bytes")
@@ -190,7 +190,7 @@ func TestParseReg(t *testing.T) {
 
 // TestParseUDP: the kinds udp, udp+e2ee and udp+plain, the attributes on
 // udp+e2ee, and a name once per kind class (stream, udp), each found by
-// its session target (nfltr docs/decisions/nf1-udp-2026-11-14.md section 2).
+// its session target.
 func TestParseUDP(t *testing.T) {
 	rid := [RIDSize]byte{9}
 	good := []Decl{{Name: "dns", Kind: TCP}, {Name: "dns", Kind: UDP}, {Name: "wg", Kind: UDP, E2EE: E2EEOff},

@@ -1,8 +1,7 @@
 // Copyright 2026 nfltr
 // SPDX-License-Identifier: Apache-2.0
 
-// The page's side of an nf1 address (nfltr docs/decisions/browser-peer-2026-11-16.md,
-// lane BP4): NF1Socket, one stream to the address's service, and NF1Client,
+// The page's side of an nf1 address: NF1Socket, one stream to the address's service, and NF1Client,
 // which picks its path. The handshake is client/nf1, the CLI's own code, in
 // nf1.wasm (client/nf1/internal/extension: globalThis.nf1go); this file owns
 // the policy: which transport, retries, the direct path's control session.

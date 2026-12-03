@@ -18,8 +18,8 @@ import (
 // build reaches a relay with a pinned self-signed certificate on the first
 // call (an enrolment, a service's or nfltr-send's and nfltr-pipe's renewal):
 // Pin, else relaytrust.PinEnv, whether HTTP is nil or a client that sets
-// only a timeout; without a pin the certificate is refused (lane PINENROL:
-// HTTP with a timeout used Go's default transport, which trusts no pin).
+// only a timeout; without a pin the certificate is refused (HTTP with a
+// timeout used Go's default transport, which trusts no pin).
 func TestClientHonoursThePinFromItsFirstCall(t *testing.T) {
 	set := relaytrusttest.New(t)
 	var self relaytrusttest.Kind

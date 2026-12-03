@@ -11,8 +11,8 @@ import (
 )
 
 // TestTraceRenewGraceIsOrgpkis: TraceEnrol.tla checks recorded renewals
-// against RenewGrace in seconds; it kept a week after lane SEAMLESS made the
-// grace 90 days, and spec-enrol-traces stayed red (lane ENROLTRACE).
+// against RenewGrace in seconds; it kept a week after the grace became
+// 90 days, and spec-enrol-traces stayed red.
 func TestTraceRenewGraceIsOrgpkis(t *testing.T) {
 	b, err := os.ReadFile("../../spec/enrol/TraceEnrol.tla")
 	if err != nil {

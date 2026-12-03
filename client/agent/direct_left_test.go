@@ -16,7 +16,7 @@ import (
 // answered by pathswitch's Attach (left: the count and FIN; reset: the
 // ABORT; link spec/DirectPath.tla RLeftAnswer, SLeftAnswer), never reset
 // as a stranger's, which left the client re-attaching until its own
-// detach bound (lane FLAKEGROUP: TestGroupDial's dials hung 30 s on a
+// detach bound (TestGroupDial's dials hung 30 s on a
 // loaded machine, the agent forgetting each session at its Done). After
 // the bound it is forgotten.
 func TestDirectEndedSessionStaysFindable(t *testing.T) {
