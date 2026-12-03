@@ -160,8 +160,8 @@ github.com/kylelemons/godebug v1.1.0 h1:RPNrshWIDI6G2gRW9EHilWtl7Z6Sb1BR0xunSBf0
 github.com/kylelemons/godebug v1.1.0/go.mod h1:9/0rRGxNHcop5bhtWyNeEfOS8JIWk580+fNqagV/RAw=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 h1:C3w9PqII01/Oq1c1nUAm88MOHcQC9l5mIlSMApZMrHA=
 github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822/go.mod h1:+n7T8mK8HuQTcFwEeznm/DIxMOiR9yIdICNftLE1DvQ=
-github.com/nfltr/link v0.14.3 h1:2u/1Di7hZPA71oE6jeSx6+wMtvstJbypvc6w88dNfCY=
-github.com/nfltr/link v0.14.3/go.mod h1:LLhvrzaG7o8p0NOndBo6ftqgp52EEUwxblwPyf9kyrc=
+github.com/nfltr/link v0.14.4 h1:Zc79O/ozH5L9RyTNjm2850EVQybBAjHoLAlZFm3Ozlw=
+github.com/nfltr/link v0.14.4/go.mod h1:LLhvrzaG7o8p0NOndBo6ftqgp52EEUwxblwPyf9kyrc=
 github.com/nfltr/link/pathswitch v0.1.8 h1:uBWvr2f+TVdQxePAc66c0kMneyaD9K91ztzXgroG2+U=
 github.com/nfltr/link/pathswitch v0.1.8/go.mod h1:xd4uGiucxXyhTbsW/U5FTtm5JV8AxA8o9d3dJmTvEDg=
 github.com/nfltr/link/peerlink/quiclink v0.10.3 h1:p2z4uFLN0DG+di/1Y7d2al9XkhV/UhvugVZUWjb9d84=
