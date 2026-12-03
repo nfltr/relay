@@ -98,7 +98,7 @@ func (g *tcpStreamGrowth) waitIdle(ctx context.Context) {
 	defer tick.Stop()
 	start, quietSince := time.Now(), time.Now()
 	for time.Since(start) < moveTCPBound {
-		if g.active.Load() > 0 {
+		if g.active.Load() > 0 || g.held != nil && g.held() {
 			quietSince = time.Now()
 		} else if time.Since(quietSince) >= moveTCPQuiet {
 			return

@@ -163,6 +163,9 @@ type tcpStreamGrowth struct {
 	linkConns atomic.Int32
 	// stats is the agent's (Agent.Stats); nil counts nothing.
 	stats *stats
+	// held, set, reports sessions waitIdle waits for beside active: a
+	// replaced connection's direct-path sessions (connect.go)
+	held func() bool
 }
 
 func (g *tcpStreamGrowth) maybeGrow() {

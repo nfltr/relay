@@ -612,3 +612,32 @@ func TestWaitIdleDrainsOnStop(t *testing.T) {
 		t.Fatalf("no drain: a stop ended the wait after %s, want at once", d)
 	}
 }
+
+// TestReplacedConnectionWaitsForDirectSessions (relay-core
+// spec/Takeover.tla ReattachReachesHolder, mutant close-idle; lane
+// DRAINROUTE): a connection another process took over stays while this
+// process still holds a session on a direct path (growth.held: the
+// direct server's sessions not ended), since a re-attach of that session
+// reaches this process only through it; it closes once they ended.
+func TestReplacedConnectionWaitsForDirectSessions(t *testing.T) {
+	d := &directServer{sessions: map[*directSession]struct{}{}}
+	s := &directSession{}
+	d.sessions[s] = struct{}{}
+	g := &tcpStreamGrowth{held: d.holds}
+	done := make(chan struct{})
+	go func() { g.waitIdle(t.Context()); close(done) }()
+	select {
+	case <-done:
+		t.Fatal("the replaced connection closed while a direct-path session was held")
+	case <-time.After(moveTCPQuiet + 200*time.Millisecond):
+	}
+	s.ended.Store(true)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the replaced connection stayed after its direct-path sessions ended")
+	}
+	if (*directServer)(nil).holds() {
+		t.Fatal("no direct server holds a session")
+	}
+}

@@ -276,6 +276,13 @@ func (a *agent) runWithReconnect(
 					err := processStream(ctx, stream, a.cfg.AgentID, a.routes, a.cfg, a.client, a.logger, mv, growth.linkUp, &a.labelUpdates)
 					switch {
 					case waitsForTCPSessions(err):
+						if rpcclient.IsSessionReplaced(err) {
+							// A re-attach of a session on a direct path
+							// reaches only this process, through this
+							// connection (relay-core spec/Takeover.tla
+							// ReattachReachesHolder, mutant close-idle).
+							growth.held = targets.services.directServer().holds
+						}
 						growth.waitIdleDraining(ctx, a.cfg.Drain) // its TCP sessions end before the connection closes
 					case mv != nil && ctx.Err() == nil && relayLetGo(err):
 						// The relay let this connection go (a leaving

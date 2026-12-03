@@ -740,6 +740,22 @@ func (d *directServer) stop(ctx context.Context) {
 	d.tr.end(k)
 }
 
+// holds reports whether d has a session that has not ended (false for a
+// nil d).
+func (d *directServer) holds() bool {
+	if d == nil {
+		return false
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	for s := range d.sessions {
+		if !s.ended.Load() {
+			return true
+		}
+	}
+	return false
+}
+
 func (d *directServer) liveSessions() []*directSession {
 	d.mu.Lock()
 	defer d.mu.Unlock()
