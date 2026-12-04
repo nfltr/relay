@@ -43,7 +43,7 @@ func TestHostedDelegationFromTheIssuer(t *testing.T) {
 	}
 	version := func(at time.Time) orgid.SignedDelegation {
 		t.Helper()
-		d, err := o.iss.HostedDelegation(delegate.Public().(ed25519.PublicKey), rd.Public(), at)
+		d, err := o.iss.HostedDelegation(at.UnixMilli(), delegate.Public().(ed25519.PublicKey), rd.Public(), at)
 		if err != nil {
 			t.Fatal(err)
 		}

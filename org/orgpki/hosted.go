@@ -53,17 +53,17 @@ func (i *Issuer) saltURI(name string, pub crypto.PublicKey) *url.URL {
 // root to sign (SignDelegation): an entry for every live name's newest
 // key, the newest key of every revoked name in its CRL, the root's newest
 // rules, delegate (the relay's key, mailboxclient OrgHostedDelegate) and
-// redate (the root machine's re-date key); its number the signing time in
-// milliseconds (no counter to keep: a root signs one version a
-// millisecond at most), its end DelegationLife and horizon HorizonLife on.
-func (i *Issuer) HostedDelegation(delegate ed25519.PublicKey, redate crypto.PublicKey, now time.Time) (orgid.Delegation, error) {
+// redate (the root machine's re-date key); its number the given one (more
+// than the last version the root signed), its end DelegationLife and
+// horizon HorizonLife on.
+func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, redate crypto.PublicKey, now time.Time) (orgid.Delegation, error) {
 	rd, err := x509.MarshalPKIXPublicKey(redate)
 	if err != nil {
 		return orgid.Delegation{}, fmt.Errorf("the re-date key: %w", err)
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	d := orgid.Delegation{OrgID: i.orgID, Number: now.UnixMilli(), SignedAt: now, End: now.Add(orgid.DelegationLife),
+	d := orgid.Delegation{OrgID: i.orgID, Number: number, SignedAt: now, End: now.Add(orgid.DelegationLife),
 		Horizon: now.Add(orgid.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{}, Policy: i.policy,
 		Delegate: slices.Clone(delegate), Redate: rd}
 	for name, n := range i.names {

@@ -36,8 +36,17 @@ const (
 	IssuersFile    = "issuers.crl"        // the root's CRL of issuers (orgpki.SignIssuerCRL), once the owner revoked an issuer
 	KRLFile        = "revoked-hosts.krl"  // the CRL's OpenSSH KRL (orgpki.HostKRL), 0644
 	SignedFile     = "signed-issuers.pem" // issuer certificates the root here signed for an issuer elsewhere (KeepSigned)
-	PEMIssuer      = "NFLTR ORG ISSUER KEY"
-	PEMRecovery    = "NFLTR ORG RECOVERY KEY"
+	// RedateKeyFile is the hosted issuer's re-date key (PKCS #8 PEM,
+	// 0600): the organisation is hosted once it exists (nfltr org
+	// delegate makes it), so every leaf carries its entry salt
+	// (orgpki.Issuer.SetHosted).
+	RedateKeyFile = "hosted-redate.key"
+	// VersionFile is the last version the root here signed for the
+	// hosted signer (relay orgid.SignedDelegation, JSON, 0600): the next
+	// one's number is above its own, and a re-date extends it.
+	VersionFile = "hosted-version.json"
+	PEMIssuer   = "NFLTR ORG ISSUER KEY"
+	PEMRecovery = "NFLTR ORG RECOVERY KEY"
 )
 
 // Dir is the issuer's directory under nfltr's config directory.
@@ -178,6 +187,9 @@ func (s *Store) Open() (*orgpki.Issuer, error) {
 	}
 	if err != nil {
 		return nil, err
+	}
+	if _, err := os.Stat(s.Path(RedateKeyFile)); err == nil {
+		iss.SetHosted(true)
 	}
 	return iss, nil
 }

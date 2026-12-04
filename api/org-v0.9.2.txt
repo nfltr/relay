@@ -1,9 +1,6 @@
 Incompatible changes:
 - ./orgpki.GrantAnswer: old is comparable, new is not
 Compatible changes:
-- ./orgenrol.CrossDenied: added
-- ./orgenrol.CrossGrants: added
-- ./orgenrol.SendCrossGrant: added
 - ./orgpki.(*Issuer).HostedDelegation: added
 - ./orgpki.(*Issuer).SetHosted: added
 - ./orgpki.GrantAnswer.Cert: added
@@ -15,3 +12,8 @@ Compatible changes:
 - ./orgpki.RedateDelegation: added
 - ./orgpki.SignDelegation: added
 - ./orgpki.VendorAnswersMailbox: added
+- ./orgissuer.RedateKeyFile: added
+- ./orgissuer.VersionFile: added
+- ./orgenrol.CrossDenied: added
+- ./orgenrol.CrossGrants: added
+- ./orgenrol.SendCrossGrant: added
