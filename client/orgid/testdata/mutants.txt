@@ -153,3 +153,16 @@ xorg-foreign-every-verifier | verify.go | 	if !v.foreign { // another organisati
 xorg-cross-any-issuer | crossdial.go | 	_, err := ver.verify(issuer, nil, "", time.Now()) | 	_, err := [][]*x509.Certificate(nil), error(nil) | TestTakeCrossOrgFromTheAnswer
 xorg-cross-unsigned-grant | crossdial.go | 	grants = slices.DeleteFunc(slices.Clone(grants), func(g *x509.Certificate) bool { return g.CheckSignatureFrom(issuer) != nil }) | 	grants = slices.Clone(grants) | TestTakeCrossOrgFromTheAnswer
 xorg-cross-revoked-presented | crossdial.go | 	return crl != nil && crl.revoked[c.SerialNumber.String()] | 	return crl != nil && false | TestCrossGrantRevokedOnTheCRLIsNotPresented
+# Direct grants (spec/proverif/approvedirect.pv and its TLA+ model; client/orgid/direct.go): one planted bug per mutant.
+direct-unlisted-approver | grant.go | 	case !slices.Contains(st.ApproversOf(a.Service, a.Where), person) && !ApprovesAny(st, key): // BIND:rh.apprpol | 	case false && !ApprovesAny(st, key): | TestDirectUnlistedApprover
+direct-other-requester | direct.go | 	case a.Key != lk: // NoWiden: another requester | 	case lk == "": | TestDirectOtherRequester
+direct-expired-accepted | grant.go | 	case !now.Before(a.Until) || !now.Before(g.NotAfter): | 	case false: | TestDirectExpired
+direct-relay-extends | grant.go | 	if !ok || m.Person == "" || !RootSigned(ac, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) { // BIND:rh.apprmember | 	if !ok || m.Person == "" || false { // BIND:rh.apprmember | TestDirectRelayExtends
+direct-hosted-grants | grant.go | 	m, ok := v.log.State().Admits(key) | 	m, ok := v.log.State().Admits(key); if !ok { m.Person, ok = PersonOf(ac), true } | TestDirectHostedSignerGrants
+direct-past-cap | direct.go | 	case capOf > 0 && a.Until.Sub(a.NB) > capOf: // the root's cap for the service | 	case false && a.Until.Sub(a.NB) > capOf: // the root's cap for the service | TestDirectGrantPastCap
+direct-revoke-ignored | direct.go | 	case v.grantRevs[a.ID][rootRevoker] || v.grantRevs[a.ID][key]: // RevokeBound: the root's or its approver's revoke, sent directly | 	case v.grantRevs[a.ID][key]: | TestDirectRootRevoke
+direct-list-ignored | direct.go | 	case crl.revoked[DirectSerial(v.orgID, a.ID).String()]: // the hosted list | 	case false: | TestDirectRootRevoke
+direct-approver-revoke-ignored | direct.go | 	case v.grantRevs[a.ID][rootRevoker] || v.grantRevs[a.ID][key]: // RevokeBound: the root's or its approver's revoke, sent directly | 	case v.grantRevs[a.ID][rootRevoker]: | TestDirectApproverRevoke
+direct-revoke-not-kept | identity.go | 		_, _ = m.ver.takeGrantRevoke(l) // a line not a revoke is skipped | 		_ = l | TestDirectRevokeTravelsPeerToPeer
+direct-revoke-not-taken | ../orggossip/orggossip.go | 		changed = t.TakeRevokes(peer.Revokes[:min(len(peer.Revokes), MaxGossipRevokes)]) | 		_ = t | TestDirectRevokeTravelsPeerToPeer
+direct-org-unbound | grant.go | 	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request || a.VOrg != "": // BIND:rh.apprall | 	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.ID != gr.Request: // BIND:rh.apprall | TestDirectOrgUnbound
