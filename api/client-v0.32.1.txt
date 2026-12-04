@@ -1,0 +1,17 @@
+Compatible changes:
+- ./orgid.Delegation: added
+- ./orgid.DelegationLife: added
+- ./orgid.DelegationPrefix: added
+- ./orgid.EntryHash: added
+- ./orgid.ErrDelegation: added
+- ./orgid.HeldDelegation: added
+- ./orgid.HorizonLife: added
+- ./orgid.HostedCertLife: added
+- ./orgid.HostedVerifier: added
+- ./orgid.NewHostedVerifier: added
+- ./orgid.RedateMessage: added
+- ./orgid.Redating: added
+- ./orgid.SaltLen: added
+- ./orgid.SaltURI: added
+- ./orgid.SignedDelegation: added
+- ./orgid.VerifyDelegation: added
