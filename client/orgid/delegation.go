@@ -12,6 +12,7 @@ package orgid
 import (
 	"crypto/x509"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -66,4 +67,52 @@ func (v *HostedVerifier) Check(leaf *x509.Certificate, now time.Time) (Checked, 
 	}
 	return Checked{Name: leaf.Subject.CommonName, Groups: slices.Clone(leaf.Subject.OrganizationalUnit), MachineID: MachineID(leaf),
 		Person: PersonOf(leaf), App: AppOf(leaf), Serial: leaf.SerialNumber, Until: until}, nil
+}
+
+// hostedRules are the rules of the delegation v checks hosted
+// certificates against, until its end (HostedIssuer.tla Admits: the
+// newest version's rules, never a stamp's or the status's): a hosted
+// member is admitted by them while the issuer, and its status, are off.
+// None held: rules that admit no one.
+func (v *Verifier) hostedRules() *Rules {
+	v.mu.Lock()
+	h, root := v.hosted, v.root
+	v.mu.Unlock()
+	if h == nil {
+		return &Rules{}
+	}
+	held := h.Held()
+	p, err := h.Policy()
+	if held == nil || p == nil || err != nil {
+		return &Rules{}
+	}
+	return &Rules{held: &heldPolicy{at: held.SignedAt, until: held.Until, policy: *p, root: root}}
+}
+
+// Hosted reports whether leaf is a hosted renewal's: signed Ed25519 (the
+// delegate key) and carrying an entry salt. An issuer's leaf of a hosted
+// organisation carries a salt too, signed by its issuer.
+func Hosted(leaf *x509.Certificate) bool {
+	return leaf.SignatureAlgorithm == x509.PureEd25519 && orghosted.URIValue(leaf, orghosted.SaltURIPath) != "" && !leaf.IsCA &&
+		leaf.Issuer.CommonName == HostedSignerName
+}
+
+// HostedSignerName is the issuer name of a hosted renewal (the relay
+// server's hosted signer).
+const HostedSignerName = "nfltr hosted signer"
+
+// HostedSigned is the delegation v checks hosted certificates against, as
+// the root signed it.
+func (v *Verifier) HostedSigned() (*orghosted.SignedDelegation, error) {
+	v.mu.Lock()
+	h := v.hosted
+	v.mu.Unlock()
+	if h == nil || h.Held() == nil {
+		return nil, errors.New("org: this machine holds no delegation of the hosted issuer")
+	}
+	var sd orghosted.SignedDelegation
+	if err := json.Unmarshal(h.Signed(), &sd); err != nil {
+		return nil, err
+	}
+	return &sd, nil
 }

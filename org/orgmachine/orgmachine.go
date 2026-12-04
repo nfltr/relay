@@ -33,6 +33,7 @@ import (
 	"golang.org/x/crypto/ssh"
 
 	"github.com/nfltr/relay/client/orgaudit"
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/org/internal/orgfiles"
 	"github.com/nfltr/relay/org/orgpki"
@@ -50,6 +51,9 @@ const (
 	LogFile      = orgid.LogFile       // the organisation's member log (written by the join)
 	StatusFile   = orgid.StatusFile    // the issuer's newest signed status: the access rules (TakeStatus)
 	KRLFile      = "revoked-hosts.krl" // its OpenSSH KRL (orgpki.HostKRL), 0644: ssh's RevokedHostKeys
+	// DelegationFile: the newest delegation of the organisation's hosted
+	// issuer this machine took (orgid.Verifier.UseHosted), 0600.
+	DelegationFile = "delegation.json"
 )
 
 // HostCertBlock is the PEM type of the SSH host certificate in CertFile
@@ -97,6 +101,9 @@ func Open(dir string) (*Machine, error) {
 	}
 	ver, err := orgid.NewVerifier(root, rec, orgid.Fingerprint(root), orgid.Fingerprint(rec))
 	if err != nil {
+		return nil, err
+	}
+	if err := ver.UseHosted(filepath.Join(dir, DelegationFile)); err != nil {
 		return nil, err
 	}
 	orgID, err := orgid.OrgIDOfRoot(root)
@@ -151,15 +158,22 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	if len(cert.Certificate) != 2 {
-		return false, fmt.Errorf("%s: want the machine's certificate and its issuer's", CertFile)
-	}
-	issuer, err := x509.ParseCertificate(cert.Certificate[1])
+	_, ch, err := orgid.ParseChain(chain)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%s: %w", CertFile, err)
 	}
-	host, err := orgpki.CheckHostCert(hostCertOf(chain), cert.Leaf, issuer)
-	if err != nil {
+	issuer := ch.Issuer
+	var host *ssh.Certificate
+	if ch.Delegation != nil {
+		// A hosted renewal (orgid.Chain): its delegation offered to the
+		// verifier (taken when newer); the issuer and SSH host certificate
+		// of this process's last issuer renewal kept (none after a
+		// restart: no CRL taken, no host certificate served).
+		_, _ = m.ver.TakeDelegation(*ch.Delegation)
+		m.mu.Lock()
+		issuer, host = m.issuer, m.host
+		m.mu.Unlock()
+	} else if host, err = orgpki.CheckHostCert(hostCertOf(chain), cert.Leaf, issuer); err != nil {
 		return false, fmt.Errorf("%s: SSH host certificate: %w", CertFile, err)
 	}
 	crl, err := os.ReadFile(filepath.Join(m.dir, CRLFile))
@@ -200,7 +214,7 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if cp != nil && !bytes.Equal(cp, m.ver.Checkpoint()) {
 		newCp, _ = m.ver.TakeCheckpoint(cp, now) // refused: only not taken
 	}
-	newCRL := string(crl) != string(m.crl)
+	newCRL := issuer != nil && string(crl) != string(m.crl)
 	if newCRL {
 		// A CRL that the verifier refuses is not taken, and fails nothing
 		// else: after a rotation crl.der is the old root's until the new
@@ -444,7 +458,12 @@ func (m *Machine) RenewDue(now time.Time) time.Time {
 	m.mu.Lock()
 	leaf, issuer, host, crl := m.cert.Leaf, m.issuer, m.host, m.crl
 	m.mu.Unlock()
-	if m.ver.Issued(leaf, issuer, now) != nil || listed(crl, leaf) {
+	if orgid.Hosted(leaf) { // a hosted renewal: due by its own life, now once the verifier refuses it (another delegation, or none)
+		if _, err := m.ver.Check(leaf, nil, orgid.Peer{}, now); err != nil {
+			return now
+		}
+		host = nil
+	} else if m.ver.Issued(leaf, issuer, now) != nil || listed(crl, leaf) {
 		return now
 	}
 	spread := new(big.Int).Mod(leaf.SerialNumber, big.NewInt(1000)).Int64() // 0..999
@@ -453,6 +472,9 @@ func (m *Machine) RenewDue(now time.Time) time.Time {
 		return from.Add(life/2 + life/10*time.Duration(spread)/1000)
 	}
 	d := due(leaf.NotBefore, leaf.NotAfter)
+	if host == nil {
+		return d
+	}
 	hostFrom := time.Unix(int64(host.ValidAfter), 0) // #nosec G115 -- a checked host certificate's times (CheckHostCert)
 	hostTo := time.Unix(int64(host.ValidBefore), 0)  // #nosec G115 -- likewise
 	if h := due(hostFrom, hostTo); h.Before(d) {     // mutant renew-machine-only
@@ -492,6 +514,9 @@ func (m *Machine) HostSigner() (ssh.Signer, error) {
 	m.mu.Lock()
 	key, host := m.cert.PrivateKey, m.host
 	m.mu.Unlock()
+	if host == nil {
+		return nil, errors.New("this machine holds no SSH host certificate: a hosted renewal brings none, the organisation issuer's next renewal does")
+	}
 	s, err := ssh.NewSignerFromKey(key)
 	if err != nil {
 		return nil, err
@@ -507,6 +532,9 @@ func (m *Machine) HostCA(now time.Time) (ssh.PublicKey, error) {
 	m.mu.Lock()
 	leaf, issuer := m.cert.Leaf, m.issuer
 	m.mu.Unlock()
+	if issuer == nil {
+		return nil, errors.New("this machine holds no issuer certificate (a hosted renewal): the organisation issuer's next renewal brings it")
+	}
 	if _, err := m.CheckServer([]*x509.Certificate{leaf, issuer}, leaf.Subject.CommonName, now); err != nil {
 		return nil, fmt.Errorf("this machine's own certificate: %w", err)
 	}
@@ -589,6 +617,70 @@ func (m *Machine) Install(certDER, issuerDER, hostCert []byte, key ed25519.Priva
 		return err
 	}
 	_, err := m.Reload(now)
+	return err
+}
+
+// TakeDelegation takes a delegation of the hosted issuer from the relay
+// (orgid.Verifier.TakeDelegation: newer only, persisted in DelegationFile);
+// Changed when taken, so sessions are checked again against it.
+func (m *Machine) TakeDelegation(sd orghosted.SignedDelegation) (bool, error) {
+	took, err := m.ver.TakeDelegation(sd)
+	if took {
+		m.mu.Lock()
+		m.signal()
+		m.mu.Unlock()
+	}
+	return took, err
+}
+
+// InstallHosted keeps a hosted renewal (the relay's hosted signer,
+// mailboxclient OrgHostedRenew): the certificate for key, checked by the
+// verifier against the newest delegation it holds after taking sd (this
+// machine's name, listed and unrevoked, its names pinned), newer than
+// the one held, written with sd as its chain element (orgid.Chain) and
+// the SSH host certificate held, then reloaded. Callers hold LockRenewal.
+func (m *Machine) InstallHosted(certDER []byte, sd orghosted.SignedDelegation, key ed25519.PrivateKey, now time.Time) error {
+	cur, _ := m.Current()
+	leaf, err := x509.ParseCertificate(certDER)
+	if err != nil {
+		return err
+	}
+	if pub, ok := leaf.PublicKey.(ed25519.PublicKey); !ok || !pub.Equal(key.Public()) {
+		return ErrNotForKey
+	}
+	if _, err := m.ver.TakeDelegation(sd); err != nil {
+		return err
+	}
+	if _, err := m.ver.Check(leaf, nil, orgid.Peer{Name: cur.Subject.CommonName}, now); err != nil {
+		return err
+	}
+	if leaf.SerialNumber.Cmp(cur.SerialNumber) == 0 || leaf.NotAfter.Before(cur.NotAfter) {
+		return ErrNotNewer
+	}
+	held, err := m.ver.HostedSigned()
+	if err != nil {
+		return err
+	}
+	el, err := orgid.Chain{Delegation: held}.PEM()
+	if err != nil {
+		return err
+	}
+	chain, _, err := orgid.ReadPair(m.dir)
+	if err != nil {
+		return err
+	}
+	var host []byte
+	if b := hostCertOf(chain); b != nil {
+		host = pem.EncodeToMemory(&pem.Block{Type: HostCertBlock, Bytes: b})
+	}
+	pk, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		return err
+	}
+	if err := orgid.Pair(m.dir).Write(slices.Concat(certPEM(certDER), el, host), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk})); err != nil {
+		return err
+	}
+	_, err = m.Reload(now)
 	return err
 }
 
@@ -689,6 +781,18 @@ func (m *Machine) Changed() <-chan struct{} {
 // errNoChain: a peer presented no certificate, or no issuer after it.
 var errNoChain = errors.New("the peer presented no organisation certificate and issuer")
 
+// presented is a server's leaf and issuer: its leaf alone is a hosted
+// member's (orgid.Chain), checked against the delegation held.
+func presented(certs []*x509.Certificate) (leaf, issuer *x509.Certificate, err error) {
+	switch len(certs) {
+	case 1:
+		return certs[0], nil, nil
+	case 2:
+		return certs[0], certs[1], nil
+	}
+	return nil, nil, errNoChain
+}
+
 // CheckClient admits a client to one of services on this machine
 // (agent.Org): its certificate checked (chain, NotAfter, CRL), then a rule
 // of the organisation's access rules (orgid.AdmitClient, TakeStatus), else
@@ -730,10 +834,11 @@ func (f *Fresh) CheckClient(certs []*x509.Certificate, services []string, now ti
 
 // CheckServer checks a server's certificates as the machine name.
 func (m *Machine) CheckServer(certs []*x509.Certificate, name string, now time.Time) (time.Time, error) {
-	if len(certs) != 2 {
-		return time.Time{}, errNoChain
+	leaf, issuer, err := presented(certs)
+	if err != nil {
+		return time.Time{}, err
 	}
-	id, err := m.ver.Check(certs[0], certs[1], orgid.Peer{Name: name}, now)
+	id, err := m.ver.Check(leaf, issuer, orgid.Peer{Name: name}, now)
 	return id.Until, err
 }
 
@@ -741,10 +846,11 @@ func (m *Machine) CheckServer(certs []*x509.Certificate, name string, now time.T
 // group: chain, NotAfter, CRL and the group in its OU, no name (a group
 // dial, <service>@<group>: BIND:org.group).
 func (m *Machine) CheckServerGroup(certs []*x509.Certificate, group string, now time.Time) (time.Time, error) {
-	if len(certs) != 2 {
-		return time.Time{}, errNoChain
+	leaf, issuer, err := presented(certs)
+	if err != nil {
+		return time.Time{}, err
 	}
-	id, err := m.ver.Check(certs[0], certs[1], orgid.Peer{Group: group}, now)
+	id, err := m.ver.Check(leaf, issuer, orgid.Peer{Group: group}, now)
 	return id.Until, err
 }
 

@@ -485,6 +485,7 @@ func (k Keeper) follow(ctx context.Context, follows *sync.WaitGroup, m *orgmachi
 		shipAudit(ctx, k.Mailbox, m, k.AnswerWait, cmp.Or(k.shipEvery, orgaudit.ShipEvery), k.Now, k.Logger)
 	}) // auditship.go
 	follows.Go(func() { followLog(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })                  // memberlog.go
+	follows.Go(func() { followHosted(ctx, k.Mailbox, m, k.FollowEvery, k.Logger) })               // hosted.go
 	follows.Go(func() { keepCheckpoint(ctx, k.Mailbox, m, k.Now, k.AnswerWait, true, k.Logger) }) // checkpoint.go
 	follows.Go(func() {
 		follow(ctx, k.Mailbox, orgpki.RootMailbox(org), k.FollowEvery, func(p []byte) error {
@@ -612,6 +613,13 @@ func (k Keeper) renew(ctx context.Context, move string) error {
 		rr = orgpki.NewMoveRequest(cur.Raw, curKey, csr, move)
 	}
 	a, err := exchange(ctx, k.Mailbox, m.OrgID(), orgpki.Request{ID: id, Renew: &rr}, k.AnswerWait, first)
+	if err != nil && a.Refused == "" && move == "" && ctx.Err() == nil { // the issuer does not answer: the relay's hosted signer, same key (hosted.go)
+		herr := k.renewHosted(ctx, cur, curKey)
+		if herr == nil {
+			return nil
+		}
+		err = fmt.Errorf("%w; the relay's hosted signer: %v", err, herr)
+	}
 	if a.Refused != "" {
 		_ = os.Remove(filepath.Join(m.Dir(), RenewKeyFile)) // refused: the next renewal is a new one
 	}
