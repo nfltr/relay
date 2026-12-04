@@ -21,16 +21,20 @@ import (
 	"crypto"
 	"crypto/ecdsa"
 	"crypto/ed25519"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 )
@@ -347,4 +351,53 @@ func (v *HostedVerifier) Check(leaf *x509.Certificate, now time.Time) (Checked, 
 // organisation's domain.
 func (v *HostedVerifier) inOrg(leaf *x509.Certificate) bool {
 	return !slices.ContainsFunc(leaf.URIs, func(u *url.URL) bool { return u.Scheme == "nfltr" && u.Host != Domain(v.orgID) })
+}
+
+// HostedRenew is the hosted signer's renewal of cur, a member's hosted
+// certificate, under the version h it holds (HostedIssuer.tla Renew,
+// HostedOnlyExtends): pub must be cur's key (no rekey: Fable #9), its
+// entry listed and not revoked, and the new certificate ends
+// HostedCertLife on, by h's end. delegate is h's delegate key.
+func HostedRenew(delegate ed25519.PrivateKey, h HeldDelegation, cur *x509.Certificate, pub ed25519.PublicKey, now time.Time) ([]byte, error) {
+	old, ok := cur.PublicKey.(ed25519.PublicKey)
+	if !ok || !old.Equal(pub) {
+		return nil, fmt.Errorf("%w: a hosted renewal keeps the key; a new key waits for the root's machine", ErrDelegation)
+	}
+	if !bytes.Equal(delegate.Public().(ed25519.PublicKey), h.Delegate) {
+		return nil, fmt.Errorf("%w: this delegate key is not version %d's", ErrDelegation, h.Number)
+	}
+	salt, err := base64.RawURLEncoding.DecodeString(uriID(cur, saltURIPath))
+	if err != nil || len(salt) != SaltLen {
+		return nil, fmt.Errorf("%w: %q carries no entry salt", ErrDelegation, cur.Subject.CommonName)
+	}
+	e := EntryHash(salt, cur.Subject.CommonName, old, cur.Subject.OrganizationalUnit) // cur's entry: listed, unrevoked
+	has := func(l [][]byte) bool { return slices.ContainsFunc(l, func(x []byte) bool { return bytes.Equal(x, e) }) }
+	if !has(h.Entries) || has(h.CRL) {
+		return nil, fmt.Errorf("%w: %q is not a listed, unrevoked member of version %d", ErrDelegation, cur.Subject.CommonName, h.Number)
+	}
+	if !now.Before(h.Until) { // DelegationEnds: past the end, nothing
+		return nil, fmt.Errorf("%w: the delegation ended", ErrDelegation)
+	}
+	return IssueHosted(delegate, h.OrgID, cur.Subject.CommonName, cur.Subject.OrganizationalUnit, pub, salt, cur.URIs, now, h.Until)
+}
+
+// IssueHosted is a hosted certificate of organisation orgID for name,
+// groups and pub carrying salt (and uris, the member's other URI SANs),
+// signed by delegate, from now for HostedCertLife, ending by until.
+func IssueHosted(delegate ed25519.PrivateKey, orgID, name string, groups []string, pub ed25519.PublicKey, salt []byte, uris []*url.URL, now, until time.Time) ([]byte, error) {
+	end := now.Add(HostedCertLife)
+	if until.Before(end) {
+		end = until
+	}
+	sn, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
+	if err != nil {
+		return nil, err
+	}
+	us := slices.DeleteFunc(slices.Clone(uris), func(u *url.URL) bool { return strings.HasPrefix(u.Path, saltURIPath) })
+	us = append(us, &url.URL{Scheme: "nfltr", Host: Domain(orgID), Path: SaltURI(salt)})
+	tmpl := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: name, OrganizationalUnit: slices.Clone(groups)},
+		NotBefore: now.Add(-time.Minute), NotAfter: end, URIs: us, KeyUsage: x509.KeyUsageDigitalSignature,
+		ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth}}
+	parent := &x509.Certificate{Subject: pkix.Name{CommonName: "nfltr hosted signer"}}
+	return x509.CreateCertificate(rand.Reader, tmpl, parent, pub, delegate)
 }
