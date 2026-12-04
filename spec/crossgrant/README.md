@@ -45,6 +45,9 @@ liveness config, every mutant, every witness, `-coverage 1`.
 | CRevokeBound | ... `MaxLife` (7 days) on whatever both the relays and the customer's issuer do | `no-life-cap` |
 | HeldCuts | seconds when delivered: no open session is one that a CRL, removal or checkpoint the agent holds refuses | `revoke-refuses-only` |
 | Recorded | no byte before the session's open record is durable | `flow-before-record`, `record-fail-open` |
+| DirectKeyOnly | a direct grant (one naming the engineer's key; no issuer in the path) admits only that key, not another machine of the same person | `direct-any-key` |
+| CapOnly | a direct grant's window is within the root's cap for its service (the approvers rule's `max`) | `direct-no-cap` |
+| HeldCuts, CRevokeCrlBound (direct) | a revoke of a direct grant by the root or its approver, carried machine to machine (`DeliverD`), cuts it when held; the customer's CRL listing its request (the hosted list) when not | `direct-revoke-ignored`, `direct-crl-ignored` |
 | SessionsEnd (liveness, `CrossGrantLive.cfg`, fair clock) | every session ends by the agent's timer, not the client | `expiry-refuses-only` |
 
 Witnesses (each must be violated): `WitnessFlowed`, `WitnessGroup` (a
@@ -52,13 +55,15 @@ session on a group grant), `WitnessScheduled` (a grant that starts after
 its signing), `WitnessRemovedCut`, `WitnessRevokedCut`,
 `WitnessHostileVendor` (a removed key's session past `CrlLife` under a
 hostile vendor issuer: the 7-day bound is the one that holds),
-`WitnessRefusedRecord`.
+`WitnessRefusedRecord`, `WitnessDirect` (a session on a direct grant),
+`WitnessDirectCut` (one cut by a direct revoke the CRL does not list).
 
-`CrossGrant.cfg` (one grant from seven kinds, each a mutant's target;
-the vendor removes one key; `CrlLife` 1, `CpLife` 2, `MaxLife` 2, 3
-ticks): 286,233 distinct states, about 20 s with two workers; all 19
-mutant lines caught; every witness reached; `-coverage 1` every action.
-`CrossGrantLive.cfg` uses the two honest grants only (118,438 states).
+`CrossGrant.cfg` (one grant from eleven kinds, each a mutant's target;
+the vendor removes one key; `CrlLife` 1, `CpLife` 2, `MaxLife` 2, `Cap`
+1 for s1 and 2 for s2, 3 ticks): 838,879 distinct states, about 55 s
+with two workers on a loaded Mac; all 23 mutant lines caught; every
+witness reached; `-coverage 1` every action. `CrossGrantLive.cfg` uses
+the two honest grants and the honest direct one (321,881 states).
 
 Why the customer's revocation needs no log entry: a grant lasts at most 7
 days from its signing (`MaxLife`, the agent's check), the checkpoint's
@@ -91,12 +96,13 @@ grant check, the audit record); the drift check holds them to this spec.
 
 | model | files |
 |---|---|
-| CrossGrant.tla | `client/orgid/crossgrant.go`, `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go`, `client/orggossip/orggossip.go` |
+| CrossGrant.tla | `client/orgid/crossgrant.go`, `client/orgid/direct.go`, `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go`, `client/orggossip/orggossip.go` |
 | TraceCrossGrant.tla | `client/orgid/crossgrant.go` (`CheckCrossGrant`, `xgFacts`), `client/orgid/trace_on.go`, `client/orgid/trace.go` (`xgTrace`) |
 
 | action | code |
 |---|---|
-| `Open` | `client/orgid/crossgrant.go` `CheckCrossGrant` (from `AdmitClient`: four certificates) |
+| `Open` | `client/orgid/crossgrant.go` `CheckCrossGrant` (from `AdmitClient`: four certificates); a direct grant's key, cap and revokes: `client/orgid/direct.go` `checkDirect` |
+| `DeliverD` | `client/orgid/direct.go` `TakeGrantRevoke`, `Identity.TakeRevokes` (the head exchange's revokes: `client/orggossip/orggossip.go`) |
 | `Flow`, `RecordFails` | `client/agent/org.go` `orgServerConfig` (the open record in the handshake, refused when not written: `spec/AuditLog.tla` `FailOpen`) |
 | `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip/orggossip.go` (`crossOrg`, `ServeVendor`), `client/orgid/crossgrant.go` (`TakeVendor`, only for an organisation a customer-signed grant named). The vendor's CRL mailbox is phase 2 step 3. |
 | `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until) |

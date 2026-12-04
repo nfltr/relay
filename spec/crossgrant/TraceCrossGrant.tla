@@ -10,7 +10,10 @@
 (*         groups, opening one of svcs at t; the customer's CRL (next      *)
 (*         cnext, listing the grant: crev), the vendor's CRL (vnext,       *)
 (*         listing the key: vrev) and checkpoint (fresh until vcp): ok,    *)
-(*         and the session's end u (CrossGrant.tla Open; Tick's timer).    *)
+(*         and the session's end u (CrossGrant.tla Open; Tick's timer);    *)
+(*         a direct grant's (direct) also whether its key is the session's *)
+(*         (dkey), its window within the root's cap (dcap) and a revoke of *)
+(*         it by the root or its approver is held (drev).                  *)
 (* Times are Unix seconds. Each admission must be one CrossGrant.tla's     *)
 (* Open allows on those facts; a wrong one is reported by the property of  *)
 (* the model mutant that names it, any other by Conforms. TraceDone is     *)
@@ -32,6 +35,14 @@ Init == l = 1 /\ bad = {}
 E == Log[l]
 Set(sq) == {sq[i] : i \in DOMAIN sq}
 
+\* A direct grant's line (CrossGrant.tla with a key): the key it names is
+\* the session's (dkey), its window within the root's cap (dcap), and no
+\* revoke of it by the root or its approver held (drev).
+DirectBad ==
+    (IF E.dkey THEN {} ELSE {"direct-any-key"})
+    \cup (IF E.dcap THEN {} ELSE {"direct-no-cap"})
+    \cup (IF ~E.drev THEN {} ELSE {"direct-revoke-ignored"})
+
 OpenBad ==
     IF ~E.ok THEN {}
     ELSE (IF E.by = "root" \/ E.by \in Set(E.ap) THEN {} ELSE {"approver-any-service"})
@@ -46,6 +57,7 @@ OpenBad ==
          \cup (IF E.t < E.vnext THEN {} ELSE {"vcrl-no-lapse"})
          \cup (IF E.t < E.vcp THEN {} ELSE {"vcp-no-lapse"})
          \cup (IF E.u <= E.until /\ E.u <= E.cnext /\ E.u <= E.vnext /\ E.u <= E.vcp THEN {} ELSE {"expiry-refuses-only"})
+         \cup (IF "direct" \in DOMAIN E /\ E.direct THEN DirectBad ELSE {})
 
 Next ==
     /\ l <= Len(Log) /\ l' = l + 1
@@ -60,6 +72,8 @@ CRevokeBound == None({"no-life-cap"})
 CRevokeCrlBound == None({"stale-ccrl"})
 VRemoveBound == None({"vremove-ignored", "vcp-no-lapse"})
 VRemoveCrlBound == None({"vcrl-no-lapse"})
-HeldCuts == None({"expiry-refuses-only"})
+HeldCuts == None({"expiry-refuses-only", "direct-revoke-ignored"})
+DirectKeyOnly == None({"direct-any-key"})
+CapOnly == None({"direct-no-cap"})
 TraceDone == l <= Len(Log)
 =============================================================================
