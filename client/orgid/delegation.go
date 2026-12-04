@@ -30,7 +30,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
@@ -105,7 +104,7 @@ func EntryHash(salt []byte, name string, pub ed25519.PublicKey, groups []string)
 	h := sha256.New()
 	h.Write([]byte(entryPrefix))
 	field := func(b []byte) {
-		_ = binary.Write(h, binary.BigEndian, uint32(len(b)))
+		_ = binary.Write(h, binary.BigEndian, uint32(len(b))) // #nosec G115 -- a salt, name, key or group: far below 4 GiB
 		h.Write(b)
 	}
 	field(salt)
@@ -113,7 +112,7 @@ func EntryHash(salt []byte, name string, pub ed25519.PublicKey, groups []string)
 	field(pub)
 	g := slices.Clone(groups)
 	slices.Sort(g)
-	_ = binary.Write(h, binary.BigEndian, uint32(len(g)))
+	_ = binary.Write(h, binary.BigEndian, uint32(len(g))) // #nosec G115 -- a certificate's groups: far below 4 G
 	for _, x := range g {
 		field([]byte(x))
 	}
@@ -243,7 +242,7 @@ func NewHostedVerifier(root *x509.Certificate, path string) (*HostedVerifier, er
 		return nil, err
 	}
 	v := &HostedVerifier{root: root, orgID: orgID, path: path}
-	b, err := os.ReadFile(path)
+	b, err := os.ReadFile(path) // #nosec G304 -- the caller's own state file
 	if errors.Is(err, os.ErrNotExist) {
 		return v, nil
 	}
@@ -279,7 +278,7 @@ func (v *HostedVerifier) Take(sd SignedDelegation) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if err := writeFileAtomic(v.path, b); err != nil {
+	if err := writeFile(v.path, b); err != nil {
 		return false, err
 	}
 	v.held = &h // only after the write
@@ -348,26 +347,4 @@ func (v *HostedVerifier) Check(leaf *x509.Certificate, now time.Time) (Checked, 
 // organisation's domain.
 func (v *HostedVerifier) inOrg(leaf *x509.Certificate) bool {
 	return !slices.ContainsFunc(leaf.URIs, func(u *url.URL) bool { return u.Scheme == "nfltr" && u.Host != Domain(v.orgID) })
-}
-
-// writeFileAtomic writes b to path (0600) through a rename.
-func writeFileAtomic(path string, b []byte) error {
-	f, err := os.CreateTemp(filepath.Dir(path), ".delegation-*")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer os.Remove(tmp)
-	if _, err := f.Write(b); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		f.Close()
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	return os.Rename(tmp, path)
 }
