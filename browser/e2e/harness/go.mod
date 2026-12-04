@@ -3,8 +3,8 @@ module github.com/nfltr/relay/browser/e2e/harness
 go 1.27.2
 
 require (
-	github.com/nfltr/relay-core v0.14.7-0.20261116092351-68fd813d135f
-	github.com/nfltr/relay/client v0.22.2
+	github.com/nfltr/relay-core v0.20.16
+	github.com/nfltr/relay/client v0.32.1
 	github.com/nfltr/relay/proto v0.23.5
 	github.com/spf13/viper v1.21.0
 )
@@ -12,6 +12,7 @@ require (
 require (
 	github.com/beorn7/perks v1.0.1 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/coreos/go-systemd/v22 v22.7.0 // indirect
 	github.com/flynn/noise v1.1.0 // indirect
 	github.com/fsnotify/fsnotify v1.9.0 // indirect
 	github.com/go-viper/mapstructure/v2 v2.4.0 // indirect
@@ -44,6 +45,7 @@ require (
 	github.com/pion/transport/v5 v5.1.1 // indirect
 	github.com/pion/turn/v5 v5.1.2 // indirect
 	github.com/pion/webrtc/v4 v4.2.22 // indirect
+	github.com/pires/go-proxyproto v0.16.0 // indirect
 	github.com/prometheus/client_golang v1.23.2 // indirect
 	github.com/prometheus/client_model v0.6.2 // indirect
 	github.com/prometheus/common v0.66.1 // indirect
