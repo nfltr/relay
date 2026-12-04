@@ -151,6 +151,7 @@ type Issuer struct {
 	sink       Sink
 	move       MovePolicy // nil: no move without a rebind token
 	mlog       *memberLog // the member log it sequences (memberlog.go); nil: none (before the member log)
+	hosted     bool       // each leaf carries its entry salt (hosted.go)
 }
 
 // MovePolicy admits moving name to the relay machine id: nil when id is
@@ -928,6 +929,9 @@ func (i *Issuer) issueEntry(act, name string, groups []string, machineID string,
 	t, err := machineTemplate(i.orgID, name, groups, machineID, dev, i.cert, now)
 	if err != nil {
 		return nil, err
+	}
+	if u := i.saltURI(name, pub); u != nil {
+		t.URIs = append(t.URIs, u)
 	}
 	der, err := x509.CreateCertificate(rand.Reader, t, i.cert, pub, i.key)
 	if err != nil {

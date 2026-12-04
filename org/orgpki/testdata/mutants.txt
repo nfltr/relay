@@ -244,3 +244,6 @@ hosted-rekey-old-key | ../../client/orgid/delegation.go | 	if !ok || !old.Equal(
 renew-ignores-crl | ../../client/orgid/delegation.go | 	if !has(h.Entries) || has(h.CRL) { | 	if !has(h.Entries) { | TestHostedMutantRenewIgnoresCRL
 no-delegation-expiry | ../../client/orgid/delegation.go | 	if !now.Before(h.Until) { // DelegationEnds: past the end, nothing | 	if false { | TestHostedMutantNoDelegationExpiry
 no-delegation-expiry | ../../client/orgid/delegation.go | 	if until.Before(end) { | 	if false { | TestHostedMutantNoDelegationExpiry
+# The hosted issuer's root side (hosted.go): a revoked name's entry goes to the CRL, never the entries; only a hosted organisation's leaves carry a salt.
+hosted-revoked-listed | hosted.go | 		if n.revoked { | 		if false { | TestHostedDelegationFromTheIssuer
+salt-not-opted-in | hosted.go | 	if !i.hosted || !ok { | 	if !ok { | TestHostedDelegationFromTheIssuer
