@@ -5,7 +5,7 @@ go 1.27.2
 require (
 	github.com/nfltr/relay-core v0.20.16
 	github.com/nfltr/relay/client v0.32.1
-	github.com/nfltr/relay/proto v0.23.5
+	github.com/nfltr/relay/proto v0.23.6
 	github.com/spf13/viper v1.21.0
 )
 
