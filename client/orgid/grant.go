@@ -402,6 +402,14 @@ func admitClient(ver *Verifier, rules *Rules, certs []*x509.Certificate, self Ch
 		}
 		return until, "grant " + g.Request + " by " + g.By + " for " + g.VOrg + " (" + g.VID + ")", nil
 	}
+	if len(certs) == 1 { // a hosted member's leaf alone (chain.go): the rules of the delegation it is checked against
+		id, err := ver.Check(certs[0], nil, Peer{}, now)
+		if err != nil {
+			return time.Time{}, "", err
+		}
+		until, rule, err := ver.hostedRules().admit(id, self, services, ver.Root(), now)
+		return until, "rule " + rule.Who + " " + rule.Where + " " + rule.Service, err
+	}
 	if len(certs) != 2 && len(certs) != 3 {
 		return time.Time{}, "", errNoChain
 	}

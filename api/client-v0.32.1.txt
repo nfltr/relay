@@ -7,7 +7,15 @@ Compatible changes:
 - ./mailboxclient.Client.PutOrgHostedVersion: added
 - ./orgid.(*Identity).CrossHeld: added
 - ./orgid.(*Verifier).Foreign: added
+- ./orgid.(*Verifier).HostedSigned: added
+- ./orgid.(*Verifier).TakeDelegation: added
+- ./orgid.(*Verifier).UseHosted: added
+- ./orgid.Chain: added
 - ./orgid.CrossHeld: added
+- ./orgid.DelegationBlock: added
+- ./orgid.Hosted: added
+- ./orgid.HostedSignerName: added
 - ./orgid.HostedVerifier: added
 - ./orgid.NewHostedVerifier: added
+- ./orgid.ParseChain: added
 - package github.com/nfltr/relay/client/orghosted: added

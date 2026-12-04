@@ -283,7 +283,7 @@ func issueHosted(t *testing.T, delegate ed25519.PrivateKey, orgID, name string, 
 		us = append(us, &url.URL{Scheme: "nfltr", Host: orghosted.Domain(orgID), Path: orghosted.AppURIPath + n.App})
 	}
 	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: name, OrganizationalUnit: groups},
-		NotBefore: now.Add(-time.Minute), NotAfter: end, URIs: us}
+		DNSNames: []string{name + "." + orghosted.Domain(orgID)}, NotBefore: now.Add(-time.Minute), NotAfter: end, URIs: us}
 	if n.Person != "" {
 		tmpl.EmailAddresses = []string{n.Person}
 	}
