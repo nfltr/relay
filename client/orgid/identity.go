@@ -32,8 +32,10 @@ const (
 	// CheckpointFile: the newest checkpoint of the member log taken
 	// (Verifier.TakeCheckpoint).
 	CheckpointFile = "checkpoint"
-	StatusFile     = "status.json" // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
-	LogFile        = "log.jsonl"   // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
+	StatusFile     = "status.json"   // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
+	GrantsFile     = "grants.jsonl"  // direct grants to this machine's key, an approver's SignedAct a line (TakeDirectGrant), 0600
+	RevokesFile    = "revokes.jsonl" // revokes of direct grants taken (TakeRevokes), a SignedAct a line, 0600
+	LogFile        = "log.jsonl"     // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
 )
 
 // Dir is the machine directory under nfltr's config directory.
@@ -169,8 +171,15 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	revokes, err := readOptional(filepath.Join(m.dir, RevokesFile))
+	if err != nil {
+		return false, err
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	for _, l := range bytes.Split(revokes, []byte("\n")) {
+		_, _ = m.ver.takeGrantRevoke(l) // a line not a revoke is skipped
+	}
 	newLog, logErr := TakeLogFile(m.ver, logFile, m.logFile) // refused: the verifier admits no one (TakeLog), the rest is still taken
 	m.logFile = logFile
 	// The root's CRL of issuers, before the CRL: a refused one (a replay,

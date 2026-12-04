@@ -1314,7 +1314,7 @@ revocation, removal and the record before the first byte are state:
 `spec/crossgrant/CrossGrant.tla`. Not modelled here: the vendor's
 delegated admins and checkpoints (`rootheld.pv`, `MemberLog.tla`).
 
-### approvedirect.pv: an approver-signed grant that needs no issuer (design)
+### approvedirect.pv: an approver-signed grant that needs no issuer
 
 An approver's machine key signs the grant. No issuer is on the path. The
 grant names the requester's organisation (its root's id), the
@@ -1337,9 +1337,14 @@ member named for nothing, signs anything.
 | 4 | the engineer's session secret is never the attacker's | - |
 | 5-6 | witnesses: the vendor's engineer, a home member admitted | - |
 
-Time, revocation (by the root, by the grant's approver, of an approver, of
-a member) and the hosted signer's stamped list are state, checked by a TLA+ model kept with the closed
-relay server. Bindings come with the code.
+Time, revocation (by the root, by the grant's approver, sent directly or
+on the hosted signer's stamped list, of an approver, of a member) and the
+root's per-service cap are state, checked by a TLA+ model kept with the
+closed relay server. The code: `client/orgid/direct.go` (an approval
+naming the requester's `key` is admitted with no issuer; the requester's
+own key signs its carrier), `client/orglog` (the approvers entry's
+`max_s`), `org/orgpki/grant.go` (the list's fallback); one Go test per
+mutant in `client/orgid/direct_test.go` and `org/orgpki/direct_test.go`.
 
 ## Code map
 
@@ -1356,6 +1361,7 @@ relay server. Bindings come with the code.
 | svc_access.pv | client/agent/svc_access_bindings_test.go |
 | svc_access.pv | client/orgaudit/orgaudit.go |
 | svc_access.pv | client/orgaudit/svc_access_bindings_test.go |
+| approvedirect.pv | client/orgid/direct.go, client/orgid/direct_test.go, org/orgpki/direct_test.go |
 | direct_once.pv | client/agent/direct_nf1.go |
 | direct_once.pv | client/agent/direct_client.go |
 | direct_once.pv | client/agent/direct_once_bindings_test.go |
