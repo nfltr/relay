@@ -30,10 +30,10 @@ github.com/nfltr/link/peerlink/quiclink v0.10.4 h1:Nu9P22HKSFSLSZLhqz/Fq34gShFjm
 github.com/nfltr/link/peerlink/quiclink v0.10.4/go.mod h1:5o920i94+mbs+3irMA7KnaMNIfz7ZFeqgG/Mb+AB5MM=
 github.com/nfltr/quic-go v0.63.1-nfltr.11 h1:ODa52zros4c+8jP1Dvo55lii78lspVV2XUaoEyQMK7E=
 github.com/nfltr/quic-go v0.63.1-nfltr.11/go.mod h1:aCcZDnvYqlhb79qzzyvg5+pkAVu3JCsGDEKOoYKqnTk=
-github.com/nfltr/relay/client v0.32.1 h1:U6mh3c3XioHLDODaEv3i+tjGM5n+iREGMsD+hScDyqA=
-github.com/nfltr/relay/client v0.32.1/go.mod h1:ZlbFI/uTVCRSHqG/XB2w+Ho9Q7h5gMVBd7gVhnd+eg0=
-github.com/nfltr/relay/proto v0.23.5 h1:85nJ+oF+PcAnnU5q+JLkUCcU6wI69wAORN9RG7hhkpE=
-github.com/nfltr/relay/proto v0.23.5/go.mod h1:YD9Nd3k98v+QZ8rewEoVEzDftuHyBVNrkN5MeaJPXz0=
+github.com/nfltr/relay/client v0.33.0 h1:7v57ZVWM9EfWurYYc0yTNWXDGBN7yED+wJhlzgXjiBM=
+github.com/nfltr/relay/client v0.33.0/go.mod h1:U8vawxpl+N2//lgB+6/YUSnvnj4NhChzIHA3ZMCarFQ=
+github.com/nfltr/relay/proto v0.23.6 h1:OIuUK5UdwD38Ioj2aNk84aUXv5CfaMJS6eaT1trMTVA=
+github.com/nfltr/relay/proto v0.23.6/go.mod h1:YD9Nd3k98v+QZ8rewEoVEzDftuHyBVNrkN5MeaJPXz0=
 github.com/stripe/krl v0.0.0-20250403164848-fcf8101b2f53 h1:+t8tvRqwYsJyN2t9/ZA0D96X9RfN/iFA+uSMX0mOdsA=
 github.com/stripe/krl v0.0.0-20250403164848-fcf8101b2f53/go.mod h1:O9y/I0HmAEvcQpoIHFDetkNJBBJr4UN/zjL5qvJjAfU=
 go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
