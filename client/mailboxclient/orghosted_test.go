@@ -29,7 +29,7 @@ func TestOrgHostedDelegateAndRenew(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(orghosted.Key{Delegate: key})
 		case "POST /api/v1/org-hosted/o-1/renew":
 			var q orghosted.Cert
-			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Chain) != 1 {
+			if json.NewDecoder(r.Body).Decode(&q) != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
@@ -44,14 +44,14 @@ func TestOrgHostedDelegateAndRenew(t *testing.T) {
 	if k, err := c.OrgHostedDelegate(ctx, "o-1"); err != nil || !bytes.Equal(k, key) {
 		t.Fatalf("delegate: %x %v", k, err)
 	}
-	if got, err := c.OrgHostedRenew(ctx, "o-1", []byte("cur"), [][]byte{[]byte("iss")}); err != nil || string(got) != "new-cur" {
+	if got, err := c.OrgHostedRenew(ctx, "o-1", []byte("cur")); err != nil || string(got) != "new-cur" {
 		t.Fatalf("renew: %q %v", got, err)
 	}
 	key = key[:5]
 	if _, err := c.OrgHostedDelegate(ctx, "o-1"); err == nil {
 		t.Fatal("a short key was taken")
 	}
-	if _, err := c.OrgHostedRenew(ctx, "o-2", []byte("cur"), nil); err == nil {
+	if _, err := c.OrgHostedRenew(ctx, "o-2", []byte("cur")); err == nil {
 		t.Fatal("a 404 was no error")
 	}
 }

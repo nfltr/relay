@@ -449,13 +449,9 @@ func Path(orgID, op string) string {
 const MaxBody = 10 << 20
 
 // Key is the delegate key answer; Cert a renewal's question and answer: a
-// certificate (DER) and, in a question, the intermediates (DER) that chain
-// it to the root when the hosted signer did not sign it (the
-// organisation's issuer).
+// certificate (DER). The question needs no chain: the renewal copies only
+// what the certificate's entry pins.
 type (
 	Key  struct{ Delegate []byte }
-	Cert struct {
-		Cert  []byte
-		Chain [][]byte `json:",omitempty"`
-	}
+	Cert struct{ Cert []byte }
 )
