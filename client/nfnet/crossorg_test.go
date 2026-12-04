@@ -15,8 +15,8 @@ import (
 // A dial to the machine and service a customer's grant names carries the
 // customer's organisation id in the open (pb.TCPData.Org), so the relay
 // resolves the name in the customer's account; every other dial of the
-// same machine carries none and stays in its own account (relay-server
-// spec/Reach.tla CrossDialNamesOrg, mutant xorg-bare-name).
+// same machine carries none and stays in its own account (the relay
+// model Reach.tla CrossDialNamesOrg, mutant xorg-bare-name).
 func TestCrossDialCarriesTheOrganisationOfTheHeldGrant(t *testing.T) {
 	r := newDataRelay(t, true)
 	cust, vend := r.org.o, newTestOrg(t)

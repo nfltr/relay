@@ -29,8 +29,7 @@ import (
 // when its certificate chains through an unrevoked issuer to the root the
 // organisation id names, bears the name dialled and is on no fresh CRL.
 // The member log is not asked: it lists every machine and person of the
-// customer, and the relay gives it to no other account (relay-server
-// docs/decisions/cross-account-org-reach-2026-12-03.md, choice 3). What
+// customer, and the relay gives it to no other account. What
 // the log adds inside an organisation, a stolen issuer key's unlogged
 // certificate refused, the vendor does not have of its customer.
 func (v *Verifier) Foreign() {

@@ -30,7 +30,7 @@ const MaxCrossRequests = 16
 
 // MaxCrossRequestsPerOrg bounds the open requests of one other
 // organisation, so that one vendor cannot fill MaxCrossRequests against
-// the others (relay-server spec/Reach.tla RequestsBoundedPerOrg; the
+// the others (the relay model Reach.tla RequestsBoundedPerOrg; the
 // relay bounds the requests the issuer has not yet read, the issuer those
 // no approver has answered).
 const MaxCrossRequestsPerOrg = 2

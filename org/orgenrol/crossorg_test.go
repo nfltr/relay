@@ -83,8 +83,7 @@ func answersIn(t *testing.T, f *fleet, box string) []orgpki.Answer {
 // Another organisation's request is answered in that organisation's own
 // answers mailbox, a refusal too, and never in the members' shared one:
 // opened to other accounts, the shared broadcast would show every vendor
-// every answer (relay-server
-// docs/decisions/cross-account-org-reach-2026-12-03.md, choice 2).
+// every answer.
 func TestCrossRequestIsAnsweredInTheVendorsOwnMailbox(t *testing.T) {
 	f := newFleet(t)
 	v, w := newVendorOrg(t, f.clk.Now()), newVendorOrg(t, f.clk.Now())

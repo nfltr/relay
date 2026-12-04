@@ -146,8 +146,7 @@ passkey-no-sig | passkey.go | 	if !ecdsa.VerifyASN1(k.Pub, sum[:], p.Sig) { | 	i
 rules-warn-never | policy.go | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesWarnAge { | 	if r.held == nil || r.warned || now.Sub(r.held.at) < RulesLife { | TestRulesStaleWarnsOnce
 rules-warn-again | policy.go | 	r.warned = true | 	r.warned = false | TestRulesStaleWarnsOnce
 rules-stale-unnamed | policy.go | 		return time.Time{}, Rule{}, fmt.Errorf("%s (status of %s, its rules ended at %s)", RulesStale, pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | 		return time.Time{}, Rule{}, fmt.Errorf("lapsed (status of %s, its rules ended at %s)", pol.at.Format(time.RFC3339), pol.until.Format(time.RFC3339)) | TestAccessRulesLifeUnderClockSkew
-# A vendor's machine and its customer's organisation (crossdial.go;
-# relay-server docs/decisions/cross-account-org-reach-2026-12-03.md): only a
+# A vendor's machine and its customer's organisation (crossdial.go): only a
 # verifier made Foreign checks without the member log, and only the
 # customer's issuer's grants are held.
 xorg-foreign-every-verifier | verify.go | 	if !v.foreign { // another organisation's machine: its log is not this machine's to read (Foreign) | 	if false { | TestForeignVerifierChecksWithoutTheMemberLog

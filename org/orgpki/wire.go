@@ -34,7 +34,7 @@ func AnswersMailbox(orgID string) string { return "org." + orgID + ".answers" }
 // another organisation, vendorID (its o-... id): a broadcast of its own
 // for each one, which the relay gives to that organisation's account and
 // to orgID's members only, so no vendor reads another's answers
-// (relay-server spec/Reach.tla XMemberOp; AnswersMailbox stays the
+// (the relay model Reach.tla XMemberOp; AnswersMailbox stays the
 // members'). It carries the answer to each request and, once an approver
 // signed, the grant and the issuer's certificate (Answer.Cert, Issuer):
 // the vendor's machine reads its grant here, never in the organisation's

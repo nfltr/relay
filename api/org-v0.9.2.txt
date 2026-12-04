@@ -1,0 +1,12 @@
+Incompatible changes:
+- ./orgpki.GrantAnswer: old is comparable, new is not
+Compatible changes:
+- ./orgenrol.CrossDenied: added
+- ./orgenrol.CrossGrants: added
+- ./orgenrol.SendCrossGrant: added
+- ./orgpki.GrantAnswer.Cert: added
+- ./orgpki.GrantAnswer.Denied: added
+- ./orgpki.GrantAnswer.VID: added
+- ./orgpki.MaxCrossRequestsPerOrg: added
+- ./orgpki.OrgSenderPrefix: added
+- ./orgpki.VendorAnswersMailbox: added

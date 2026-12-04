@@ -159,7 +159,7 @@ func crossWhere(t Target) string {
 // the customer's whose grant this machine holds for the machine and
 // service t names (orgid.Identity.CrossFor), so the relay resolves the
 // name in that organisation's account; "" for every other dial, which
-// stays in this machine's own account (relay-server spec/Reach.tla
+// stays in this machine's own account (the relay model Reach.tla
 // CrossDialNamesOrg: a bare name is never another account's).
 func crossOrgOf(org *orgid.Identity, t Target) string {
 	where := crossWhere(t)

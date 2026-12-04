@@ -21,8 +21,7 @@ import (
 // first use (RFC 4251 4.1). A rotated root is refused: its key no longer
 // hashes to the id. The verifier is made from the root and the issuer's
 // CRL, the two things the relay gives an account that is not the
-// organisation's, and never reads its member log (orgid.Verifier.Foreign;
-// relay-server docs/decisions/cross-account-org-reach-2026-12-03.md).
+// organisation's, and never reads its member log (orgid.Verifier.Foreign).
 func TrustOrg(ctx context.Context, mb Mailbox, orgID string, wait time.Duration, now func() time.Time) (*orgid.Verifier, error) {
 	data, err := latest(ctx, member(mb), orgpki.RootMailbox(orgID), min(pollWait, wait))
 	if err == nil && data == nil {
