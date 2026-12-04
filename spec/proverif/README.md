@@ -1314,6 +1314,33 @@ revocation, removal and the record before the first byte are state:
 `spec/crossgrant/CrossGrant.tla`. Not modelled here: the vendor's
 delegated admins and checkpoints (`rootheld.pv`, `MemberLog.tla`).
 
+### approvedirect.pv: an approver-signed grant that needs no issuer (design)
+
+An approver's machine key signs the grant. No issuer is on the path. The
+grant names the requester's organisation (its root's id), the
+requester's machine key, the service and the window. The serving machine
+checks three things:
+
+- the signer against the root's approvers rule for exactly that service;
+- the session's key against the grant's key;
+- a member entry for that key under the root the grant names.
+
+The attacker owns the relay and the hosted signer's key (relay-server
+`spec/HostedIssuer/`), runs an organisation of its own, and carol, a
+member named for nothing, signs anything.
+
+| # | query | mutants that break it |
+|---|---|---|
+| 1 | admission only on a grant a key the root names for that service signed, every field (organisation, key, service, nb, until) as admitted | `unlisted-approver`, `hosted-grants` (the hosted signer's key signs one), `relay-extends` (an `until` carried beside the grant), `other-requester` (a grant replayed by another key) |
+| 2 | the vendor engineer's key, admitted, opened that service itself | `no-session-proof` |
+| 3 | on a grant naming the vendor, only a key the vendor's root listed | `org-unbound` |
+| 4 | the engineer's session secret is never the attacker's | - |
+| 5-6 | witnesses: the vendor's engineer, a home member admitted | - |
+
+Time, revocation (by the root, by the grant's approver, of an approver, of
+a member) and the hosted signer's stamped list are state: relay-server
+`spec/ApproveDirect/ApproveDirect.tla`. Bindings come with the code.
+
 ## Code map
 
 | model | code |

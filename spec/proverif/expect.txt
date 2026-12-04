@@ -399,3 +399,17 @@ crossgrant svc-unbound FTTTFF
 crossgrant vorg-unpinned TFFTFF
 crossgrant vissuer-member TFFTFF
 crossgrant who-unbound TFTTFF
+#
+# approvedirect (a design, no code yet): an approver-signed grant that
+# needs no issuer; the attacker owns the relay, the hosted signer's key and
+# an organisation of its own. 1 admission only on a grant a key the root
+# names for that service signed, every field; 2 the admitted key's holder
+# opened it; 3 on a grant naming the vendor, only a key its root listed;
+# 4 the engineer's session secret stays secret; 5-6 witnesses.
+approvedirect - TTTTFF
+approvedirect unlisted-approver FTTTFF
+approvedirect hosted-grants FTTTFF
+approvedirect relay-extends FTTTFF
+approvedirect other-requester FTTTFF
+approvedirect no-session-proof TFTTFF
+approvedirect org-unbound TTFTFF

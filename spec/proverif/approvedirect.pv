@@ -1,0 +1,120 @@
+(* Copyright 2026 nfltr
+   SPDX-License-Identifier: Apache-2.0
+
+   approvedirect.pv: an approver-signed grant that needs no issuer (a
+   design, no code yet). Time, revocation and the hosted signer's stamped
+   list are state: relay-server spec/ApproveDirect/ApproveDirect.tla.
+   spec/proverif/README.md.
+
+   The attacker owns the relay and the hosted signer's host: the hosted
+   signer's key kh is public, so it signs any grant, rule or member entry
+   under it; it carries, drops and replays every grant and session message.
+   It runs an organisation of its own (root kxr, public, key kX). Honest:
+   the serving organisation's root kr; alice (kA), whom the root's
+   approvers rule names for sv1 and who signs what her prompt shows (any
+   organisation, requester key and window, for sv1); carol (kC), named for
+   nothing, who signs anything; the vendor's root kvr and its engineer's
+   machine kV; a home member's machine kM; the serving machine.
+
+   - An organisation's id is its root's: orgid(pk(root)).
+   - The approvers rule: (lApprover, s, approver key), signed by the root.
+   - The grant: (lGrant, org, requester key, s, nb, until), signed by the
+     approver's key. No issuer signs anything.
+   - The machine: inside the session the client proves its key over the
+     machine's challenge and the service; the machine takes the grant
+     under an approver key the root's rule names for exactly that service,
+     for exactly the session's key, and a member entry for that key under
+     the root whose id the grant names. *)
+
+free c: channel.
+
+type skey.
+fun pk(skey): bitstring.
+fun orgid(bitstring): bitstring.
+fun sign(bitstring, skey): bitstring.
+reduc forall m: bitstring, s: skey; checksign(sign(m, s), pk(s)) = m.
+reduc forall m: bitstring, s: skey; getmsg(sign(m, s)) = m.
+fun aenc(bitstring, bitstring): bitstring.
+reduc forall m: bitstring, s: skey; adec(aenc(m, pk(s)), s) = m.
+
+const lMember, lApprover, lGrant, lSess: bitstring.
+const sv1, sv2: bitstring.
+
+free kr, kA, kC, kvr, kV, kM: skey [private].
+free kh: skey.                        (* the hosted signer's key: the attacker's *)
+free kxr, kX: skey.                   (* the attacker's own organisation *)
+
+event Granted(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring). (* approver key, org, requester key, s, nb, until: a named approver signed it *)
+event Member(bitstring, bitstring).                                   (* org, key: that org's root listed it *)
+event Opened(bitstring, bitstring).                                   (* key, service: its holder opened *)
+event Admitted(bitstring, bitstring, bitstring, bitstring, bitstring, bitstring).
+event SessKey(bitstring, bitstring).
+
+(* A machine opens s: proves its key over the machine's challenge. *)
+let Client(k: skey) =
+  !(in(c, (ch: bitstring, s: bitstring));
+    event Opened(pk(k), s);
+    out(c, sign((lSess, ch, s), k));
+    in(c, x: bitstring); let sk = adec(x, k) in 0).
+
+(* alice signs what her prompt shows, for sv1, the service she approves. *)
+let AliceGrants =
+  !(in(c, (o: bitstring, k: bitstring, nb: bitstring, u: bitstring));
+    event Granted(pk(kA), o, k, sv1, nb, u);
+    out(c, sign((lGrant, o, k, sv1, nb, u), kA))).
+(* carol is named for nothing: what she signs is no grant. *)
+let CarolSigns =
+  !(in(c, (o: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring));
+    out(c, sign((lGrant, o, k, s, nb, u), kC))).
+
+(* The serving machine. ak: the grant's signer; pol: the root's approvers
+   rule; rk: the requester's root; mem: its member entry; uc: the until
+   the relay carries next to the grant. *)
+let Admit(s: bitstring, pkp: bitstring, ak: bitstring, gm: bitstring, rk: bitstring, mem: bitstring, uc: bitstring) =
+  let (=lGrant, o: bitstring, gk: bitstring, =s, nb: bitstring, u0: bitstring) = gm in
+  let u = u0 in                                                           (* NOT:relay-extends *)
+  (* ONLY:relay-extends *) let u = uc in
+  if gk = pkp then                                                        (* NOT:other-requester *)
+  let (=lMember, =pkp) = checksign(mem, rk) in
+  if orgid(rk) = o then                                                   (* NOT:org-unbound *)
+  new sk: bitstring;
+  event Admitted(ak, o, pkp, s, nb, u);
+  event SessKey(pkp, sk);
+  out(c, aenc(sk, pkp)).
+
+let Machine =
+  !(new ch: bitstring; out(c, ch);
+    in(c, (s: bitstring, pkp: bitstring, pf: bitstring, gr: bitstring, ak: bitstring,
+           pol: bitstring, rk: bitstring, mem: bitstring, uc: bitstring));
+    if checksign(pf, pkp) = (lSess, ch, s) then                             (* NOT:no-session-proof *)
+    (
+      let (=lApprover, =s, =ak) = checksign(pol, pk(kr)) in                 (* NOT:unlisted-approver *)
+      Admit(s, pkp, ak, checksign(gr, ak), rk, mem, uc)
+    (* ONLY:hosted-grants *) | Admit(s, pkp, pk(kh), checksign(gr, pk(kh)), rk, mem, uc)
+    )).
+
+(* 1. admission only on a grant a key the root names for exactly that
+   service signed, for that requester key, organisation and window:
+   neither the relay nor the hosted signer mints, widens or extends one *)
+query a: bitstring, o: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring;
+  event(Admitted(a, o, k, s, nb, u)) ==> event(Granted(a, o, k, s, nb, u)).
+(* 2. the admitted key's holder opened that service: no replay of a grant
+   by another requester (the attacker's own keys open what they like) *)
+query a: bitstring, o: bitstring, s: bitstring, nb: bitstring, u: bitstring;
+  event(Admitted(a, o, pk(kV), s, nb, u)) ==> event(Opened(pk(kV), s)).
+(* 3. cross-org: on a grant naming the vendor, only a key the vendor's root
+   listed *)
+query a: bitstring, k: bitstring, s: bitstring, nb: bitstring, u: bitstring;
+  event(Admitted(a, orgid(pk(kvr)), k, s, nb, u)) ==> event(Member(orgid(pk(kvr)), k)).
+(* 4. secrecy: the engineer's session secret is never the attacker's *)
+query x: bitstring; event(SessKey(pk(kV), x)) && attacker(x).
+(* 5-6. witnesses: the vendor's engineer and a home member admitted (read false) *)
+query nb: bitstring, u: bitstring; event(Admitted(pk(kA), orgid(pk(kvr)), pk(kV), sv1, nb, u)).
+query nb: bitstring, u: bitstring; event(Admitted(pk(kA), orgid(pk(kr)), pk(kM), sv1, nb, u)).
+
+process
+  out(c, pk(kr)); out(c, pk(kA)); out(c, pk(kC)); out(c, pk(kvr)); out(c, pk(kV)); out(c, pk(kM));
+  out(c, sign((lApprover, sv1, pk(kA)), kr));
+  event Member(orgid(pk(kr)), pk(kM)); out(c, sign((lMember, pk(kM)), kr));
+  event Member(orgid(pk(kvr)), pk(kV)); out(c, sign((lMember, pk(kV)), kvr));
+  (Client(kV) | Client(kM) | AliceGrants | CarolSigns | Machine)
