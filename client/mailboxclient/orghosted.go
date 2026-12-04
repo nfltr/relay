@@ -47,11 +47,10 @@ func (c Client) PutOrgHostedVersion(ctx context.Context, orgID string, sd []byte
 }
 
 // OrgHostedRenew is the hosted signer's renewal of cert (DER), a member's
-// certificate carrying its entry salt, signed by the hosted signer or
-// chained to the root through chain: a new certificate with the same key,
-// name, groups and other names.
-func (c Client) OrgHostedRenew(ctx context.Context, orgID string, cert []byte, chain [][]byte) ([]byte, error) {
-	body, err := json.Marshal(orghosted.Cert{Cert: cert, Chain: chain})
+// certificate carrying its entry salt: a new certificate with the same
+// key, name, groups and names, when its entry is listed and not revoked.
+func (c Client) OrgHostedRenew(ctx context.Context, orgID string, cert []byte) ([]byte, error) {
+	body, err := json.Marshal(orghosted.Cert{Cert: cert})
 	if err != nil {
 		return nil, err
 	}
