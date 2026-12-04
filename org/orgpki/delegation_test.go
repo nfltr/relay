@@ -83,7 +83,7 @@ func (h *hosted) version(t *testing.T, signed time.Time, members, revoked []stri
 // cert is a hosted certificate of member m signed by key at now.
 func (h *hosted) cert(t *testing.T, key ed25519.PrivateKey, m string, now time.Time) *x509.Certificate {
 	t.Helper()
-	der, err := IssueHosted(key, h.orgID, m, []string{"web"}, h.keys[m].Public().(ed25519.PublicKey), h.salts[m], nil, now, now.Add(orgid.DelegationLife))
+	der, err := orgid.IssueHosted(key, h.orgID, m, []string{"web"}, h.keys[m].Public().(ed25519.PublicKey), h.salts[m], nil, now, now.Add(orgid.DelegationLife))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -254,17 +254,17 @@ func TestHostedMutantRekeyOldKey(t *testing.T) {
 	held := v.Held()
 	cur := h.cert(t, h.delegate, "s", t0)
 	nk := newKey(t).Public().(ed25519.PublicKey)
-	if _, err := HostedRenew(h.delegate, *held, cur, nk, t0.Add(time.Hour)); !errors.Is(err, ErrRefused) {
+	if _, err := orgid.HostedRenew(h.delegate, *held, cur, nk, t0.Add(time.Hour)); !errors.Is(err, orgid.ErrDelegation) {
 		t.Fatalf("the hosted signer renewed with a new key: %v", err)
 	}
-	der, err := HostedRenew(h.delegate, *held, cur, h.keys["s"].Public().(ed25519.PublicKey), t0.Add(time.Hour))
+	der, err := orgid.HostedRenew(h.delegate, *held, cur, h.keys["s"].Public().(ed25519.PublicKey), t0.Add(time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := v.Check(parse(t, der), t0.Add(2*time.Hour)); err != nil {
 		t.Fatalf("a same-key renewal: %v", err)
 	}
-	rekeyed, err := IssueHosted(h.delegate, h.orgID, "s", []string{"web"}, nk, h.salts["s"], []*url.URL{}, t0, t0.Add(orgid.HostedCertLife))
+	rekeyed, err := orgid.IssueHosted(h.delegate, h.orgID, "s", []string{"web"}, nk, h.salts["s"], []*url.URL{}, t0, t0.Add(orgid.HostedCertLife))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -276,4 +276,36 @@ func TestHostedMutantRekeyOldKey(t *testing.T) {
 func sha(b []byte) []byte {
 	s := sha256.Sum256(b)
 	return s[:]
+}
+
+// renew-ignores-crl: the hosted signer does not renew a member the
+// version revokes.
+func TestHostedMutantRenewIgnoresCRL(t *testing.T) {
+	h := newHosted(t)
+	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
+	take(t, v, h.version(t, t0, []string{"s"}, []string{"s"}))
+	pub := h.keys["s"].Public().(ed25519.PublicKey)
+	if _, err := orgid.HostedRenew(h.delegate, *v.Held(), h.cert(t, h.delegate, "s", t0), pub, t0.Add(time.Hour)); !errors.Is(err, orgid.ErrDelegation) {
+		t.Fatalf("a revoked member was renewed: %v", err)
+	}
+}
+
+// no-delegation-expiry: past the version's end the hosted signer renews
+// nothing, and a renewal before it ends by it.
+func TestHostedMutantNoDelegationExpiry(t *testing.T) {
+	h := newHosted(t)
+	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
+	take(t, v, h.version(t, t0, []string{"s"}, nil))
+	held, pub := *v.Held(), h.keys["s"].Public().(ed25519.PublicKey)
+	cur := h.cert(t, h.delegate, "s", t0)
+	der, err := orgid.HostedRenew(h.delegate, held, cur, pub, held.Until.Add(-time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := parse(t, der); c.NotAfter.After(held.Until) {
+		t.Fatalf("a renewal ends %v, after the version's end %v", c.NotAfter, held.Until)
+	}
+	if _, err := orgid.HostedRenew(h.delegate, held, cur, pub, held.Until); !errors.Is(err, orgid.ErrDelegation) {
+		t.Fatalf("renewed past the version's end: %v", err)
+	}
 }

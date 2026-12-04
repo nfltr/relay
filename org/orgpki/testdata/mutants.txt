@@ -240,4 +240,7 @@ peer-takes-older | ../../client/orgid/delegation.go | 	if old == nil || h.Number
 redate-past-horizon | ../../client/orgid/delegation.go | 		case r.End.After(d.Horizon): | 		case false: | TestHostedMutantRedatePastHorizon
 redate-past-horizon | delegation.go | 	if !end.After(d.End) || end.After(d.Horizon) { | 	if !end.After(d.End) { | TestHostedMutantRedatePastHorizon
 redate-changes-content | ../../client/orgid/delegation.go | 	if !RootSigned(root, append([]byte(DelegationPrefix), sd.Body...), sd.Sig) { | 	if sd.Redate == nil && !RootSigned(root, append([]byte(DelegationPrefix), sd.Body...), sd.Sig) { | TestHostedMutantRedateChangesContent
-hosted-rekey-old-key | delegation.go | 	if !ok || !old.Equal(pub) { | 	if !ok || old == nil { | TestHostedMutantRekeyOldKey
+hosted-rekey-old-key | ../../client/orgid/delegation.go | 	if !ok || !old.Equal(pub) { | 	if !ok || old == nil { | TestHostedMutantRekeyOldKey
+renew-ignores-crl | ../../client/orgid/delegation.go | 	if !has(h.Entries) || has(h.CRL) { | 	if !has(h.Entries) { | TestHostedMutantRenewIgnoresCRL
+no-delegation-expiry | ../../client/orgid/delegation.go | 	if !now.Before(h.Until) { // DelegationEnds: past the end, nothing | 	if false { | TestHostedMutantNoDelegationExpiry
+no-delegation-expiry | ../../client/orgid/delegation.go | 	if until.Before(end) { | 	if false { | TestHostedMutantNoDelegationExpiry
