@@ -3,7 +3,8 @@
 
    approvedirect.pv: an approver-signed grant that needs no issuer (a
    design, no code yet). Time, revocation and the hosted signer's stamped
-   list are state: relay-server spec/ApproveDirect/ApproveDirect.tla.
+   list are state, checked by a TLA+ model kept with the closed relay
+   server.
    spec/proverif/README.md.
 
    The attacker owns the relay and the hosted signer's host: the hosted

@@ -1325,8 +1325,8 @@ checks three things:
 - the session's key against the grant's key;
 - a member entry for that key under the root the grant names.
 
-The attacker owns the relay and the hosted signer's key (relay-server
-`spec/HostedIssuer/`), runs an organisation of its own, and carol, a
+The attacker owns the relay and the hosted signer's key (the hosted issuer's TLA+
+model, kept with the closed relay server, covers it), runs an organisation of its own, and carol, a
 member named for nothing, signs anything.
 
 | # | query | mutants that break it |
@@ -1338,8 +1338,8 @@ member named for nothing, signs anything.
 | 5-6 | witnesses: the vendor's engineer, a home member admitted | - |
 
 Time, revocation (by the root, by the grant's approver, of an approver, of
-a member) and the hosted signer's stamped list are state: relay-server
-`spec/ApproveDirect/ApproveDirect.tla`. Bindings come with the code.
+a member) and the hosted signer's stamped list are state, checked by a TLA+ model kept with the closed
+relay server. Bindings come with the code.
 
 ## Code map
 
