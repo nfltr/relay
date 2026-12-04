@@ -7,6 +7,11 @@ Compatible changes:
 - ./orgpki.GrantAnswer.Cert: added
 - ./orgpki.GrantAnswer.Denied: added
 - ./orgpki.GrantAnswer.VID: added
+- ./orgpki.HostedRenew: added
+- ./orgpki.IssueHosted: added
 - ./orgpki.MaxCrossRequestsPerOrg: added
+- ./orgpki.NewEntry: added
 - ./orgpki.OrgSenderPrefix: added
+- ./orgpki.RedateDelegation: added
+- ./orgpki.SignDelegation: added
 - ./orgpki.VendorAnswersMailbox: added

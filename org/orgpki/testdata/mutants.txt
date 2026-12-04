@@ -228,3 +228,16 @@ enrol-unauthenticated | wire.go | 	return o.Valid() && hmac.Equal(o.MAC, KeyOffe
 # model Reach.tla RequestsBoundedPerOrg, mutant xorg-no-per-org-cap).
 xorg-no-per-org-cap | crossgrant.go | 	case own >= MaxCrossRequestsPerOrg: | 	case false: | TestCrossGrantRefusals
 xorg-deny-no-vendor | grant.go | 		return GrantAnswer{Request: a.ID, VID: req.VID, Denied: true}, nil | 		return GrantAnswer{Request: a.ID, Denied: true}, nil | TestCrossDenialNamesTheVendor
+# The hosted issuer (the relay server's spec/HostedIssuer, README Invariants): the peer's checks (client/orgid delegation.go) and the signers' (delegation.go).
+mem-from-cert-version | ../../client/orgid/delegation.go | 	held  *HeldDelegation | 	held  *HeldDelegation; first *HeldDelegation | TestHostedMutantMemFromCertVersion
+mem-from-cert-version | ../../client/orgid/delegation.go | 	v.held = &h // only after the write | 	v.held = &h; if v.first == nil { v.first = &h } | TestHostedMutantMemFromCertVersion
+mem-from-cert-version | ../../client/orgid/delegation.go | 	h := v.Held() // the newest version taken, not the certificate's (Fable #1) | 	h := v.first | TestHostedMutantMemFromCertVersion
+old-delegate-key-accepted | ../../client/orgid/delegation.go | 	held  *HeldDelegation | 	held  *HeldDelegation; first *HeldDelegation | TestHostedMutantOldDelegateKeyAccepted
+old-delegate-key-accepted | ../../client/orgid/delegation.go | 	v.held = &h // only after the write | 	v.held = &h; if v.first == nil { v.first = &h } | TestHostedMutantOldDelegateKeyAccepted
+old-delegate-key-accepted | ../../client/orgid/delegation.go | 	if leaf.SignatureAlgorithm != x509.PureEd25519 || !ed25519.Verify(h.Delegate, leaf.RawTBSCertificate, leaf.Signature) { // that version's key (Fable #3) | 	if leaf.SignatureAlgorithm != x509.PureEd25519 || !ed25519.Verify(h.Delegate, leaf.RawTBSCertificate, leaf.Signature) && !ed25519.Verify(v.first.Delegate, leaf.RawTBSCertificate, leaf.Signature) { | TestHostedMutantOldDelegateKeyAccepted
+peer-forgets-version | ../../client/orgid/delegation.go | 	v.held = &h | 	_ = h | TestHostedMutantPeerForgetsVersion
+peer-takes-older | ../../client/orgid/delegation.go | 	if old == nil || h.Number > old.Number { | 	if old == nil || h.Number > old.Number || h.Until.After(old.Until) { | TestHostedMutantPeerTakesOlder
+redate-past-horizon | ../../client/orgid/delegation.go | 		case r.End.After(d.Horizon): | 		case false: | TestHostedMutantRedatePastHorizon
+redate-past-horizon | delegation.go | 	if !end.After(d.End) || end.After(d.Horizon) { | 	if !end.After(d.End) { | TestHostedMutantRedatePastHorizon
+redate-changes-content | ../../client/orgid/delegation.go | 	if !RootSigned(root, append([]byte(DelegationPrefix), sd.Body...), sd.Sig) { | 	if sd.Redate == nil && !RootSigned(root, append([]byte(DelegationPrefix), sd.Body...), sd.Sig) { | TestHostedMutantRedateChangesContent
+hosted-rekey-old-key | delegation.go | 	if !ok || !old.Equal(pub) { | 	if !ok || old == nil { | TestHostedMutantRekeyOldKey
