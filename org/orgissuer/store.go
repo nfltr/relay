@@ -42,7 +42,7 @@ const (
 	// (orgpki.Issuer.SetHosted).
 	RedateKeyFile = "hosted-redate.key"
 	// VersionFile is the last version the root here signed for the
-	// hosted signer (relay orgid.SignedDelegation, JSON, 0600): the next
+	// hosted signer (relay orghosted.SignedDelegation, JSON, 0600): the next
 	// one's number is above its own, and a re-date extends it.
 	VersionFile = "hosted-version.json"
 	PEMIssuer   = "NFLTR ORG ISSUER KEY"

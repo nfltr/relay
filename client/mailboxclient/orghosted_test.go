@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/nfltr/relay/client/orghosted"
 )
 
 // The hosted signer's version is a copy route like the CRL's.
@@ -24,14 +26,14 @@ func TestOrgHostedDelegateAndRenew(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/org-hosted/o-1/delegate":
-			_ = json.NewEncoder(w).Encode(OrgHostedKey{Delegate: key})
+			_ = json.NewEncoder(w).Encode(orghosted.Key{Delegate: key})
 		case "POST /api/v1/org-hosted/o-1/renew":
-			var q OrgHostedCert
+			var q orghosted.Cert
 			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Chain) != 1 {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(OrgHostedCert{Cert: append([]byte("new-"), q.Cert...)})
+			_ = json.NewEncoder(w).Encode(orghosted.Cert{Cert: append([]byte("new-"), q.Cert...)})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
