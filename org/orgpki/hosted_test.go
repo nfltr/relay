@@ -9,12 +9,14 @@ import (
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/x509"
+	"encoding/base64"
 	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orgid"
 )
 
@@ -41,7 +43,7 @@ func TestHostedDelegationFromTheIssuer(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	version := func(at time.Time) orgid.SignedDelegation {
+	version := func(at time.Time) orghosted.SignedDelegation {
 		t.Helper()
 		d, err := o.iss.HostedDelegation(at.UnixMilli(), delegate.Public().(ed25519.PublicKey), rd.Public(), at)
 		if err != nil {
@@ -62,15 +64,17 @@ func TestHostedDelegationFromTheIssuer(t *testing.T) {
 		t.Fatalf("version: %d entries, %d revoked; want 3, 0", len(h.Entries), len(h.CRL))
 	}
 	pub := sk.Public().(ed25519.PublicKey)
-	der, err := orgid.HostedRenew(delegate, *v.Held(), s, pub, t0.Add(20*time.Hour))
-	if err != nil {
-		t.Fatalf("the hosted signer did not renew the issuer's leaf: %v", err)
+	e, err := orghosted.LeafEntry(s) // the issuer's leaf: its salt, name, key, groups and names
+	if err != nil || !v.Held().Lists(e) {
+		t.Fatalf("the issuer's leaf is not listed: %v", err)
 	}
-	if _, err := v.Check(parse(t, der), t0.Add(21*time.Hour)); err != nil {
-		t.Fatalf("the peer refused the renewal: %v", err)
+	salt, _ := base64.RawURLEncoding.DecodeString(orghosted.URIValue(s, orghosted.SaltURIPath))
+	renewed := issueHosted(t, delegate, o.iss.OrgID(), "s", s.Subject.OrganizationalUnit, pub, salt, orghosted.NamesOf(s), t0.Add(20*time.Hour), v.Held().Until)
+	if _, err := v.Check(parse(t, renewed), t0.Add(21*time.Hour)); err != nil {
+		t.Fatalf("the peer refused a hosted renewal of the issuer's leaf: %v", err)
 	}
-	if _, err := orgid.HostedRenew(delegate, *v.Held(), plain, plain.PublicKey.(ed25519.PublicKey), t0.Add(time.Hour)); err == nil {
-		t.Fatal("a leaf without a salt was renewed")
+	if _, err := orghosted.LeafEntry(plain); err == nil {
+		t.Fatal("a leaf without a salt has an entry")
 	}
 	if err := o.iss.Revoke("s", t0.Add(time.Hour)); err != nil {
 		t.Fatal(err)
@@ -79,8 +83,11 @@ func TestHostedDelegationFromTheIssuer(t *testing.T) {
 	if h := v.Held(); len(h.Entries) != 2 || len(h.CRL) != 1 {
 		t.Fatalf("after the revoke: %d entries, %d revoked; want 2, 1", len(h.Entries), len(h.CRL))
 	}
-	if _, err := orgid.HostedRenew(delegate, *v.Held(), s, pub, t0.Add(3*time.Hour)); !errors.Is(err, orgid.ErrDelegation) {
-		t.Fatalf("a revoked member was renewed: %v", err)
+	if v.Held().Lists(e) {
+		t.Fatal("a revoked member is listed")
+	}
+	if _, err := v.Check(parse(t, renewed), t0.Add(3*time.Hour)); !errors.Is(err, orghosted.ErrDelegation) {
+		t.Fatalf("a revoked member was admitted: %v", err)
 	}
 }
 

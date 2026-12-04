@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/nfltr/relay/client/orghosted"
 )
 
 // PolicyPrefix is what the root's policy signature covers before the
@@ -143,7 +145,7 @@ func serviceName(s string) bool { return s != "" && !strings.ContainsAny(s, " /:
 // RootSigned reports whether sig is root's key's signature of msg (an
 // ECDSA root signs its SHA-256, an Ed25519 root the message).
 func RootSigned(root *x509.Certificate, msg, sig []byte) bool {
-	return keySigned(root.PublicKey, msg, sig)
+	return orghosted.KeySigned(root.PublicKey, msg, sig)
 }
 
 // VerifyPolicy is the policy sp carries when root signed it, of the

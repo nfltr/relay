@@ -29,14 +29,16 @@ import (
 	"slices"
 	"strings"
 	"sync"
+
+	"github.com/nfltr/relay/client/orghosted"
 )
 
 // The certificate profile's names (decision doc "Formats").
 const (
 	rootCNPrefix   = "nfltr org "
 	recoverySuffix = " recovery"
-	machineURIPath = "/machine/"
-	appURIPath     = "/app/"
+	machineURIPath = orghosted.MachineURIPath
+	appURIPath     = orghosted.AppURIPath
 	nameURIPath    = "/name/"
 )
 
@@ -68,7 +70,7 @@ func KeyFingerprint(pub crypto.PublicKey) string {
 }
 
 // Domain is the DNS subtree the organisation's names live in.
-func Domain(orgID string) string { return orgID + ".internal" }
+func Domain(orgID string) string { return orghosted.Domain(orgID) }
 
 // MachineDNS is a machine's DNS SAN, the TLS ServerName a client asks for.
 func MachineDNS(name, orgID string) string { return name + "." + Domain(orgID) }
@@ -127,18 +129,7 @@ func PersonOf(c *x509.Certificate) string {
 // against the organisation by Verifier.Check: the issuer's DNS name
 // constraints do not cover URI SANs (crypto/x509 checks them against
 // PermittedURIDomains only).
-func uriID(c *x509.Certificate, path string) string {
-	id := ""
-	for _, u := range c.URIs {
-		if v, ok := strings.CutPrefix(u.Path, path); ok && u.Scheme == "nfltr" {
-			if id != "" {
-				return ""
-			}
-			id = v
-		}
-	}
-	return id
-}
+func uriID(c *x509.Certificate, path string) string { return orghosted.URIValue(c, path) }
 
 func subset(a, of []string) bool {
 	for _, x := range a {
