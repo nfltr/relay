@@ -10,6 +10,7 @@ package orgid
 import (
 	"bytes"
 	"errors"
+	"maps"
 	"path/filepath"
 	"slices"
 	"time"
@@ -30,6 +31,12 @@ func (v *Verifier) gossipOf(issuers []byte) orggossip.Gossip {
 	}
 	if v.cp != nil {
 		g.Checkpoint = v.cp.Line()
+	}
+	for _, k := range slices.Sorted(maps.Keys(v.revLines)) {
+		if len(g.Revokes) == orggossip.MaxGossipRevokes {
+			break
+		}
+		g.Revokes = append(g.Revokes, v.revLines[k])
 	}
 	return g
 }
