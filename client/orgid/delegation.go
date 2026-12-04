@@ -37,12 +37,14 @@ import (
 )
 
 // DelegationPrefix is what the root's signature of a delegation covers
-// before the body; redatePrefix what the re-date key's covers before the
-// base's SHA-256 and the new end.
+// before the body.
+const DelegationPrefix = "nfltr-org-delegation-v1\x00"
+
+// The re-date key's signature (RedateMessage) and an entry (EntryHash)
+// start with these.
 const (
-	DelegationPrefix = "nfltr-org-delegation-v1\x00"
-	redatePrefix     = "nfltr-org-redate-v1\x00"
-	entryPrefix      = "nfltr-org-entry-v1\x00"
+	redatePrefix = "nfltr-org-redate-v1\x00"
+	entryPrefix  = "nfltr-org-entry-v1\x00"
 )
 
 // DelegationLife bounds a version's end after the root's signature (and a
@@ -54,12 +56,11 @@ const (
 	HostedCertLife = 24 * time.Hour
 )
 
-// SaltLen is an entry's salt length (128 bits); maxEntries bounds a
-// version's entries and CRL each.
-const (
-	SaltLen    = 16
-	maxEntries = 100000
-)
+// SaltLen is an entry's salt length (128 bits).
+const SaltLen = 16
+
+// maxEntries bounds a version's entries and CRL each.
+const maxEntries = 100000
 
 // saltURIPath is a hosted certificate's URI SAN path carrying its entry's
 // salt (base64url): nfltr://<org id>.internal/salt/<salt>.
@@ -83,8 +84,8 @@ type Delegation struct {
 }
 
 // Redating is a re-date of a root version: its new end, signed by that
-// version's re-date key over redatePrefix, the SHA-256 of the root-signed
-// body, and End.
+// version's re-date key over RedateMessage of the root-signed body and
+// End.
 type Redating struct {
 	End time.Time `json:"end"`
 	Sig []byte    `json:"sig"`
@@ -98,7 +99,7 @@ type SignedDelegation struct {
 	Redate *Redating `json:"redate,omitempty"`
 }
 
-// EntryHash is a member entry: SHA-256 over entryPrefix and the
+// EntryHash is a member entry: SHA-256 over a fixed prefix and the
 // length-prefixed salt, name, Ed25519 key and sorted groups.
 func EntryHash(salt []byte, name string, pub ed25519.PublicKey, groups []string) []byte {
 	h := sha256.New()
