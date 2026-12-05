@@ -75,23 +75,13 @@ func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, reda
 		Horizon: now.Add(orghosted.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{}, Policy: pol,
 		Delegate: slices.Clone(delegate), Redate: rd}
 	for name, n := range i.names {
-		if len(n.serials) == 0 {
-			continue
-		}
-		c := i.certs[n.serials[len(n.serials)-1]]
-		if c == nil || c.pub == "" {
-			continue // an earlier issuer's leaf: no key recorded until it renews
-		}
-		der, err := base64.StdEncoding.DecodeString(c.pub)
+		e, c, err := i.hostedEntry(name, n)
 		if err != nil {
 			return orghosted.Delegation{}, err
 		}
-		pub, err := x509.ParsePKIXPublicKey(der)
-		k, ok := pub.(ed25519.PublicKey)
-		if err != nil || !ok {
-			continue // a key the hosted signer cannot renew (not Ed25519)
+		if e == nil {
+			continue
 		}
-		e := orghosted.EntryHash(i.hostedSalt(name, k), name, k, n.groups, orghosted.Names{Machine: n.machineID, Person: n.dev.Person, App: n.dev.App})
 		if n.revoked {
 			d.CRL = append(d.CRL, e)
 		} else if now.Before(c.notAfter) {
@@ -99,4 +89,43 @@ func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, reda
 		}
 	}
 	return d, d.Valid()
+}
+
+// HostedEntry is the entry (orghosted.EntryHash) of the member name's
+// newest key, for a version's Resume; an error when name has none the
+// hosted signer renews (no such member, revoked, not Ed25519).
+func (i *Issuer) HostedEntry(name string) ([]byte, error) {
+	i.mu.Lock()
+	defer i.mu.Unlock()
+	n, ok := i.names[name]
+	if !ok || n.revoked {
+		return nil, fmt.Errorf("%q is not a member of this organisation", name)
+	}
+	e, _, err := i.hostedEntry(name, n)
+	if err == nil && e == nil {
+		err = fmt.Errorf("%q has no key the relay's hosted signer renews", name)
+	}
+	return e, err
+}
+
+// hostedEntry is name's entry and newest certificate, nil when the hosted
+// signer cannot renew it (no key recorded, not Ed25519). Callers hold mu.
+func (i *Issuer) hostedEntry(name string, n *nameRec) ([]byte, *certRec, error) {
+	if len(n.serials) == 0 {
+		return nil, nil, nil
+	}
+	c := i.certs[n.serials[len(n.serials)-1]]
+	if c == nil || c.pub == "" {
+		return nil, nil, nil // an earlier issuer's leaf: no key recorded until it renews
+	}
+	der, err := base64.StdEncoding.DecodeString(c.pub)
+	if err != nil {
+		return nil, nil, err
+	}
+	pub, err := x509.ParsePKIXPublicKey(der)
+	k, ok := pub.(ed25519.PublicKey)
+	if err != nil || !ok {
+		return nil, nil, nil // a key the hosted signer cannot renew (not Ed25519)
+	}
+	return orghosted.EntryHash(i.hostedSalt(name, k), name, k, n.groups, orghosted.Names{Machine: n.machineID, Person: n.dev.Person, App: n.dev.App}), c, nil
 }

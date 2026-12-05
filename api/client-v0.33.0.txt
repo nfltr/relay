@@ -5,6 +5,7 @@ Compatible changes:
 - ./mailboxclient.Client.OrgHostedStamp: added
 - ./mailboxclient.Client.OrgHostedVersion: added
 - ./mailboxclient.Client.PutOrgHostedVersion: added
+- ./mailboxclient.Client.SuspendOrgHosted: added
 - ./orggossip.Gossip.Revokes: added
 - ./orggossip.MaxGossipRevokes: added
 - ./orggossip.RevokeTaker: added

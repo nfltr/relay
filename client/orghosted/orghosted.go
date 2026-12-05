@@ -96,6 +96,10 @@ type Delegation struct {
 	Policy   json.RawMessage `json:"policy,omitempty"`
 	Delegate []byte          `json:"delegate"` // the hosted signer's Ed25519 key
 	Redate   []byte          `json:"redate"`   // the re-date key (PKIX DER)
+	// Resume is the EntryHash of every member whose suspend at the hosted
+	// signer this version lifts (HostedIssuer.tla Resume: only the root
+	// lifts a suspend). A peer ignores it.
+	Resume [][]byte `json:"resume,omitempty"`
 }
 
 // Redating is a re-date of a root version: its new end, signed by that
@@ -205,12 +209,12 @@ func (d Delegation) Valid() error {
 		return fmt.Errorf("%w: its end is not within %v of its signature", ErrDelegation, DelegationLife)
 	case d.Horizon.Before(d.End) || d.Horizon.After(d.SignedAt.Add(HorizonLife)):
 		return fmt.Errorf("%w: its horizon is not between its end and %v after its signature", ErrDelegation, HorizonLife)
-	case len(d.Entries) > maxEntries || len(d.CRL) > maxEntries:
+	case len(d.Entries) > maxEntries || len(d.CRL) > maxEntries || len(d.Resume) > maxEntries:
 		return fmt.Errorf("%w: more than %d entries", ErrDelegation, maxEntries)
 	case len(d.Delegate) != ed25519.PublicKeySize:
 		return fmt.Errorf("%w: its delegate key is not Ed25519", ErrDelegation)
 	}
-	for _, e := range append(slices.Clone(d.Entries), d.CRL...) {
+	for _, e := range slices.Concat(d.Entries, d.CRL, d.Resume) {
 		if len(e) != sha256.Size {
 			return fmt.Errorf("%w: an entry is not a SHA-256", ErrDelegation)
 		}
@@ -455,3 +459,8 @@ type (
 	Key  struct{ Delegate []byte }
 	Cert struct{ Cert []byte }
 )
+
+// Suspend is a suspend's question (POST suspend): the member's name. The
+// hosted signer then renews it no more until a version the root signed
+// later lists its entry in Resume (HostedIssuer.tla Suspend, Resume).
+type Suspend struct{ Name string }

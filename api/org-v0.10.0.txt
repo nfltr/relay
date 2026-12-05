@@ -15,6 +15,7 @@ Compatible changes:
 - ./orgenrol.SendCrossDirect: added
 - ./orgenrol.SendDirectGrant: added
 - ./orgpki.(*Issuer).HostedDelegation: added
+- ./orgpki.(*Issuer).HostedEntry: added
 - ./orgpki.(*Issuer).SetHosted: added
 - ./orgpki.Answer.Direct: added
 - ./orgpki.CrossAskOf: added

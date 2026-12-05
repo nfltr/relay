@@ -99,3 +99,28 @@ func hasSalt(c *x509.Certificate) bool {
 	}
 	return false
 }
+
+// HostedEntry is the entry a version lists for a member (a version's
+// Resume names it so), and refuses a name that is not a live member.
+func TestHostedEntryIsTheListedOne(t *testing.T) {
+	o := newOrg(t)
+	o.iss.SetHosted(true)
+	s, _ := o.enrol(t, "s", "web")
+	o.enrol(t, "gone", "web")
+	want, err := orghosted.LeafEntry(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := o.iss.HostedEntry("s")
+	if err != nil || string(got) != string(want) {
+		t.Fatalf("HostedEntry(s) = %x, %v; want the leaf's entry %x", got, err, want)
+	}
+	if err := o.iss.Revoke("gone", t0.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"nobody", "gone"} {
+		if _, err := o.iss.HostedEntry(name); err == nil || !strings.Contains(err.Error(), "not a member") {
+			t.Errorf("HostedEntry(%s) = %v; want not a member", name, err)
+		}
+	}
+}

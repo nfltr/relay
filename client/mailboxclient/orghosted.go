@@ -82,6 +82,18 @@ func (c Client) OrgHostedAskStamp(ctx context.Context, orgID string, n int64) (o
 	return out, err
 }
 
+// SuspendOrgHosted asks the hosted signer to renew orgID's member name no
+// more (the certificate it holds ends within a day) until a version the
+// root signs later resumes it (orghosted.Delegation Resume). Suspending a
+// suspended member again changes nothing.
+func (c Client) SuspendOrgHosted(ctx context.Context, orgID, name string) error {
+	body, err := json.Marshal(orghosted.Suspend{Name: name})
+	if err != nil {
+		return err
+	}
+	return c.orgHosted(ctx, http.MethodPost, orghosted.Path(orgID, "suspend"), body, nil)
+}
+
 func (c Client) orgHosted(ctx context.Context, method, path string, body []byte, out any) error {
 	code, data, err := c.raw(ctx, method, path, body, orghosted.MaxBody)
 	switch {
