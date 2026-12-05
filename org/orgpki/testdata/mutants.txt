@@ -65,7 +65,7 @@ uri-unconstrained | profile.go | 		PermittedURIDomains: []string{orgid.Domain(or
 # app_enrol.pv IssuerSSO, its BIND:app.* rows).
 signin-no-nonce-check | signin.go | 	if err := appenrol.CheckNonce(si.nonce, kr, pub); err != nil { | 	if err := error(nil); err != nil { | TestAppEnrolSignInModelBindings
 no-aud-check | signin.go | 	case client == "" || c.AZP != "" && !slices.Contains(rule.ClientIDs, c.AZP): | 	case false: | TestAppEnrolSignInModelBindings
-no-token-exp | signin.go | 	t, err := p.VerifierContext(ctx, &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }}).Verify(ctx, raw) | 	t, err := p.VerifierContext(ctx, &oidc.Config{SkipClientIDCheck: true, SkipExpiryCheck: true, Now: func() time.Time { return now }}).Verify(ctx, raw) | TestAppEnrolSignInModelBindings
+no-token-exp | signin.go | 	cfg := &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }} | 	cfg := &oidc.Config{SkipClientIDCheck: true, SkipExpiryCheck: true, Now: func() time.Time { return now }} | TestAppEnrolSignInModelBindings
 email-unverified | signin.go | 	case !c.Verified: | 	case false: | TestAppEnrolSignInModelBindings
 signin-skips-deny | signin.go | 	if i.deniedDev(dev) { // AppEnrol.tla EnrolSSO, Reauth: the deny lists | 	if false { | TestSignInOnlyForItsPersonNotRevoked
 reauth-any-user | signin.go | 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user) | 		case false: | TestSignInOnlyForItsPersonNotRevoked
@@ -273,3 +273,5 @@ checkpoint-crl-ignored | ../../client/orgid/verify.go | 	v.floorCRL = max(v.floo
 stamp-old-delegate | ../../client/orghosted/stamp.go | 	if !ed25519.Verify(h.Delegate, append([]byte(StampPrefix), ss.Body...), ss.Sig) { | 	if len(ss.Sig) == 0 { | TestHostedStampMustCoverItsCRL
 stamp-other-crl | ../../client/orgid/verify.go | 	if !bytes.Equal(s.CRLHash, orghosted.CRLHash(a.CRL)) || crl.Number == nil || crl.Number.Cmp(big.NewInt(s.Number)) != 0 { | 	if crl.Number == nil { | TestHostedStampMustCoverItsCRL
 removal-names-no-crl | people.go | 	return Removal{Person: person, Filed: e.Filed, Grants: grants, CRL: i.crlNumber + 1}, nil | 	return Removal{Person: person, Filed: e.Filed, Grants: grants, CRL: i.crlNumber}, nil | TestRemovalFilesEveryMachine
+email-binding | signin.go | 		case n.sub != "" && (n.idp != si.idp || n.sub != si.sub): // OrgIdP.tla Reauth (mutant email-binding) | 		case false: | TestSignInAgainBindsIssuerAndSub
+key-pin-ignored | signin.go | 	if len(rule.Keys) > 0 { | 	if false { | TestSignInRuleKeyPin

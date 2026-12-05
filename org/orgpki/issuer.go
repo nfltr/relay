@@ -115,6 +115,7 @@ type nameRec struct {
 	retired   int       // serials[:retired]: retired by a rebind (the name's earlier machine id), listed in every CRL until they expire
 	moved     int       // serials[:moved]: revoked by a move order (order.go), listed likewise; they still renew (into the new groups)
 	authUntil time.Time // enrolled by sign-in: renews by itself until then (AuthLife); zero: by a code, until revoked
+	idp, sub  string    // enrolled by sign-in: the account it binds to (spec/orgidp SignerIsMember)
 }
 
 // Issuer is the organisation's automated signer: every act takes its one
@@ -278,6 +279,9 @@ func (i *Issuer) apply(e Entry) error {
 		i.roster.joined(e) // people.go: a join by invite
 		if !e.AuthUntil.IsZero() {
 			n.authUntil = e.AuthUntil
+		}
+		if e.Subject != "" && n.sub == "" {
+			n.idp, n.sub = e.IdP, e.Subject
 		}
 		i.certs[e.Serial] = &certRec{name: e.Name, key: e.Key, pub: e.Pub, digest: e.Digest, token: e.Token, notAfter: e.NotAfter, from: e.From}
 	case ActRegrouped:
