@@ -18,16 +18,18 @@ import (
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
 	"time"
 
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orgid"
 )
 
 // SetHosted makes the issuer put each member's entry salt in the
-// certificates it issues from now on (orgid.SaltURI).
+// certificates it issues from now on (orghosted.SaltURI).
 func (i *Issuer) SetHosted(on bool) {
 	i.mu.Lock()
 	defer i.mu.Unlock()
@@ -36,7 +38,7 @@ func (i *Issuer) SetHosted(on bool) {
 
 // hostedSalt is name's entry salt for key pub.
 func (i *Issuer) hostedSalt(name string, pub ed25519.PublicKey) []byte {
-	return mac(i.tokenKey, "nfltr-hosted-salt-v1\x00"+name+"\x00"+string(pub))[:orgid.SaltLen]
+	return mac(i.tokenKey, "nfltr-hosted-salt-v1\x00"+name+"\x00"+string(pub))[:orghosted.SaltLen]
 }
 
 // saltURI is the salt URI SAN of a hosted organisation's leaf for name
@@ -46,7 +48,7 @@ func (i *Issuer) saltURI(name string, pub crypto.PublicKey) *url.URL {
 	if !i.hosted || !ok {
 		return nil
 	}
-	return &url.URL{Scheme: "nfltr", Host: orgid.Domain(i.orgID), Path: orgid.SaltURI(i.hostedSalt(name, k))}
+	return &url.URL{Scheme: "nfltr", Host: orgid.Domain(i.orgID), Path: orghosted.SaltURI(i.hostedSalt(name, k))}
 }
 
 // HostedDelegation is the version of the issuer's members at now for the
@@ -56,15 +58,21 @@ func (i *Issuer) saltURI(name string, pub crypto.PublicKey) *url.URL {
 // redate (the root machine's re-date key); its number the given one (more
 // than the last version the root signed), its end DelegationLife and
 // horizon HorizonLife on.
-func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, redate crypto.PublicKey, now time.Time) (orgid.Delegation, error) {
+func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, redate crypto.PublicKey, now time.Time) (orghosted.Delegation, error) {
 	rd, err := x509.MarshalPKIXPublicKey(redate)
 	if err != nil {
-		return orgid.Delegation{}, fmt.Errorf("the re-date key: %w", err)
+		return orghosted.Delegation{}, fmt.Errorf("the re-date key: %w", err)
 	}
 	i.mu.Lock()
 	defer i.mu.Unlock()
-	d := orgid.Delegation{OrgID: i.orgID, Number: number, SignedAt: now, End: now.Add(orgid.DelegationLife),
-		Horizon: now.Add(orgid.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{}, Policy: i.policy,
+	var pol json.RawMessage
+	if i.policy != nil {
+		if pol, err = json.Marshal(i.policy); err != nil {
+			return orghosted.Delegation{}, err
+		}
+	}
+	d := orghosted.Delegation{OrgID: i.orgID, Number: number, SignedAt: now, End: now.Add(orghosted.DelegationLife),
+		Horizon: now.Add(orghosted.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{}, Policy: pol,
 		Delegate: slices.Clone(delegate), Redate: rd}
 	for name, n := range i.names {
 		if len(n.serials) == 0 {
@@ -76,14 +84,14 @@ func (i *Issuer) HostedDelegation(number int64, delegate ed25519.PublicKey, reda
 		}
 		der, err := base64.StdEncoding.DecodeString(c.pub)
 		if err != nil {
-			return orgid.Delegation{}, err
+			return orghosted.Delegation{}, err
 		}
 		pub, err := x509.ParsePKIXPublicKey(der)
 		k, ok := pub.(ed25519.PublicKey)
 		if err != nil || !ok {
 			continue // a key the hosted signer cannot renew (not Ed25519)
 		}
-		e := orgid.EntryHash(i.hostedSalt(name, k), name, k, n.groups)
+		e := orghosted.EntryHash(i.hostedSalt(name, k), name, k, n.groups, orghosted.Names{Machine: n.machineID, Person: n.dev.Person, App: n.dev.App})
 		if n.revoked {
 			d.CRL = append(d.CRL, e)
 		} else if now.Before(c.notAfter) {

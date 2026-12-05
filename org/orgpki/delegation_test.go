@@ -14,13 +14,16 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
 	"errors"
+	"math/big"
 	"net/url"
 	"path/filepath"
 	"testing"
 	"time"
 
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orgid"
 )
 
@@ -48,7 +51,7 @@ func newHosted(t *testing.T) *hosted {
 		keys: map[string]ed25519.PrivateKey{}, salts: map[string][]byte{}, entries: map[string][]byte{}}
 	for _, m := range []string{"s", "a"} {
 		h.keys[m] = newKey(t)
-		if h.salts[m], h.entries[m], err = NewEntry(m, h.keys[m].Public().(ed25519.PublicKey), []string{"web"}); err != nil {
+		if h.salts[m], h.entries[m], err = NewEntry(m, h.keys[m].Public().(ed25519.PublicKey), []string{"web"}, orghosted.Names{}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -57,15 +60,15 @@ func newHosted(t *testing.T) *hosted {
 
 // version is the root's next version at signed listing members, revoking
 // revoked.
-func (h *hosted) version(t *testing.T, signed time.Time, members, revoked []string) orgid.SignedDelegation {
+func (h *hosted) version(t *testing.T, signed time.Time, members, revoked []string) orghosted.SignedDelegation {
 	t.Helper()
 	h.number++
 	rd, err := x509.MarshalPKIXPublicKey(h.redate.Public())
 	if err != nil {
 		t.Fatal(err)
 	}
-	d := orgid.Delegation{OrgID: h.orgID, Number: h.number, SignedAt: signed, End: signed.Add(orgid.DelegationLife),
-		Horizon: signed.Add(orgid.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{},
+	d := orghosted.Delegation{OrgID: h.orgID, Number: h.number, SignedAt: signed, End: signed.Add(orghosted.DelegationLife),
+		Horizon: signed.Add(orghosted.HorizonLife), Entries: [][]byte{}, CRL: [][]byte{},
 		Delegate: h.delegate.Public().(ed25519.PublicKey), Redate: rd}
 	for _, m := range members {
 		d.Entries = append(d.Entries, h.entries[m])
@@ -83,11 +86,7 @@ func (h *hosted) version(t *testing.T, signed time.Time, members, revoked []stri
 // cert is a hosted certificate of member m signed by key at now.
 func (h *hosted) cert(t *testing.T, key ed25519.PrivateKey, m string, now time.Time) *x509.Certificate {
 	t.Helper()
-	der, err := orgid.IssueHosted(key, h.orgID, m, []string{"web"}, h.keys[m].Public().(ed25519.PublicKey), h.salts[m], nil, now, now.Add(orgid.DelegationLife))
-	if err != nil {
-		t.Fatal(err)
-	}
-	return parse(t, der)
+	return parse(t, issueHosted(t, key, h.orgID, m, []string{"web"}, h.keys[m].Public().(ed25519.PublicKey), h.salts[m], orghosted.Names{}, now, now.Add(orghosted.DelegationLife)))
 }
 
 func (h *hosted) peer(t *testing.T, path string) *orgid.HostedVerifier {
@@ -99,7 +98,7 @@ func (h *hosted) peer(t *testing.T, path string) *orgid.HostedVerifier {
 	return v
 }
 
-func take(t *testing.T, v *orgid.HostedVerifier, sd orgid.SignedDelegation) {
+func take(t *testing.T, v *orgid.HostedVerifier, sd orghosted.SignedDelegation) {
 	t.Helper()
 	if ok, err := v.Take(sd); !ok || err != nil {
 		t.Fatalf("version not taken: %v %v", ok, err)
@@ -111,13 +110,13 @@ func TestHostedAdmitsListedMember(t *testing.T) {
 	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
 	take(t, v, h.version(t, t0, []string{"s", "a"}, nil))
 	c, err := v.Check(h.cert(t, h.delegate, "s", t0), t0.Add(time.Hour))
-	if err != nil || c.Name != "s" || !c.Until.Equal(t0.Add(orgid.HostedCertLife)) {
+	if err != nil || c.Name != "s" || !c.Until.Equal(t0.Add(orghosted.CertLife)) {
 		t.Fatalf("listed member: %+v %v", c, err)
 	}
 	if _, err := v.Check(h.cert(t, newKey(t), "s", t0), t0.Add(time.Hour)); err == nil {
 		t.Fatal("a certificate another key signed was admitted")
 	}
-	if _, err := v.Check(h.cert(t, h.delegate, "s", t0), t0.Add(orgid.DelegationLife+time.Hour)); err == nil {
+	if _, err := v.Check(h.cert(t, h.delegate, "s", t0), t0.Add(orghosted.DelegationLife+time.Hour)); err == nil {
 		t.Fatal("admitted past the delegation's end")
 	}
 }
@@ -130,7 +129,7 @@ func TestHostedMutantMemFromCertVersion(t *testing.T) {
 	take(t, v, h.version(t, t0, []string{"s", "a"}, nil))
 	c := h.cert(t, h.delegate, "s", t0)
 	take(t, v, h.version(t, t0.Add(time.Minute), []string{"a"}, nil))
-	if _, err := v.Check(c, t0.Add(2*time.Minute)); !errors.Is(err, orgid.ErrDelegation) {
+	if _, err := v.Check(c, t0.Add(2*time.Minute)); !errors.Is(err, orghosted.ErrDelegation) {
 		t.Fatalf("a removed member's certificate from the older version was admitted: %v", err)
 	}
 	take(t, v, h.version(t, t0.Add(3*time.Minute), []string{"s", "a"}, []string{"s"}))
@@ -144,25 +143,25 @@ func TestHostedMutantMemFromCertVersion(t *testing.T) {
 func TestHostedMutantRedatePastHorizon(t *testing.T) {
 	h := newHosted(t)
 	sd := h.version(t, t0, []string{"s"}, nil)
-	past := t0.Add(orgid.HorizonLife + time.Hour)
+	past := t0.Add(orghosted.HorizonLife + time.Hour)
 	if _, err := RedateDelegation(h.redate, sd, past); err == nil {
 		t.Fatal("re-dated past the horizon")
 	}
-	sig, err := ecdsa.SignASN1(rand.Reader, h.redate, sha(orgid.RedateMessage(sd.Body, past)))
+	sig, err := ecdsa.SignASN1(rand.Reader, h.redate, sha(orghosted.RedateMessage(sd.Body, past)))
 	if err != nil {
 		t.Fatal(err)
 	}
-	sd.Redate = &orgid.Redating{End: past, Sig: sig}
+	sd.Redate = &orghosted.Redating{End: past, Sig: sig}
 	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
 	if ok, err := v.Take(sd); ok || err == nil {
 		t.Fatal("the peer took a re-date past the horizon")
 	}
-	ok, err := RedateDelegation(h.redate, h.version(t, t0, []string{"s"}, nil), t0.Add(orgid.HorizonLife))
+	ok, err := RedateDelegation(h.redate, h.version(t, t0, []string{"s"}, nil), t0.Add(orghosted.HorizonLife))
 	if err != nil {
 		t.Fatal(err)
 	}
 	take(t, v, ok)
-	if _, err := v.Check(h.cert(t, h.delegate, "s", t0.Add(orgid.HorizonLife-time.Hour)), t0.Add(orgid.HorizonLife-time.Minute)); err != nil {
+	if _, err := v.Check(h.cert(t, h.delegate, "s", t0.Add(orghosted.HorizonLife-time.Hour)), t0.Add(orghosted.HorizonLife-time.Minute)); err != nil {
 		t.Fatalf("a re-date up to the horizon does not admit: %v", err)
 	}
 }
@@ -172,7 +171,7 @@ func TestHostedMutantRedatePastHorizon(t *testing.T) {
 func TestHostedMutantRedateChangesContent(t *testing.T) {
 	h := newHosted(t)
 	sd := h.version(t, t0, []string{"a"}, nil)
-	var d orgid.Delegation
+	var d orghosted.Delegation
 	if err := json.Unmarshal(sd.Body, &d); err != nil {
 		t.Fatal(err)
 	}
@@ -181,7 +180,7 @@ func TestHostedMutantRedateChangesContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	forged, err := RedateDelegation(h.redate, orgid.SignedDelegation{Body: body, Sig: sd.Sig}, t0.Add(8*24*time.Hour))
+	forged, err := RedateDelegation(h.redate, orghosted.SignedDelegation{Body: body, Sig: sd.Sig}, t0.Add(8*24*time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -245,30 +244,19 @@ func TestHostedMutantPeerTakesOlder(t *testing.T) {
 	}
 }
 
-// hosted-rekey-old-key (Fable #9): the hosted signer renews only with the
-// same key; the peer refuses a certificate whose key the entry does not pin.
+// hosted-rekey-old-key (Fable #9): the peer refuses a certificate whose
+// key the entry does not pin (the hosted signer's refusal: the relay
+// server's org_hosted_test.go).
 func TestHostedMutantRekeyOldKey(t *testing.T) {
 	h := newHosted(t)
 	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
 	take(t, v, h.version(t, t0, []string{"s"}, nil))
-	held := v.Held()
-	cur := h.cert(t, h.delegate, "s", t0)
 	nk := newKey(t).Public().(ed25519.PublicKey)
-	if _, err := orgid.HostedRenew(h.delegate, *held, cur, nk, t0.Add(time.Hour)); !errors.Is(err, orgid.ErrDelegation) {
-		t.Fatalf("the hosted signer renewed with a new key: %v", err)
+	if _, err := v.Check(h.cert(t, h.delegate, "s", t0), t0.Add(time.Hour)); err != nil {
+		t.Fatalf("the pinned key: %v", err)
 	}
-	der, err := orgid.HostedRenew(h.delegate, *held, cur, h.keys["s"].Public().(ed25519.PublicKey), t0.Add(time.Hour))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := v.Check(parse(t, der), t0.Add(2*time.Hour)); err != nil {
-		t.Fatalf("a same-key renewal: %v", err)
-	}
-	rekeyed, err := orgid.IssueHosted(h.delegate, h.orgID, "s", []string{"web"}, nk, h.salts["s"], []*url.URL{}, t0, t0.Add(orgid.HostedCertLife))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := v.Check(parse(t, rekeyed), t0.Add(time.Hour)); err == nil {
+	rekeyed := parse(t, issueHosted(t, h.delegate, h.orgID, "s", []string{"web"}, nk, h.salts["s"], orghosted.Names{}, t0, t0.Add(orghosted.CertLife)))
+	if _, err := v.Check(rekeyed, t0.Add(time.Hour)); err == nil {
 		t.Fatal("the peer admitted a key the entry does not pin")
 	}
 }
@@ -278,34 +266,56 @@ func sha(b []byte) []byte {
 	return s[:]
 }
 
-// renew-ignores-crl: the hosted signer does not renew a member the
-// version revokes.
-func TestHostedMutantRenewIgnoresCRL(t *testing.T) {
-	h := newHosted(t)
-	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
-	take(t, v, h.version(t, t0, []string{"s"}, []string{"s"}))
-	pub := h.keys["s"].Public().(ed25519.PublicKey)
-	if _, err := orgid.HostedRenew(h.delegate, *v.Held(), h.cert(t, h.delegate, "s", t0), pub, t0.Add(time.Hour)); !errors.Is(err, orgid.ErrDelegation) {
-		t.Fatalf("a revoked member was renewed: %v", err)
+// issueHosted is a hosted certificate of organisation orgID for name,
+// groups, pub and names carrying salt, signed by delegate from now for
+// CertLife, ending by until (as the relay server's hosted signer issues).
+func issueHosted(t *testing.T, delegate ed25519.PrivateKey, orgID, name string, groups []string, pub ed25519.PublicKey, salt []byte, n orghosted.Names, now, until time.Time) []byte {
+	t.Helper()
+	end := now.Add(orghosted.CertLife)
+	if until.Before(end) {
+		end = until
 	}
-}
-
-// no-delegation-expiry: past the version's end the hosted signer renews
-// nothing, and a renewal before it ends by it.
-func TestHostedMutantNoDelegationExpiry(t *testing.T) {
-	h := newHosted(t)
-	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
-	take(t, v, h.version(t, t0, []string{"s"}, nil))
-	held, pub := *v.Held(), h.keys["s"].Public().(ed25519.PublicKey)
-	cur := h.cert(t, h.delegate, "s", t0)
-	der, err := orgid.HostedRenew(h.delegate, held, cur, pub, held.Until.Add(-time.Hour))
+	us := []*url.URL{{Scheme: "nfltr", Host: orghosted.Domain(orgID), Path: orghosted.SaltURI(salt)}}
+	if n.Machine != "" {
+		us = append(us, &url.URL{Scheme: "nfltr", Host: orghosted.Domain(orgID), Path: orghosted.MachineURIPath + n.Machine})
+	}
+	if n.App != "" {
+		us = append(us, &url.URL{Scheme: "nfltr", Host: orghosted.Domain(orgID), Path: orghosted.AppURIPath + n.App})
+	}
+	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: name, OrganizationalUnit: groups},
+		NotBefore: now.Add(-time.Minute), NotAfter: end, URIs: us}
+	if n.Person != "" {
+		tmpl.EmailAddresses = []string{n.Person}
+	}
+	der, err := x509.CreateCertificate(rand.Reader, tmpl, &x509.Certificate{Subject: pkix.Name{CommonName: "nfltr hosted signer"}}, pub, delegate)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := parse(t, der); c.NotAfter.After(held.Until) {
-		t.Fatalf("a renewal ends %v, after the version's end %v", c.NotAfter, held.Until)
+	return der
+}
+
+// entry-no-names (r112 HOSTEDSIGNERA): the entry pins the machine, person
+// and app names; a listed key's certificate with another person, app or
+// machine id is refused (HostedIssuer.tla OnlyRootMembers).
+func TestHostedMutantEntryNoNames(t *testing.T) {
+	h := newHosted(t)
+	pub := h.keys["s"].Public().(ed25519.PublicKey)
+	n := orghosted.Names{Machine: "m-1", Person: "sam@example.com", App: "desk"}
+	salt, e, err := NewEntry("s", pub, []string{"web"}, n)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if _, err := orgid.HostedRenew(h.delegate, held, cur, pub, held.Until); !errors.Is(err, orgid.ErrDelegation) {
-		t.Fatalf("renewed past the version's end: %v", err)
+	h.salts["s"], h.entries["s"] = salt, e
+	v := h.peer(t, filepath.Join(t.TempDir(), "d.json"))
+	take(t, v, h.version(t, t0, []string{"s"}, nil))
+	at := t0.Add(time.Minute)
+	if _, err := v.Check(parse(t, issueHosted(t, h.delegate, h.orgID, "s", []string{"web"}, pub, salt, n, t0, t0.Add(time.Hour))), at); err != nil {
+		t.Fatalf("the entry's names: %v", err)
+	}
+	for _, m := range []orghosted.Names{{Machine: "m-2", Person: n.Person, App: n.App}, {Machine: n.Machine, Person: "boss@example.com", App: n.App},
+		{Machine: n.Machine, Person: n.Person, App: "admin"}, {}} {
+		if _, err := v.Check(parse(t, issueHosted(t, h.delegate, h.orgID, "s", []string{"web"}, pub, salt, m, t0, t0.Add(time.Hour))), at); !errors.Is(err, orghosted.ErrDelegation) {
+			t.Fatalf("names %+v admitted: %v", m, err)
+		}
 	}
 }

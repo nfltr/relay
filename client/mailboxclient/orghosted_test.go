@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+
+	"github.com/nfltr/relay/client/orghosted"
 )
 
 // The hosted signer's version is a copy route like the CRL's.
@@ -24,14 +26,14 @@ func TestOrgHostedDelegateAndRenew(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.Method + " " + r.URL.Path {
 		case "GET /api/v1/org-hosted/o-1/delegate":
-			_ = json.NewEncoder(w).Encode(OrgHostedKey{Delegate: key})
+			_ = json.NewEncoder(w).Encode(orghosted.Key{Delegate: key})
 		case "POST /api/v1/org-hosted/o-1/renew":
-			var q OrgHostedCert
-			if json.NewDecoder(r.Body).Decode(&q) != nil || len(q.Chain) != 1 {
+			var q orghosted.Cert
+			if json.NewDecoder(r.Body).Decode(&q) != nil {
 				w.WriteHeader(http.StatusBadRequest)
 				return
 			}
-			_ = json.NewEncoder(w).Encode(OrgHostedCert{Cert: append([]byte("new-"), q.Cert...)})
+			_ = json.NewEncoder(w).Encode(orghosted.Cert{Cert: append([]byte("new-"), q.Cert...)})
 		default:
 			w.WriteHeader(http.StatusNotFound)
 		}
@@ -42,14 +44,14 @@ func TestOrgHostedDelegateAndRenew(t *testing.T) {
 	if k, err := c.OrgHostedDelegate(ctx, "o-1"); err != nil || !bytes.Equal(k, key) {
 		t.Fatalf("delegate: %x %v", k, err)
 	}
-	if got, err := c.OrgHostedRenew(ctx, "o-1", []byte("cur"), [][]byte{[]byte("iss")}); err != nil || string(got) != "new-cur" {
+	if got, err := c.OrgHostedRenew(ctx, "o-1", []byte("cur")); err != nil || string(got) != "new-cur" {
 		t.Fatalf("renew: %q %v", got, err)
 	}
 	key = key[:5]
 	if _, err := c.OrgHostedDelegate(ctx, "o-1"); err == nil {
 		t.Fatal("a short key was taken")
 	}
-	if _, err := c.OrgHostedRenew(ctx, "o-2", []byte("cur"), nil); err == nil {
+	if _, err := c.OrgHostedRenew(ctx, "o-2", []byte("cur")); err == nil {
 		t.Fatal("a 404 was no error")
 	}
 }
