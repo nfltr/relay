@@ -48,6 +48,7 @@ witnesses reached; every action taken.
 | `email_verified` is the upstream's assertion; nfltr.xyz copies Google's `verified_email` | Google OAuth 2.0 userinfo (verified_email), copied by nfltr.xyz's accounts service |
 | an authorization code is bound to the device that started the request | RFC 7636 (PKCE), RFC 8252 §8.1 |
 | the root verifies tokens against the pinned key, so a relay that swaps the IdP's keys forges nothing | RFC 7517 (JWK), RFC 7638 (thumbprint) |
+| the IdP publishes its next signing key beside its current one before it signs with it, so a pin (every key the set holds) survives one rotation; a token under a key published after the pin is refused naming `nfltr org sso pin RULE` (the model does not track keys: a pin is one rule's fixed set; Go tests `TestSignInRuleKeyPin`, `TestSignInRulePinSurvivesRotation`, mutants `key-pin-ignored`, `pin-current-key-only`, `unpinned-no-repin`) | RFC 7517 §5 (a JWK Set holds several keys), OpenID Connect Core 1.0 §10.1.1 (rotation by publishing keys ahead) |
 | the issuer's clock decides `exp` and an invite's 7 days | org/orgenrol (the issuer's `now`) |
 
 ## Code map

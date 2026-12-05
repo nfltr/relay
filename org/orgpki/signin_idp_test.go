@@ -4,11 +4,15 @@
 package orgpki
 
 import (
+	"crypto/ecdsa"
+	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"strings"
 	"testing"
+
+	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/nfltr/relay/client/appenrol/idptest"
 )
@@ -73,8 +77,8 @@ func TestSignInRuleKeyPin(t *testing.T) {
 	if err := s.iss.AddSignInRule(rule, t0); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := s.enrol(t, newDevice(t), func(c map[string]any) { c["email"], c["sub"] = "bob@example.com", "sub-bob" }); !errors.Is(err, ErrRefused) {
-		t.Fatalf("a token the issuer's URL signs with a key the rule does not pin: %v, want refused", err)
+	if _, err := s.enrol(t, newDevice(t), func(c map[string]any) { c["email"], c["sub"] = "bob@example.com", "sub-bob" }); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "nfltr org sso pin people") {
+		t.Fatalf("a token the issuer's URL signs with a key the rule does not pin: %v, want refused naming the re-pin command", err)
 	}
 	rule.Keys = [][]byte{[]byte("not a key")}
 	if err := s.iss.AddSignInRule(rule, t0); err == nil {
@@ -97,5 +101,49 @@ func TestSignInAgainSameAccountOtherAddress(t *testing.T) {
 	_, err := s.enrol(t, d, func(c map[string]any) { c["email"] = "alice@elsewhere.example" })
 	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "another person's") {
 		t.Fatalf("alice's account under another address on her device: %v, want refused", err)
+	}
+}
+
+// jwksDoc is a key set publishing keys (RFC 7517), as an IdP does its
+// current key and the next one.
+func jwksDoc(t *testing.T, keys ...*ecdsa.PrivateKey) []byte {
+	t.Helper()
+	var set jose.JSONWebKeySet
+	for _, k := range keys {
+		set.Keys = append(set.Keys, jose.JSONWebKey{Key: &k.PublicKey, Use: "sig", Algorithm: "ES256"})
+	}
+	b, err := json.Marshal(set)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b
+}
+
+// An IdP key rotation strands no pinned rule: the IdP publishes its next
+// key beside the current one, a pin holds both, and a token under the
+// next key (the rotation) is admitted. A rotation past the pin is refused
+// naming the command that re-pins the rule.
+func TestSignInRulePinSurvivesRotation(t *testing.T) {
+	s := newSignInOrg(t, "alice@example.com")
+	cur, next, after := newP256(t), newP256(t), newP256(t)
+	pin, err := KeysFromJWKS(jwksDoc(t, cur, next))
+	if err != nil || len(pin) != 2 {
+		t.Fatalf("pin %d keys, %v: want the current and the next key", len(pin), err)
+	}
+	if err := s.iss.AddSignInRule(SignInRule{ID: "people", Issuer: s.idp.URL, ClientIDs: []string{client}, App: "send", Groups: []string{"web"}, Keys: pin}, t0); err != nil {
+		t.Fatal(err)
+	}
+	s.signer = cur
+	if _, err := s.enrol(t, newDevice(t), nil); err != nil {
+		t.Fatalf("a token under the current key: %v", err)
+	}
+	s.signer = next
+	if _, err := s.enrol(t, newDevice(t), func(c map[string]any) { c["email"], c["sub"] = "bob@example.com", "sub-bob" }); err != nil {
+		t.Fatalf("a token under the next key after the IdP rotated: %v, want admitted", err)
+	}
+	s.signer = after
+	_, err = s.enrol(t, newDevice(t), func(c map[string]any) { c["email"], c["sub"] = "carol@example.com", "sub-carol" })
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "nfltr org sso pin people") {
+		t.Fatalf("a token under a key published after the pin: %v, want refused naming nfltr org sso pin people", err)
 	}
 }

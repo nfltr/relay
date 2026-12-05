@@ -222,13 +222,15 @@ func (p *providers) get(ctx context.Context, issuer string) (*oidc.Provider, err
 func (i *Issuer) verifyIDToken(ctx context.Context, rule SignInRule, raw string, now time.Time) (signIn, error) {
 	cfg := &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }}
 	var v *oidc.IDTokenVerifier
+	var pin *pinSet
 	if len(rule.Keys) > 0 {
 		pubs, err := rule.pinned()
 		if err != nil {
 			return signIn{}, err
 		}
 		cfg.SupportedSigningAlgs = []string{oidc.RS256, oidc.ES256, oidc.ES384, oidc.EdDSA}
-		v = oidc.NewVerifier(rule.Issuer, &oidc.StaticKeySet{PublicKeys: pubs}, cfg)
+		pin = &pinSet{StaticKeySet: oidc.StaticKeySet{PublicKeys: pubs}}
+		v = oidc.NewVerifier(rule.Issuer, pin, cfg)
 	} else {
 		p, err := i.idps.get(ctx, rule.Issuer)
 		if err != nil {
@@ -237,9 +239,30 @@ func (i *Issuer) verifyIDToken(ctx context.Context, rule SignInRule, raw string,
 		v = p.VerifierContext(ctx, cfg)
 	}
 	t, err := v.Verify(ctx, raw)
+	if err != nil && pin != nil && pin.unpinned { // the IdP signs past the pin: it publishes its next key ahead, so a pin taken since then holds it
+		return signIn{}, fmt.Errorf("signed with a key sign-in rule %s does not pin (the IdP changed its signing key): the organisation's owner re-pins it on the issuer's machine: nfltr org sso pin %s", rule.ID, rule.ID)
+	}
 	if err != nil {
 		return signIn{}, err
 	}
+	return idTokenClaims(rule, t)
+}
+
+// pinSet is a rule's pinned keys; unpinned records that no pinned key
+// verified the token's signature.
+type pinSet struct {
+	oidc.StaticKeySet
+	unpinned bool
+}
+
+func (p *pinSet) VerifySignature(ctx context.Context, jwt string) ([]byte, error) {
+	b, err := p.StaticKeySet.VerifySignature(ctx, jwt)
+	p.unpinned = err != nil
+	return b, err
+}
+
+// idTokenClaims is a verified token's sign-in under rule.
+func idTokenClaims(rule SignInRule, t *oidc.IDToken) (signIn, error) {
 	var c struct {
 		Email    string `json:"email"`
 		Verified bool   `json:"email_verified"`
