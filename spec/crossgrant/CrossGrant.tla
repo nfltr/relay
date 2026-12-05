@@ -40,6 +40,15 @@
 \* its approver (drev, carried machine to machine) or the customer's CRL
 \* lists it (the hosted list, the fallback). An approval with no key
 \* (key = "none") is carried by the customer's issuer as before.
+\*
+\* A direct grant's revoke is published where the agent always reads it:
+\* nfltr access revoke names the grant's request (never the serial of a
+\* carrier the issuer also signed, which the engineer's own carrier of
+\* the direct grant does not present), so the customer's CRL lists every
+\* grant of that request (DeliverC), and the revoke the approver signs is
+\* also carried machine to machine (DeliverD). The agent checks the
+\* grant's end at every open and ends a live session at that end (Tick)
+\* or at the revoke it takes (DeliverC, DeliverD).
 EXTENDS Integers, FiniteSets, TLC
 
 CONSTANTS
@@ -143,13 +152,15 @@ Fresh(t) ==
     /\ t < vcp + CpLife \/ Mutant = "vcp-no-lapse"
 
 \* k and its grant still stand on what the agent holds at time t.
-Stands(k, g, t) ==
-    /\ t < g.until \/ Mutant = "no-end-check"
+StandsAt(k, g, t, open) ==
+    /\ t < g.until \/ Mutant = "no-end-check" \/ (open /\ Mutant = "open-no-expiry")
     /\ g.nb <= t \/ Mutant = "no-start-check"
     /\ g.id \notin ccrl.rev \/ (g.key # "none" /\ Mutant = "direct-crl-ignored")
     /\ g.id \notin drev \/ Mutant = "direct-revoke-ignored"
     /\ (k \notin vcrl.rev /\ k \notin vlogd) \/ Mutant = "vremove-ignored"
     /\ Fresh(t)
+
+Stands(k, g, t) == StandsAt(k, g, t, FALSE)
 
 \* Any signer signs any grant (the attacker's keys included); an honest one
 \* signs its own clock as at and a start no earlier.
@@ -182,11 +193,20 @@ EndCuts(cs, why) ==
 
 \* A relay hands the agent the customer's CRL of time t, newer than the one
 \* it holds; a hostile issuer's omits any revocation. Sessions it ends end.
+\* Mutant revoke-undelivered (the code before): a direct grant's revoke
+\* named its issuer-signed carrier's serial, so an honest issuer's CRL
+\* listed a serial the direct grant does not present, and only DeliverD
+\* (a session from the revoking machine) could carry it. Mutant
+\* direct-live-kept: the CRL or the revoke (DeliverD) refuses a direct
+\* grant's new sessions only.
+Listed(t) == IF Mutant = "revoke-undelivered" THEN {i \in CRevoked(t) : \A g \in grants : g.id = i => g.key = "none"}
+             ELSE CRevoked(t)
 DeliverC(t, r) ==
     /\ ccrl.at < t /\ t <= now
-    /\ IF chonest THEN r = CRevoked(t) ELSE r \subseteq CRevoked(t)
+    /\ IF chonest THEN r = Listed(t) ELSE r \subseteq Listed(t)
     /\ ccrl' = [at |-> t, rev |-> r]
-    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id \notin r}
+    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess
+               ELSE {x \in sess : x.g.id \notin r \/ (x.g.key # "none" /\ Mutant = "direct-live-kept")}
     /\ EndCuts({c \in cuts : c.g.id \in r}, "revoked")
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, drev, recs, flowed>>
 
@@ -205,7 +225,7 @@ DeliverD(i) ==
     /\ crev[i] # -1
     /\ i \notin drev
     /\ drev' = drev \cup {i}
-    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id # i}
+    /\ sess' = IF Mutant \in {"revoke-refuses-only", "direct-live-kept"} THEN sess ELSE {x \in sess : x.g.id # i}
     /\ EndCuts({c \in cuts : c.g.id = i}, "revoked")
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
 
@@ -231,7 +251,7 @@ Open(k, s, g) ==
     /\ g.until - g.at <= MaxLife \/ Mutant = "no-life-cap"
     /\ g.key \in {"none", k} \/ Mutant = "direct-any-key"
     /\ g.key = "none" \/ g.until - g.nb <= Cap[s] \/ Mutant = "direct-no-cap"
-    /\ Stands(k, g, now)
+    /\ StandsAt(k, g, now, TRUE)
     /\ ~\E x \in sess : x.k = k /\ x.s = s /\ x.g = g
     /\ sess' = sess \cup {[k |-> k, s |-> s, g |-> g, st |-> "new"]}
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed, cuts, ends>>
@@ -329,6 +349,11 @@ VRemoveCrlBound == \A x \in sess : x.k \in VKeys /\ vrem[x.k] # -1 /\ vhonest =>
 \* A grant the customer revoked has no session 24 h on when its issuer
 \* lists it, whatever the relays withhold; MaxLife on whatever both do.
 CRevokeCrlBound == \A x \in sess : crev[x.g.id] # -1 /\ chonest => now < crev[x.g.id] + CrlLife
+\* A direct grant's revoke, once published (the issuer honest), leaves no
+\* session of it CrlLife on: no new one is admitted and every live one ends.
+DirectRevokeBound == \A x \in sess : x.g.key # "none" /\ crev[x.g.id] # -1 /\ chonest => now < crev[x.g.id] + CrlLife
+\* No session of a direct grant is admitted at or after its end.
+DirectExpiredNone == \A x \in sess : x.g.key # "none" => now < x.g.until
 CRevokeBound == \A x \in sess : crev[x.g.id] # -1 => now < crev[x.g.id] + MaxLife
 
 \* Seconds when delivered: no open session is one that a revocation,

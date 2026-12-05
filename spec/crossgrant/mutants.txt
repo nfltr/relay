@@ -23,3 +23,6 @@ direct-no-cap CapOnly
 direct-revoke-ignored HeldCuts
 direct-crl-ignored CRevokeCrlBound
 close-at-cut RevokeTold
+revoke-undelivered DirectRevokeBound
+open-no-expiry DirectExpiredNone
+direct-live-kept HeldCuts

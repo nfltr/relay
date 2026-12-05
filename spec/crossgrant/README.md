@@ -48,6 +48,9 @@ liveness config, every mutant, every witness, `-coverage 1`.
 | DirectKeyOnly | a direct grant (one naming the engineer's key; no issuer in the path) admits only that key, not another machine of the same person | `direct-any-key` |
 | CapOnly | a direct grant's window is within the root's cap for its service (the approvers rule's `max`) | `direct-no-cap` |
 | HeldCuts, CRevokeCrlBound (direct) | a revoke of a direct grant by the root or its approver, carried machine to machine (`DeliverD`), cuts it when held; the customer's CRL listing its request (the hosted list) when not | `direct-revoke-ignored`, `direct-crl-ignored` |
+| DirectRevokeBound | a direct grant's revoke, once published (`nfltr access revoke` names the grant's request; the honest issuer's CRL lists every grant of it), leaves no session of it `CrlLife` on: no new one opens and every live one ends | `revoke-undelivered` (the code before: the revoke named the issuer-signed carrier's serial, which the CRL listed and the engineer's own carrier of the direct grant does not present; only a session from the revoking machine carried the revoke) |
+| DirectExpiredNone | no session of a direct grant is admitted at or after its end | `open-no-expiry` (the open does not check the end; the timer still does) |
+| HeldCuts (direct) | a live session of a direct grant ends at the revoke the agent takes, not only new ones refused | `direct-live-kept` |
 | RevokeTold | an end record says how the session ended: none written within the settle bound says `closed` of a session a revocation or removal the agent holds refuses, also when a relay cut the transport before the agent took the change (a session from another relay account) | `close-at-cut` (the code before: `closed` written at the relay's cut) |
 | SessionsEnd (liveness, `CrossGrantLive.cfg`, fair clock) | every session ends by the agent's timer, not the client | `expiry-refuses-only` |
 
@@ -100,7 +103,7 @@ grant check, the audit record); the drift check holds them to this spec.
 
 | model | files |
 |---|---|
-| CrossGrant.tla | `client/orgid/crossgrant.go`, `client/orgid/direct.go`, `client/orgid/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go`, `client/orggossip/orggossip.go` |
+| CrossGrant.tla | `client/orgid/crossgrant.go`, `client/orgid/direct.go`, `client/orgid/grant.go`, `org/orgpki/grant.go`, `client/agent/org.go`, `client/orgaudit/log.go`, `client/orggossip/orggossip.go` |
 | TraceCrossGrant.tla | `client/orgid/crossgrant.go` (`CheckCrossGrant`, `xgFacts`), `client/orgid/trace_on.go`, `client/orgid/trace.go` (`xgTrace`) |
 
 | action | code |
@@ -108,7 +111,7 @@ grant check, the audit record); the drift check holds them to this spec.
 | `Open` | `client/orgid/crossgrant.go` `CheckCrossGrant` (from `AdmitClient`: four certificates); a direct grant's key, cap and revokes: `client/orgid/direct.go` `checkDirect` |
 | `DeliverD` | `client/orgid/direct.go` `TakeGrantRevoke`, `Identity.TakeRevokes` (the head exchange's revokes: `client/orggossip/orggossip.go`) |
 | `Flow`, `RecordFails` | `client/agent/org.go` `orgServerConfig` (the open record in the handshake, refused when not written: `spec/AuditLog.tla` `FailOpen`) |
-| `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip/orggossip.go` (`crossOrg`, `ServeVendor`), `client/orgid/crossgrant.go` (`TakeVendor`, only for an organisation a customer-signed grant named). The vendor's CRL mailbox is phase 2 step 3. |
+| `DeliverC`, `DeliverV`, `DeliverVCp` | the customer's issuer lists a revoked direct grant's request (`org/orgpki/grant.go` `grantSerials`; a revoke of a carrier's serial revokes its request too, `apply`); `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip/orggossip.go` (`crossOrg`, `ServeVendor`), `client/orgid/crossgrant.go` (`TakeVendor`, only for an organisation a customer-signed grant named). The vendor's CRL mailbox is phase 2 step 3. |
 | `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until); a cut session's `closed` record once `cutSettle` passed (`serveE2EETCP`) |
 | `RelayCut`, `EndCuts` | `client/agent/org.go` `serveE2EETCP` (a session ended without the client's close_notify, `tlsend` `Conn.Notified`, waits up to `cutSettle` for `holdAdmission` to take the change and record `revoked`) |
 | `Sign`, `CRevoke`, `VRemove` | the CLI and issuers (phase 2 steps 3 and 4) |
