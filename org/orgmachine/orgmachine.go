@@ -633,6 +633,22 @@ func (m *Machine) TakeDelegation(sd orghosted.SignedDelegation) (bool, error) {
 	return took, err
 }
 
+// TakeStamp takes the hosted signer's stamp over the issuer's CRL from
+// the relay (orgid.Verifier.TakeStamp), keeping the CRL number as a floor
+// (MarksFile); sessions are checked again against it.
+func (m *Machine) TakeStamp(a orghosted.StampAnswer, now time.Time) error {
+	if err := m.ver.TakeStamp(a, now); err != nil {
+		return err
+	}
+	if err := orgid.KeepMarks(m.dir, m.ver, &m.rules); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	m.signal()
+	m.mu.Unlock()
+	return nil
+}
+
 // InstallHosted keeps a hosted renewal (the relay's hosted signer,
 // mailboxclient OrgHostedRenew): the certificate for key, checked by the
 // verifier against the newest delegation it holds after taking sd (this

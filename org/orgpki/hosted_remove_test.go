@@ -46,10 +46,15 @@ func TestHostedRenewalRevokedByTheIssuersCRL(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.takeCRL(t, now)
+	if _, err := h.ver.Check(c, nil, orgid.Peer{}, now); err == nil || !strings.Contains(err.Error(), "older than the newest this machine has seen") {
+		t.Fatalf("admitted under a stamp over a CRL older than one taken: %v", err)
+	}
+	h.stamp(t, now, now)
 	if _, err := h.ver.Check(c, nil, orgid.Peer{}, now); err == nil || !strings.Contains(err.Error(), "revoked by the organisation's issuer") {
 		t.Fatalf("s's hosted renewal after the issuer's CRL revoked it: %v", err)
 	}
-	later := now.Add(CRLLife + time.Hour) // the CRL lapsed: the issuer is off
+	later := now.Add(CRLLife + time.Hour)  // the CRL lapsed: the issuer is off
+	h.stamp(t, now, later.Add(-time.Hour)) // the hosted signer's stamp over the issuer's last CRL
 	if _, err := h.ver.Check(h.renewKeep(t, c, later.Add(-time.Minute)), nil, orgid.Peer{}, later); err == nil {
 		t.Fatal("s's hosted renewal admitted once the CRL revoking it lapsed")
 	}

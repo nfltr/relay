@@ -242,6 +242,9 @@ func TestRemovalFilesEveryMachine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if crl.Number.Int64() != r.CRL { // the CRL a hosted removal waits for the stamp of (HostedRemove.tla RemoveReturns)
+		t.Errorf("the removal names CRL %d, the next CRL is %s", r.CRL, crl.Number)
+	}
 	for _, c := range [][]byte{ana.cert, mac} {
 		sn := parse(t, c).SerialNumber
 		if !slices.ContainsFunc(crl.RevokedCertificateEntries, func(e x509.RevocationListEntry) bool { return e.SerialNumber.Cmp(sn) == 0 }) {

@@ -1,6 +1,9 @@
 Compatible changes:
+- ./orglog.(*Checkpoint).CRLNumber: added
+- ./orglog.Checkpoint.CRL: added
 - ./orgid.(*Verifier).HostedSigned: added
 - ./orgid.(*Verifier).TakeDelegation: added
+- ./orgid.(*Verifier).TakeStamp: added
 - ./orgid.(*Verifier).UseHosted: added
 - ./orgid.Chain: added
 - ./orgid.DelegationBlock: added
@@ -10,8 +13,11 @@ Compatible changes:
 - ./orgid.HostedVerifier: added
 - ./orgid.NewHostedVerifier: added
 - ./orgid.ParseChain: added
+- ./orgid.StampSuffix: added
+- ./mailboxclient.Client.OrgHostedAskStamp: added
 - ./mailboxclient.Client.OrgHostedDelegate: added
 - ./mailboxclient.Client.OrgHostedRenew: added
+- ./mailboxclient.Client.OrgHostedStamp: added
 - ./mailboxclient.Client.OrgHostedVersion: added
 - ./mailboxclient.Client.PutOrgHostedVersion: added
 - package github.com/nfltr/relay/client/orghosted: added

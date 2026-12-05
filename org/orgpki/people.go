@@ -326,6 +326,12 @@ type Removal struct {
 	// Grants: the serials of the grants the removal revoked, those the
 	// person held and those they approved (People.tla NoGrantOfRemoved).
 	Grants []string `json:"grants,omitempty"`
+	// CRL: the number of the issuer's first CRL listing every revocation
+	// of the removal (the next it signs; every later one lists them too):
+	// in a hosted organisation people remove succeeds only once the
+	// relay's hosted signer stamps it or a newer one (the relay server's
+	// spec/HostedIssuer/HostedRemove.tla RemoveReturns).
+	CRL int64 `json:"crl,omitempty"`
 }
 
 // ApplyPeople applies a signed PeopleAct: the signer's role in the log
@@ -497,7 +503,7 @@ func (i *Issuer) removePerson(by, actorRole, person string, now time.Time) (Remo
 	}
 	grants := slices.Sorted(slices.Values(i.grants.cut)) // the replay's revokes, before the trace clears them
 	i.traceRevoked(Device{Person: person}, now)
-	return Removal{Person: person, Filed: e.Filed, Grants: grants}, nil
+	return Removal{Person: person, Filed: e.Filed, Grants: grants, CRL: i.crlNumber + 1}, nil
 }
 
 // RevokePerson is the owner's removal of person on the issuer's machine

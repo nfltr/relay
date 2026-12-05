@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"strconv"
 	"time"
 )
 
@@ -47,7 +48,9 @@ const (
 var ErrCheckpoint = errors.New("orglog: bad checkpoint")
 
 // Checkpoint is one checkpoint line. Issuers is the decimal number of the
-// root's CRL of issuers its signer held ("0": none); At is RFC 3339 in UTC
+// root's CRL of issuers its signer held ("0": none); CRL the newest issuer
+// CRL number it held (omitted: none; the relay server's
+// spec/HostedIssuer/HostedRemove.tla Checkpoint); At is RFC 3339 in UTC
 // to the second; Life is in seconds.
 type Checkpoint struct {
 	V       int    `json:"v"`
@@ -55,6 +58,7 @@ type Checkpoint struct {
 	Head    string `json:"head"`
 	N       uint64 `json:"n"`
 	Issuers string `json:"issuers"`
+	CRL     string `json:"crl,omitempty"`
 	At      string `json:"at"`
 	Life    int64  `json:"life"`
 	By      string `json:"by"`
@@ -63,6 +67,7 @@ type Checkpoint struct {
 	line, signed []byte
 	at           time.Time
 	issuers      *big.Int
+	crl          int64
 }
 
 // NewCheckpoint is the checkpoint of l's head and the CRL of issuers
@@ -133,6 +138,14 @@ func ParseCheckpoint(line []byte) (*Checkpoint, error) {
 	if !ok || is.Sign() < 0 || is.String() != c.Issuers {
 		return nil, fmt.Errorf("%w: issuers %q", ErrCheckpoint, c.Issuers)
 	}
+	var crl int64
+	if c.CRL != "" {
+		n, err := strconv.ParseInt(c.CRL, 10, 64)
+		if err != nil || n < 1 || strconv.FormatInt(n, 10) != c.CRL {
+			return nil, fmt.Errorf("%w: crl %q", ErrCheckpoint, c.CRL)
+		}
+		crl = n
+	}
 	if b, err := encode(&c); err != nil || !bytes.Equal(b, line) {
 		return nil, fmt.Errorf("%w: not in its canonical form", ErrCheckpoint)
 	}
@@ -140,7 +153,7 @@ func ParseCheckpoint(line []byte) (*Checkpoint, error) {
 	if err != nil {
 		return nil, fmt.Errorf("%w: %v", ErrCheckpoint, err)
 	}
-	c.line, c.signed, c.at, c.issuers = bytes.Clone(line), append([]byte(CheckpointPrefix), u...), at, is
+	c.line, c.signed, c.at, c.issuers, c.crl = bytes.Clone(line), append([]byte(CheckpointPrefix), u...), at, is, crl
 	return &c, nil
 }
 
@@ -155,6 +168,9 @@ func (c *Checkpoint) Until() time.Time { return c.at.Add(time.Duration(c.Life) *
 
 // IssuersNumber is the number of the CRL of issuers it names (0: none).
 func (c *Checkpoint) IssuersNumber() *big.Int { return new(big.Int).Set(c.issuers) }
+
+// CRLNumber is the newest issuer CRL number its signer held (0: none).
+func (c *Checkpoint) CRLNumber() int64 { return c.crl }
 
 // CheckCheckpoint: c is of l's organisation, names a head l holds on its
 // chosen chain (every entry of it valid; the chain l's state is computed
