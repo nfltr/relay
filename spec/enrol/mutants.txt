@@ -16,6 +16,7 @@ keep-old-root SessionsOnTrustedRoot
 rotate-by-primary RootsAreOwners
 push-only TakesEffect
 no-reissue-on-rotation MachinesFollowRotation
+replay-accepted RootNeverBack EnrolReplay.cfg
 check-at-request NoRenewAfterRevoke
 install-stale-answer MachineHoldsItsKey
 no-retry MachinesFollowRotation EnrolLoss.cfg

@@ -94,6 +94,7 @@ VARIABLES
     seen,       \* seen[v]: the CRL number v holds (the newest it took)
     maxSeen,    \* history: the highest CRL number v ever took
     vroot,      \* vroot[v]: the root generation v trusts
+    vmax,       \* history: the newest owner's root generation v ever took
     root,       \* the owner's current root generation
     stolen,     \* root generations whose primary key the attacker holds
     evil,       \* the attacker published a rotation of its own (mutant only)
@@ -108,7 +109,7 @@ VARIABLES
     moves,      \* the moves the issuer made: [m, acct, key]
     reissued    \* the machines rebound to their own relay machine id (a reissue)
 
-vars == <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, keys, want, reqs, ans, lost, rebound, rebindCrl, moves, reissued>>
+vars == <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, keys, want, reqs, ans, lost, rebound, rebindCrl, moves, reissued>>
 rt == <<keys, want, reqs, ans, lost, rebound, rebindCrl, moves, reissued>>
 
 Last == crls[Len(crls)]
@@ -191,7 +192,7 @@ TypeOK ==
     /\ cur \in [Machines -> DOMAIN certs]
     /\ revokedAt \in [Machines -> -1..MaxTime]
     /\ seen \in [Verifiers -> DOMAIN crls] /\ maxSeen \in [Verifiers -> DOMAIN crls]
-    /\ vroot \in [Verifiers -> 1..EvilRoot]
+    /\ vroot \in [Verifiers -> 1..EvilRoot] /\ vmax \in [Verifiers -> 1..MaxRoot]
     /\ root \in 1..MaxRoot
     /\ stolen \subseteq 1..EvilRoot
     /\ evil \in BOOLEAN
@@ -212,6 +213,7 @@ Init ==
     /\ seen = [v \in Verifiers |-> 1]
     /\ maxSeen = [v \in Verifiers |-> 1]
     /\ vroot = [v \in Verifiers |-> 1]
+    /\ vmax = [v \in Verifiers |-> 1]
     /\ root = 1
     /\ stolen = {}
     /\ evil = FALSE
@@ -229,14 +231,14 @@ Tick ==
     /\ now < MaxTime
     /\ now' = now + 1
     /\ sess' = {s \in sess : Keeps(s, now + 1)}
-    /\ UNCHANGED <<certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil>> /\ UNCHANGED rt
+    /\ UNCHANGED <<certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil>> /\ UNCHANGED rt
 
 \* A peer presents certificate i (honest, a stolen machine's, or forged).
 Admit(v, i) ==
     /\ [v |-> v, c |-> i] \notin sess
     /\ Valid(v, i, now)
     /\ sess' = sess \cup {[v |-> v, c |-> i]}
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil>> /\ UNCHANGED rt
 
 \* A machine renews with its current certificate, before NotAfter, in the
 \* window or because the root rotated: a new key and a request for it,
@@ -274,7 +276,7 @@ Request(m) ==
     /\ reqs' = reqs \cup {[m |-> m, from |-> cur[m], key |-> k,
                            ok |-> Mutant # "check-at-request" \/ Unrevoked(m)]}
     /\ ans' = Live(ans, m)
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, lost, rebound, rebindCrl, moves, reissued>>
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, lost, rebound, rebindCrl, moves, reissued>>
 
 \* The issuer reads a request and decides under its lock, as of now: it
 \* refuses a revoked name, a certificate expired RenewGrace ago or one
@@ -298,7 +300,7 @@ Issue(r, twice) ==
        IN certs' = IF twice THEN Append(Append(certs, c), c) ELSE Append(certs, c)
     /\ reqs' = reqs \ {r}
     /\ ans' = ans \cup IF twice THEN {Len(certs) + 1, Len(certs) + 2} ELSE {Len(certs) + 1}
-    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, keys, want, lost, rebound, rebindCrl, moves, reissued>>
+    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, keys, want, lost, rebound, rebindCrl, moves, reissued>>
 
 \* Under renew-forged the issuer also renews a forged certificate the
 \* attacker presents, into the current root.
@@ -307,7 +309,7 @@ IssueForged(i) ==
     /\ certs[i].forged /\ Forged <= MaxForged
     /\ Unrevoked(certs[i].m) /\ NotExpired(i, now) /\ Due(certs[i].m, i)
     /\ certs' = Append(certs, [certs[i] EXCEPT !.iss = now, !.exp = now + CertLife, !.root = root])
-    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess>> /\ UNCHANGED rt
 
 \* The machine installs an answer the relay hands it: only one for the key
 \* it made last (under install-stale-answer, any of its answers).
@@ -317,7 +319,7 @@ Install(m, i) ==
     /\ cur' = [cur EXCEPT ![m] = i]
     /\ want' = [want EXCEPT ![m] = 0]
     /\ ans' = Live(ans, m)
-    /\ UNCHANGED <<now, certs, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, keys, reqs, lost, rebound, rebindCrl, moves, reissued>>
+    /\ UNCHANGED <<now, certs, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, keys, reqs, lost, rebound, rebindCrl, moves, reissued>>
 
 \* The old disk (a backup, or a machine's earlier disk: enrol.pv 2, the
 \* rotated-out key) holds a superseded expired serial of m and its key
@@ -330,7 +332,7 @@ Stale(m) ==
         /\ ~\E r \in reqs : r.key = 0
         /\ ~\E c \in DOMAIN certs : ~certs[c].forged /\ certs[c].key = 0
         /\ reqs' = reqs \cup {[m |-> m, from |-> i, key |-> 0, ok |-> TRUE]}
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, keys, want, ans, lost, rebound, rebindCrl, moves, reissued>>
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, keys, want, ans, lost, rebound, rebindCrl, moves, reissued>>
 
 \* The relay loses a request or an answer.
 Lose ==
@@ -338,7 +340,7 @@ Lose ==
     /\ lost' = lost + 1
     /\ \/ \E r \in reqs : reqs' = reqs \ {r} /\ ans' = ans
        \/ \E i \in ans : ans' = ans \ {i} /\ reqs' = reqs
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess, keys, want, rebound, rebindCrl, moves, reissued>>
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, keys, want, rebound, rebindCrl, moves, reissued>>
 
 \* The owner revokes m; the issuer signs a CRL listing all of m's serials
 \* at once and the issuer pushes it (Fetch).
@@ -347,7 +349,7 @@ Revoke(m) ==
     /\ revokedAt' = [revokedAt EXCEPT ![m] = now]
     /\ crls' = Append(crls, [this |-> now, next |-> now + CrlLife,
                              rev |-> Last.rev \cup IF Mutant = "revoke-current-only" THEN {cur[m]} ELSE SerialsOf(m)])
-    /\ UNCHANGED <<now, certs, cur, seen, maxSeen, vroot, root, stolen, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, seen, maxSeen, vroot, vmax, root, stolen, evil, sess>> /\ UNCHANGED rt
 
 \* The owner's rebind token redeemed by m's new machine (its new relay
 \* machine id): one log entry certifies the new machine for a new key and
@@ -369,7 +371,7 @@ Rebound(m) ==
     /\ keys' = [keys EXCEPT ![m] = keys[m] + 1]
     /\ want' = [want EXCEPT ![m] = 0]
     /\ ans' = Live(ans, m)
-    /\ UNCHANGED <<now, revokedAt, seen, maxSeen, vroot, root, stolen, evil, sess, reqs, lost>>
+    /\ UNCHANGED <<now, revokedAt, seen, maxSeen, vroot, vmax, root, stolen, evil, sess, reqs, lost>>
 Rebind(m, same) ==
     /\ MaxRebinds > 0 /\ Unrevoked(m) /\ rebound[m] = 0
     /\ same => Mutant = "reissue-while-valid" \/ NoValidCert(m)
@@ -400,7 +402,7 @@ Republish ==
     /\ Len(crls) < MaxCrls
     /\ Last.next - now <= 1
     /\ crls' = Append(crls, [this |-> now, next |-> now + CrlLife, rev |-> Last.rev])
-    /\ UNCHANGED <<now, certs, cur, revokedAt, seen, maxSeen, vroot, root, stolen, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, seen, maxSeen, vroot, vmax, root, stolen, evil, sess>> /\ UNCHANGED rt
 
 \* v takes CRL n: only a newer one; it re-checks its sessions.
 Take(v, n) ==
@@ -409,7 +411,7 @@ Take(v, n) ==
     /\ maxSeen' = [maxSeen EXCEPT ![v] = IF n > maxSeen[v] THEN n ELSE maxSeen[v]]
     /\ sess' = IF Mutant = "no-cut-on-update" THEN sess
                ELSE {s \in sess : s.v # v \/ (Keeps(s, now) /\ s.c \notin crls[n].rev)}
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, vroot, root, stolen, evil>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, vroot, vmax, root, stolen, evil>> /\ UNCHANGED rt
 
 \* The relay replays an older CRL, when it likes.
 Replay(v, n) ==
@@ -426,14 +428,14 @@ Fetch(v) == Take(v, Len(crls))
 Steal ==
     /\ root \notin stolen
     /\ stolen' = stolen \cup {root}
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, evil, sess>> /\ UNCHANGED rt
 
 \* ... and mints a certificate under it, for any name.
 Forge(m, g) ==
     /\ g \in stolen
     /\ Forged < MaxForged
     /\ certs' = Append(certs, [m |-> m, iss |-> now, exp |-> now + CertLife, root |-> g, forged |-> TRUE, from |-> 0])
-    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, root, stolen, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, stolen, evil, sess>> /\ UNCHANGED rt
 
 \* The owner rotates with the recovery key; the new root certifies a new
 \* issuer, and machines re-enrol by renewal (Request, Issue, Install).
@@ -441,7 +443,7 @@ Rotate ==
     /\ root \in stolen
     /\ root < MaxRoot
     /\ root' = root + 1
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, stolen, evil, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, stolen, evil, sess>> /\ UNCHANGED rt
 
 \* Under rotate-by-primary a stolen primary signs a rotation of its own.
 EvilRotate ==
@@ -449,14 +451,20 @@ EvilRotate ==
     /\ stolen # {} /\ ~evil
     /\ evil' = TRUE
     /\ stolen' = stolen \cup {EvilRoot}
-    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, root, sess>> /\ UNCHANGED rt
+    /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, vroot, vmax, root, sess>> /\ UNCHANGED rt
 
-\* v takes a rotation statement (the relay carries it; it is signed, so v
-\* takes only the owner's, or the attacker's under the mutant) and ends
-\* sessions under any other root.
+\* v takes a rotation statement r (the relay carries any the owner ever
+\* signed, an older one replayed too; it is signed, so v takes only the
+\* owner's, or the attacker's under the mutant), only one newer than its
+\* root (a root's NotBefore, one second after the root it replaces:
+\* orgpki.CrossSign; mutant replay-accepted: any other), and ends sessions
+\* under any other root.
 TakeRoot(v) ==
-    /\ \/ vroot[v] < root /\ vroot' = [vroot EXCEPT ![v] = root]
-       \/ evil /\ vroot[v] # EvilRoot /\ vroot' = [vroot EXCEPT ![v] = EvilRoot]
+    /\ \/ \E r \in 2..root :
+            /\ IF Mutant = "replay-accepted" THEN vroot[v] # r ELSE vroot[v] < r
+            /\ vroot' = [vroot EXCEPT ![v] = r]
+            /\ vmax' = [vmax EXCEPT ![v] = IF r > @ THEN r ELSE @]
+       \/ evil /\ vroot[v] # EvilRoot /\ vroot' = [vroot EXCEPT ![v] = EvilRoot] /\ UNCHANGED vmax
     /\ sess' = IF Mutant = "keep-old-root" THEN sess
                ELSE {s \in sess : s.v # v \/ certs[s.c].root = vroot'[v]}
     /\ UNCHANGED <<now, certs, cur, revokedAt, crls, seen, maxSeen, root, stolen, evil>> /\ UNCHANGED rt
@@ -566,6 +574,10 @@ SessionsOnTrustedRoot == \A s \in sess : certs[s.c].root = vroot[s.v]
 
 \* A verifier trusts only roots the owner made (with the recovery key).
 RootsAreOwners == \A v \in Verifiers : vroot[v] <= MaxRoot
+
+\* A verifier never goes back to a root it rotated past (a replayed
+\* rotation): its root is the newest owner's root it took.
+RootNeverBack == \A v \in Verifiers : vroot[v] \in {vmax[v], EvilRoot}
 
 \* A machine that waits for no answer holds the certificate of the key it
 \* made last: it never installs an answer for a key it gave up (the
