@@ -53,7 +53,7 @@ const (
 	KRLFile      = "revoked-hosts.krl" // its OpenSSH KRL (orgpki.HostKRL), 0644: ssh's RevokedHostKeys
 	// DelegationFile: the newest delegation of the organisation's hosted
 	// issuer this machine took (orgid.Verifier.UseHosted), 0600.
-	DelegationFile = "delegation.json"
+	DelegationFile = orgid.DelegationFile
 )
 
 // HostCertBlock is the PEM type of the SSH host certificate in CertFile

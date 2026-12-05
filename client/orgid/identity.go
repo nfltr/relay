@@ -34,6 +34,9 @@ const (
 	CheckpointFile = "checkpoint"
 	StatusFile     = "status.json" // the issuer's newest signed status, for its access rules (relay org orgmachine; Rules.Take)
 	LogFile        = "log.jsonl"   // the organisation's member log, one entry a line, every branch (Verifier.TakeLog), 0600
+	// DelegationFile: the newest delegation of the organisation's hosted
+	// issuer this machine took (Verifier.UseHosted), 0600.
+	DelegationFile = "delegation.json"
 )
 
 // Dir is the machine directory under nfltr's config directory.
@@ -98,6 +101,9 @@ func Load(dir string) (*Identity, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := ver.UseHosted(filepath.Join(dir, DelegationFile)); err != nil {
+		return nil, err
+	}
 	m := &Identity{dir: dir, ver: ver, orgID: orgID, root: root.Raw, changed: make(chan struct{})}
 	m.log = &orgaudit.Log{Dir: dir, Signer: m.current}
 	if err := LoadMarks(dir, ver, &m.rules); err != nil {
@@ -142,16 +148,19 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, fmt.Errorf("%s: %w", RootFile, err)
 	}
-	_, cert, err := ReadPair(m.dir)
+	chain, cert, err := ReadPair(m.dir)
 	if err != nil {
 		return false, err
 	}
-	if len(cert.Certificate) != 2 {
-		return false, fmt.Errorf("%s: want the machine's certificate and its issuer's", CertFile)
-	}
-	issuer, err := x509.ParseCertificate(cert.Certificate[1])
+	_, ch, err := ParseChain(chain)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("%s: %w", CertFile, err)
+	}
+	issuer := ch.Issuer
+	if ch.Delegation != nil {
+		// A hosted renewal (Chain): its delegation offered to the verifier
+		// (taken when newer); no issuer, so no CRL is taken below.
+		_, _ = m.ver.TakeDelegation(*ch.Delegation)
 	}
 	crl, err := os.ReadFile(filepath.Join(m.dir, CRLFile))
 	if err != nil {
@@ -183,7 +192,7 @@ func (m *Identity) Reload(now time.Time) (changed bool, err error) {
 	if cp != nil && !bytes.Equal(cp, m.ver.Checkpoint()) {
 		newCp, _ = m.ver.TakeCheckpoint(cp, now) // refused: only not taken
 	}
-	newCRL := string(crl) != string(m.crl)
+	newCRL := issuer != nil && string(crl) != string(m.crl)
 	if newCRL {
 		// A CRL that the verifier refuses is not taken, and fails nothing
 		// else: after a rotation crl.der is the old root's until the new
@@ -448,6 +457,19 @@ func (m *Identity) Changed() <-chan struct{} {
 // errNoChain: a peer presented no certificate, or no issuer after it.
 var errNoChain = errors.New("the peer presented no organisation certificate and issuer")
 
+// presented is a server's leaf and issuer: its leaf alone is a hosted
+// member's (Chain), checked against the delegation held (relay org
+// orgmachine's twin).
+func presented(certs []*x509.Certificate) (leaf, issuer *x509.Certificate, err error) {
+	switch len(certs) {
+	case 1:
+		return certs[0], nil, nil
+	case 2:
+		return certs[0], certs[1], nil
+	}
+	return nil, nil, errNoChain
+}
+
 // CheckClient admits a client to one of services on this machine
 // (agent.Org): its certificate checked (chain, NotAfter, CRL), then a
 // rule of the organisation's policy for it (TakeStatus; GroupMirror.tla
@@ -487,10 +509,11 @@ func (m *Identity) TakeStatus(msg []byte, now time.Time) (bool, error) {
 // CheckServer checks a server's certificates as the machine name
 // (agent.DirectMachine).
 func (m *Identity) CheckServer(certs []*x509.Certificate, name string, now time.Time) (time.Time, error) {
-	if len(certs) != 2 {
-		return time.Time{}, errNoChain
+	leaf, issuer, err := presented(certs)
+	if err != nil {
+		return time.Time{}, err
 	}
-	id, err := m.ver.Check(certs[0], certs[1], Peer{Name: name}, now)
+	id, err := m.ver.Check(leaf, issuer, Peer{Name: name}, now)
 	return id.Until, err
 }
 
@@ -498,10 +521,11 @@ func (m *Identity) CheckServer(certs []*x509.Certificate, name string, now time.
 // group: chain, NotAfter, CRL and the group in its OU, no name (a group
 // dial, <service>@<group>: BIND:org.group).
 func (m *Identity) CheckServerGroup(certs []*x509.Certificate, group string, now time.Time) (time.Time, error) {
-	if len(certs) != 2 {
-		return time.Time{}, errNoChain
+	leaf, issuer, err := presented(certs)
+	if err != nil {
+		return time.Time{}, err
 	}
-	id, err := m.ver.Check(certs[0], certs[1], Peer{Group: group}, now)
+	id, err := m.ver.Check(leaf, issuer, Peer{Group: group}, now)
 	return id.Until, err
 }
 
