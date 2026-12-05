@@ -88,7 +88,8 @@ func (m *Identity) TakeCrossOrg(org string, ver *Verifier, issuer *x509.Certific
 }
 
 // CrossFor is the customer's organisation whose grant for this machine's
-// key, to service at machine where, is unexpired at now: "" for none (a
+// key, to service at machine where, is unexpired at now: its issuer's or
+// a direct one its approver signed (TakeDirectGrant); "" for none (a
 // member's session).
 func (m *Identity) CrossFor(where, service string, now time.Time) string {
 	cert, err := m.Certificate()
@@ -96,9 +97,13 @@ func (m *Identity) CrossFor(where, service string, now time.Time) string {
 		return ""
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	for _, org := range slices.Sorted(maps.Keys(m.cross)) {
-		if crossGrantFor(m.cross[org], cert.Leaf, where, service, now) != nil {
+	orgs := slices.Sorted(maps.Keys(m.cross))
+	m.mu.Unlock()
+	for _, org := range orgs {
+		m.mu.Lock()
+		g := crossGrantFor(m.cross[org], cert.Leaf, where, service, now)
+		m.mu.Unlock()
+		if g != nil || m.directGrantFor(cert, org, service, KindMachine+":"+where, now) != nil {
 			return org
 		}
 	}
@@ -188,6 +193,9 @@ func (m *Identity) CrossClientTLS(org, where, service string, admitted func(cert
 			return cert, err
 		}
 		g := crossGrantFor(co, cert.Leaf, where, service, time.Now())
+		if g == nil {
+			g = m.directGrantFor(cert, org, service, KindMachine+":"+where, time.Now())
+		}
 		if g == nil || co.issuer == nil {
 			return nil, fmt.Errorf("org: this machine holds no grant of organisation %s for %s/%s", org, where, service)
 		}

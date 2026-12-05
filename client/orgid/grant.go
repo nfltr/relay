@@ -490,7 +490,7 @@ func (m *Identity) ClientCertificate(service, where string) func(*tls.Certificat
 		}
 		g := m.grantFor(cert.Leaf, service, where, time.Now())
 		if g == nil {
-			g = m.directGrantFor(cert, service, where, time.Now())
+			g = m.directGrantFor(cert, m.orgID, service, where, time.Now())
 		}
 		if g == nil {
 			return cert, nil
