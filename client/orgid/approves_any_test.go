@@ -4,6 +4,8 @@
 package orgid
 
 import (
+	"errors"
+	"strings"
 	"testing"
 
 	"github.com/nfltr/relay/client/orglog"
@@ -67,5 +69,28 @@ func TestAdminOrOwnerApprovesAny(t *testing.T) {
 				t.Fatalf("admitted %v (%v), want %v", err == nil, err, admin)
 			}
 		})
+	}
+}
+
+// An admin approves any member's grant, never another organisation's
+// (crossSigner names approvers only): CheckCrossApprover says so before
+// its machine signs (mutant xapprover-admin), as the serving machine would.
+func TestCrossApproverIsNamed(t *testing.T) {
+	g := newGrantOrg(t)
+	carol, _ := g.o.person(t, "carol-1", "carol@acme.com", "ci")
+	g.l.add(carol)
+	key, err := orglog.EncodeKey(carol.PublicKey)
+	check(t, err)
+	g.l.sign(g.o.rootKey, orglog.OpDelegate, orglog.Delegate{Key: key, Person: "carol@acme.com", Machine: "carol-1"})
+	_, err = g.o.ver.TakeLog(g.l.lines())
+	check(t, err)
+	if err := g.o.ver.CheckApprover(carol, "machine:db-1", "pg", "person:eng@vendor.example"); err != nil {
+		t.Fatalf("an admin may not approve a member's grant: %v", err)
+	}
+	if err := g.o.ver.CheckCrossApprover(carol, "machine:db-1", "pg", "person:eng@vendor.example"); !errors.As(err, new(*NotApproverError)) || !strings.Contains(err.Error(), "carol@acme.com is not an approver the root named for machine:db-1/pg") {
+		t.Errorf("an admin the root named no approver of db-1/pg may approve a vendor's request: %v", err)
+	}
+	if err := g.o.ver.CheckCrossApprover(g.ana, "machine:db-1", "pg", "person:eng@vendor.example"); err != nil {
+		t.Errorf("the named approver may not approve a vendor's request: %v", err)
 	}
 }

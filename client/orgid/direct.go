@@ -254,6 +254,26 @@ func (m *Identity) directGrantFor(cert *tls.Certificate, org, service, where str
 // names for it (or an admin key), not who itself (an approver's machine
 // checks before it signs a direct grant).
 func (v *Verifier) CheckApprover(cert *x509.Certificate, where, service, who string) error {
+	return v.checkApprover(cert, where, service, who, true)
+}
+
+// CheckCrossApprover is CheckApprover for another organisation's
+// request: a serving machine admits a cross-organisation approval only
+// by a person the root's approvers rule names for where/service
+// (CheckCrossGrant), never by an admin key alone.
+func (v *Verifier) CheckCrossApprover(cert *x509.Certificate, where, service, who string) error {
+	return v.checkApprover(cert, where, service, who, false)
+}
+
+// NotApproverError is CheckApprover's and CheckCrossApprover's refusal
+// of a person the root's approvers rule does not name for where/service.
+type NotApproverError struct{ Person, Where, Service string }
+
+func (e *NotApproverError) Error() string {
+	return fmt.Sprintf("%s is not an approver the root named for %s/%s", e.Person, e.Where, e.Service)
+}
+
+func (v *Verifier) checkApprover(cert *x509.Certificate, where, service, who string, admin bool) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	if v.log == nil {
@@ -268,8 +288,8 @@ func (v *Verifier) CheckApprover(cert *x509.Certificate, where, service, who str
 	switch {
 	case !ok || m.Person == "":
 		return errors.New("this machine's key is not one the member log binds to a person")
-	case !slices.Contains(st.ApproversOf(service, where), m.Person) && !ApprovesAny(st, key):
-		return fmt.Errorf("%s is not an approver the root named for %s/%s", m.Person, where, service)
+	case !slices.Contains(st.ApproversOf(service, where), m.Person) && !(admin && ApprovesAny(st, key)):
+		return &NotApproverError{Person: m.Person, Where: where, Service: service}
 	case who == KindPerson+":"+m.Person:
 		return errors.New("an approver never approves their own request")
 	}
