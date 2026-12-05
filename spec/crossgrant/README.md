@@ -63,10 +63,10 @@ hostile vendor issuer: the 7-day bound is the one that holds),
 
 `CrossGrant.cfg` (one grant from eleven kinds, each a mutant's target;
 the vendor removes one key; `CrlLife` 1, `CpLife` 2, `MaxLife` 2, `Cap`
-1 for s1 and 2 for s2, 3 ticks): STATES distinct states; all 24 mutant
-lines caught; every witness reached; `-coverage 1` every action.
-`CrossGrantLive.cfg` uses the two honest grants and the honest direct
-one (LIVESTATES states).
+1 for s1 and 2 for s2, 3 ticks): 1,154,486 distinct states, about 2 min
+with two workers; all 24 mutant lines caught; every witness reached;
+`-coverage 1` every action. `CrossGrantLive.cfg` uses the two honest
+grants and the honest direct one (522,852 states).
 
 Why the customer's revocation needs no log entry: a grant lasts at most 7
 days from its signing (`MaxLife`, the agent's check), the checkpoint's
