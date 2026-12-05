@@ -14,3 +14,7 @@ Compatible changes:
 - ./orgpki.OrgSenderPrefix: added
 - ./orgpki.StatusGrantRequest.Req: added
 - ./orgpki.VendorAnswersMailbox: added
+- ./orgpki.Answer.Direct: added
+- ./orgpki.VendorGrantMailbox: added
+- ./orgenrol.CrossDirect: added
+- ./orgenrol.SendCrossDirect: added

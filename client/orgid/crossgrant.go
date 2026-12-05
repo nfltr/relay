@@ -16,6 +16,13 @@ package orgid
 // the vendor's verifier (Vendor): the vendor's log admits exactly the
 // session's key, the vendor's CRL and checkpoint are fresh. The engineer is
 // never a member of the customer's organisation: no rule applies to it.
+//
+// A direct cross-organisation grant (an approval naming the engineer's
+// key, Key, as inside one organisation: direct.go) needs no issuer: the
+// engineer's own key carries it (DirectCarrier), and the serving machine
+// checks it as checkDirect does a member's (the key, the root's cap for
+// the service, the root's or its approver's revoke, the customer's CRL as
+// the fallback), with everything above (CrossGrant.tla Open, DeliverD).
 
 import (
 	"bytes"
@@ -27,6 +34,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/orggossip"
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // MaxCrossGrantLife bounds a cross-organisation grant's end after its
@@ -114,7 +122,7 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	gr.VOrg = a.VOrg
 	f["vorg"], f["who"], f["svc"], f["at"], f["nb"], f["until"] = a.VOrg, a.Who, a.Service, unix(a.At), unix(a.NB), unix(a.Until)
 	f["ap"] = append([]string{}, v.log.State().ApproversOf(a.Service, a.Where)...)
-	by, err := v.crossSigner(sa, a) // BIND:xg.signer, BIND:xg.notissuer
+	by, key, err := v.crossSigner(sa, a) // BIND:xg.signer, BIND:xg.notissuer
 	f["by"] = by
 	if err != nil {
 		return gr, time.Time{}, "signer", err
@@ -152,8 +160,20 @@ func (v *Verifier) checkCross(g, issuer, leaf, vissuer *x509.Certificate, self C
 	} else if who == "" && a.Who != KindPerson+":"+id.Person || who != "" && who != a.Who {
 		return gr, time.Time{}, "who", fmt.Errorf("the approval names %s, not the Who its request asked for", a.Who)
 	}
-	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
-	f["cnext"], f["crev"] = unix(next), why == "revoked"
+	var next time.Time
+	var why string
+	if a.Key != "" { // a direct grant: no issuer in the path (direct.go)
+		next, why, err = v.checkDirect(g, gr, a, key, issuer, leaf, now)
+	} else {
+		next, why, err = v.checkCarrier(g, gr, a, issuer, now)
+	}
+	f["cnext"], f["crev"], f["direct"] = unix(next), why == "revoked", a.Key != ""
+	if a.Key != "" { // what the direct check saw, for the trace (TraceCrossGrant.tla)
+		lk, _ := orglog.KeyID(leaf.PublicKey)
+		capOf := v.log.State().ApproverCaps[orglog.Place{Service: a.Service, Place: a.Where}]
+		f["dkey"], f["dcap"] = a.Key == lk, capOf <= 0 || a.Until.Sub(a.NB) <= capOf
+		f["drev"] = v.grantRevs[a.ID][rootRevoker] || key != "" && v.grantRevs[a.ID][key]
+	}
 	if err != nil {
 		return gr, time.Time{}, why, err
 	}
@@ -271,22 +291,23 @@ func (v *Verifier) heldFor(leaf, issuer *x509.Certificate) (next int64, rev bool
 // root (an act with no machine certificate), or a machine key the
 // customer's log binds to a person its root named to approve the service
 // at the place. Neither issuer's key is either (crossgrant.pv
-// grant-issuer). Callers hold mu.
-func (v *Verifier) crossSigner(sa SignedAct, a GrantAct) (string, error) {
+// grant-issuer); key is the signer's member-log key ("" for the root).
+// Callers hold mu.
+func (v *Verifier) crossSigner(sa SignedAct, a GrantAct) (by, key string, err error) {
 	if len(sa.Cert) == 0 {
 		if !RootSigned(v.root, append([]byte(GrantActPrefix), sa.Body...), sa.Sig) {
-			return "", errors.New("the approval is not signed by the organisation's root")
+			return "", "", errors.New("the approval is not signed by the organisation's root")
 		}
-		return "root", nil
+		return "root", "", nil
 	}
-	person, _, err := v.approver(sa)
+	person, key, err := v.approver(sa)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if !slices.Contains(v.log.State().ApproversOf(a.Service, a.Where), person) {
-		return "", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
+		return "", "", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
 	}
-	return person, nil
+	return person, key, nil
 }
 
 // HeldVendors are the vendor organisations this machine holds
