@@ -75,12 +75,19 @@ func Dial(ctx context.Context, addr capaddr.Address, opt Options) (net.Conn, err
 	if dial == nil {
 		dial = dialRelay
 	}
-	s, mux, err := open(ctx, addr, dial, opt.serving)
-	if errors.Is(err, link.ErrGoAway) {
-		// The relay drains for a restart: open once more on a new data
+	c, err := dialOnce(ctx, addr, dial, opt)
+	if errors.Is(err, link.ErrGoAway) || errors.Is(err, errRelayDraining) {
+		// The relay drains for a restart (its GOAWAY, or its refusal of an
+		// address whose agent already moved): open once more on a new data
 		// connection to the same address, which the new process takes.
-		s, mux, err = open(ctx, addr, dial, opt.serving)
+		c, err = dialOnce(ctx, addr, dial, opt)
 	}
+	return c, err
+}
+
+// dialOnce is Dial on one data connection.
+func dialOnce(ctx context.Context, addr capaddr.Address, dial func(context.Context, string) (net.Conn, error), opt Options) (net.Conn, error) {
+	s, mux, err := open(ctx, addr, dial, opt.serving)
 	if err != nil {
 		return nil, err
 	}
@@ -137,6 +144,11 @@ func open(ctx context.Context, addr capaddr.Address, dial func(context.Context, 
 	return s, mux, nil
 }
 
+// errRelayDraining is a draining relay's refusal of an open it can no
+// longer serve here (the address's agent moved to the new process of a
+// restart): Dial opens once more on a new data connection.
+var errRelayDraining = errors.New(relayv1.ErrorReason_ERROR_REASON_RELAY_DRAINING.String())
+
 // answerErr is the relay's answer to the open as Dial's error.
 func answerErr(err error) error {
 	if err == nil {
@@ -155,6 +167,8 @@ func answerErr(err error) error {
 		return fmt.Errorf("%w (%s)", ErrNotServed, a.Msg)
 	case reason == relayv1.ErrorReason_ERROR_REASON_BALANCE_EXHAUSTED:
 		return ErrBalance
+	case reason == relayv1.ErrorReason_ERROR_REASON_RELAY_DRAINING:
+		return fmt.Errorf("%w: %w: %s", ErrRefused, errRelayDraining, a.Msg)
 	case reason == relayv1.ErrorReason_ERROR_REASON_ACCOUNT_REQUIRED:
 		return fmt.Errorf("%w (%s)", ErrDirectRequired, a.Msg)
 	}

@@ -401,9 +401,13 @@ var heldReasons = map[string]bool{
 // (AGENT_OFFLINE: unknown, offline and every dial failed are one answer),
 // which the relay gives from its directory at once and is final; held, an
 // unknown address waited out the whole open bound (60 s with direct
-// paths, nfltr's DefaultOpenTimeout; TestNF1NotServedIsNotHeld).
+// paths, nfltr's DefaultOpenTimeout; TestNF1NotServedIsNotHeld). A
+// draining relay's refusal is asked again: the old process of a restart
+// whose agent already moved answers so, and the next data connection
+// reaches the new process (TestNF1DialAsksAgainOnDrainingRefusal).
 var nf1HeldReasons = map[string]bool{
 	relayv1.ErrorReason_ERROR_REASON_DIRECTORY_UNAVAILABLE.String(): true,
+	relayv1.ErrorReason_ERROR_REASON_RELAY_DRAINING.String():        true,
 }
 
 // ended is ctx's error, or context.DeadlineExceeded once its deadline has
