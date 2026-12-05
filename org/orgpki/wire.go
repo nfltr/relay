@@ -51,6 +51,15 @@ const OrgSenderPrefix = "org:"
 func VendorAnswersMailbox(orgID, vendorID string) string {
 	return AnswersMailbox(orgID) + "." + vendorID
 }
+
+// VendorGrantMailbox is where an approver's machine of orgID answers
+// request id of organisation vendorID with a direct grant (Answer.Direct,
+// no issuer: client/orgid direct.go): a broadcast that machine holds,
+// under the vendor's answers' name, so the relay gives it to that
+// organisation's account and orgID's members alone, as it does them.
+func VendorGrantMailbox(orgID, vendorID, id string) string {
+	return VendorAnswersMailbox(orgID, vendorID) + "." + id
+}
 func RootMailbox(orgID string) string { return "org." + orgID + ".root" }
 
 // MemberLogMailbox is where the issuer publishes the member log's chain
@@ -196,6 +205,11 @@ type Answer struct {
 	Checkpoint []byte `json:"checkpoint,omitempty"`
 	// KeyOffer is the passkey offer a key-offer request made, unchanged.
 	KeyOffer *KeyOffer `json:"key_offer,omitempty"`
+	// Direct is a direct grant an approver signed for a vendor's request
+	// (orgid.SignedAct JSON; VendorGrantMailbox), with Issuer the
+	// organisation's issuer the vendor presents beside it (the
+	// revocation list the serving machine reads for it); unchecked here.
+	Direct []byte `json:"direct,omitempty"`
 }
 
 // RootMessage is the organisation's current root and its recovery, and

@@ -166,3 +166,10 @@ direct-approver-revoke-ignored | direct.go | 	case v.grantRevs[a.ID][rootRevoker
 direct-revoke-not-kept | identity.go | 		_, _ = m.ver.takeGrantRevoke(l) // a line not a revoke is skipped | 		_ = l | TestDirectRevokeTravelsPeerToPeer
 direct-revoke-not-taken | ../orggossip/orggossip.go | 		changed = t.TakeRevokes(peer.Revokes[:min(len(peer.Revokes), MaxGossipRevokes)]) | 		_ = t | TestDirectRevokeTravelsPeerToPeer
 direct-org-unbound | grant.go | 	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.OrgID != v.orgID || a.ID != gr.Request || a.VOrg != "": // BIND:rh.apprall | 	case json.Unmarshal(sa.Body, &a) != nil || a.Act != GrantApproveAct || a.ID != gr.Request: // BIND:rh.apprall | TestDirectOrgUnbound
+# Direct cross-organisation grants (spec/crossgrant/CrossGrant.tla with a key: DirectKeyOnly, CapOnly, HeldCuts, CRevokeCrlBound): the same checks, reached from CheckCrossGrant.
+xdirect-to-issuer | crossgrant.go | 	if a.Key != "" { // a direct grant: no issuer in the path (direct.go) | 	if false { | TestCrossDirectNeedsNoIssuer
+xdirect-any-key | direct.go | 	case a.Key != lk: // NoWiden: another requester | 	case lk == "": | TestCrossDirectOtherKey
+xdirect-no-cap | direct.go | 	case capOf > 0 && a.Until.Sub(a.NB) > capOf: // the root's cap for the service | 	case false && a.Until.Sub(a.NB) > capOf: // the root's cap for the service | TestCrossDirectPastCap
+xdirect-revoke-ignored | direct.go | 	case v.grantRevs[a.ID][rootRevoker] || v.grantRevs[a.ID][key]: // RevokeBound: the root's or its approver's revoke, sent directly | 	case false: | TestCrossDirectRevoke
+xdirect-approver-key-dropped | crossgrant.go | 	return person, key, nil | 	return person, "", nil | TestCrossDirectRevoke
+xdirect-crl-ignored | direct.go | 	case crl.revoked[DirectSerial(v.orgID, a.ID).String()]: // the hosted list | 	case false: | TestCrossDirectListed

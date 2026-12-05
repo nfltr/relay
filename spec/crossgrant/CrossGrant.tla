@@ -30,6 +30,16 @@
 \* only one an honest signer produced at some time t <= now (signatures are
 \* spec/proverif/crossgrant.pv's). An issuer marked hostile publishes CRLs
 \* that omit any revocation or removal.
+\*
+\* Direct grants (no issuer in the path, as inside one organisation:
+\* spec/proverif/approvedirect.pv): the approval also names the
+\* engineer's key (key); the engineer's own key carries it, so no issuer
+\* signs anything the agent admits by. The agent admits it only for that
+\* key, only when its window is within the root's cap for the service
+\* (Cap), and refuses it once it holds a revoke of it signed by the root or
+\* its approver (drev, carried machine to machine) or the customer's CRL
+\* lists it (the hosted list, the fallback). An approval with no key
+\* (key = "none") is carried by the customer's issuer as before.
 EXTENDS Integers, FiniteSets, TLC
 
 CONSTANTS
@@ -50,6 +60,7 @@ CONSTANTS
     CrlLife,    \* a CRL's life at the agent (24 h)
     CpLife,     \* a checkpoint's life at the agent (7 days)
     MaxLife,    \* a grant's longest until - at (7 days)
+    Cap,        \* Cap[s]: the root's cap on a direct grant's until - nb for s
     Mutant
 
 Root == "root"          \* the customer's root
@@ -65,14 +76,15 @@ VARIABLES
     vcrl,       \* the vendor's CRL the agent holds: [at, rev]
     vcp,        \* when the vendor's checkpoint the agent holds was signed
     vlogd,      \* the vendor's removals the agent holds as log entries
+    drev,       \* the direct revokes (root's or approver's) the agent holds: grant ids
     sess,       \* open sessions [k, s, g, st]: st "new" (admitted), "flow" (record durable, bytes carried)
     recs,       \* durable open records [k, s, g]
     flowed      \* history: sessions that carried a byte [k, s, g]
 
-vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed>>
 
 Grant == [id : 1..MaxGrants, by : Signers, vorg : VOrgs, who : Who, s : S,
-          at : 0..MaxTime, nb : 0..MaxTime, until : 0..MaxTime]
+          at : 0..MaxTime, nb : 0..MaxTime, until : 0..MaxTime, key : Keys \cup {"none"}]
 
 TypeOK ==
     /\ now \in 0..MaxTime
@@ -84,6 +96,7 @@ TypeOK ==
     /\ vcrl \in [at : 0..MaxTime, rev : SUBSET VKeys]
     /\ vcp \in 0..MaxTime
     /\ vlogd \subseteq VKeys
+    /\ drev \subseteq 1..MaxGrants
     /\ \A x \in sess : x.k \in Keys /\ x.s \in S /\ x.g \in Grant /\ x.st \in {"new", "flow"}
 
 Init ==
@@ -97,6 +110,7 @@ Init ==
     /\ vcrl = [at |-> 0, rev |-> {}]
     /\ vcp = 0
     /\ vlogd = {}
+    /\ drev = {}
     /\ sess = {}
     /\ recs = {}
     /\ flowed = {}
@@ -128,7 +142,8 @@ Fresh(t) ==
 Stands(k, g, t) ==
     /\ t < g.until \/ Mutant = "no-end-check"
     /\ g.nb <= t \/ Mutant = "no-start-check"
-    /\ g.id \notin ccrl.rev
+    /\ g.id \notin ccrl.rev \/ (g.key # "none" /\ Mutant = "direct-crl-ignored")
+    /\ g.id \notin drev \/ Mutant = "direct-revoke-ignored"
     /\ (k \notin vcrl.rev /\ k \notin vlogd) \/ Mutant = "vremove-ignored"
     /\ Fresh(t)
 
@@ -138,22 +153,23 @@ Sign(c) ==
     /\ Cardinality(grants) < MaxGrants
     /\ now + c.dnb + c.d <= MaxTime
     /\ grants' = grants \cup {[id |-> Cardinality(grants) + 1, by |-> c.by, vorg |-> c.vorg, who |-> c.who, s |-> c.s,
-                               at |-> now, nb |-> now + c.dnb, until |-> now + c.dnb + c.d]}
-    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+                               at |-> now, nb |-> now + c.dnb, until |-> now + c.dnb + c.d, key |-> c.key]}
+    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed>>
 
-\* The customer revokes a grant (nfltr access revoke): its issuer lists it.
+\* The customer revokes a grant (nfltr access revoke): its issuer lists it;
+\* a direct grant's revoke is also signed by the root or its approver.
 CRevoke(i) ==
     /\ \E g \in grants : g.id = i
     /\ crev[i] = -1
     /\ crev' = [crev EXCEPT ![i] = now]
-    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed>>
 
 \* The vendor removes its engineer's key (a machine-remove or
 \* person-remove in the vendor's log; its issuer lists the key).
 VRemove(k) ==
     /\ vrem[k] = -1
     /\ vrem' = [vrem EXCEPT ![k] = now]
-    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed>>
 
 \* A relay hands the agent the customer's CRL of time t, newer than the one
 \* it holds; a hostile issuer's omits any revocation. Sessions it ends end.
@@ -162,7 +178,7 @@ DeliverC(t, r) ==
     /\ IF chonest THEN r = CRevoked(t) ELSE r \subseteq CRevoked(t)
     /\ ccrl' = [at |-> t, rev |-> r]
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id \notin r}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, drev, recs, flowed>>
 
 \* ... the vendor's CRL of time t.
 DeliverV(t, r) ==
@@ -170,7 +186,16 @@ DeliverV(t, r) ==
     /\ IF vhonest THEN r = VRemoved(t) ELSE r \subseteq VRemoved(t)
     /\ vcrl' = [at |-> t, rev |-> r]
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin r}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, drev, recs, flowed>>
+
+\* A machine of the customer carries the root's or the approver's revoke of
+\* direct grant i to the agent (the head exchange; relays may withhold it).
+DeliverD(i) ==
+    /\ crev[i] # -1
+    /\ i \notin drev
+    /\ drev' = drev \cup {i}
+    /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id # i}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
 
 \* ... the vendor's checkpoint the vendor's root or admin signed at t, with
 \* the log entries up to the head it names (the agent takes a checkpoint
@@ -181,7 +206,7 @@ DeliverVCp(t) ==
     /\ vcp' = t
     /\ vlogd' = vlogd \cup VRemoved(t)
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin vlogd'}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, drev, recs, flowed>>
 
 \* A client proves key k inside the session's TLS and presents grant g (any
 \* the relays carried) for service s (client/orgid: phase 2).
@@ -191,10 +216,12 @@ Open(k, s, g) ==
     /\ g.s = s \/ Mutant = "any-service"
     /\ Names(g, k)
     /\ g.until - g.at <= MaxLife \/ Mutant = "no-life-cap"
+    /\ g.key \in {"none", k} \/ Mutant = "direct-any-key"
+    /\ g.key = "none" \/ g.until - g.nb <= Cap[s] \/ Mutant = "direct-no-cap"
     /\ Stands(k, g, now)
     /\ ~\E x \in sess : x.k = k /\ x.s = s /\ x.g = g
     /\ sess' = sess \cup {[k |-> k, s |-> s, g |-> g, st |-> "new"]}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed>>
 
 Key(x) == [k |-> x.k, s |-> x.s, g |-> x.g]
 
@@ -205,7 +232,7 @@ Flow(x) ==
     /\ recs' = IF Mutant = "flow-before-record" THEN recs ELSE recs \cup {Key(x)}
     /\ sess' = (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
     /\ flowed' = flowed \cup {Key(x)}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev>>
 
 \* The write fails (a full disk, a read-only log): the session is refused,
 \* not carried unrecorded.
@@ -214,7 +241,7 @@ RecordFails(x) ==
     /\ sess' = IF Mutant = "record-fail-open" THEN (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
                ELSE sess \ {x}
     /\ flowed' = IF Mutant = "record-fail-open" THEN flowed \cup {Key(x)} ELSE flowed
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs>>
 
 \* (A client's own close only removes a session: every property holds of
 \* each open session alone, so it is left out.)
@@ -226,7 +253,7 @@ Tick ==
     /\ now' = now + 1
     /\ sess' = IF Mutant = "expiry-refuses-only" THEN sess
                ELSE {x \in sess : Stands(x.k, x.g, now')}
-    /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+    /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed>>
 
 Next ==
     \/ \E c \in Choices : Sign(c)
@@ -235,6 +262,7 @@ Next ==
     \/ \E t \in 1..now, r \in SUBSET (1..MaxGrants) : DeliverC(t, r)
     \/ \E t \in 1..now, r \in SUBSET VKeys : DeliverV(t, r)
     \/ \E t \in 1..now : DeliverVCp(t)
+    \/ \E i \in 1..MaxGrants : DeliverD(i)
     \/ \E k \in Keys, s \in S, g \in grants : Open(k, s, g)
     \/ \E x \in sess : Flow(x) \/ RecordFails(x)
     \/ Tick
@@ -272,7 +300,12 @@ CRevokeBound == \A x \in sess : crev[x.g.id] # -1 => now < crev[x.g.id] + MaxLif
 
 \* Seconds when delivered: no open session is one that a revocation,
 \* removal or checkpoint the agent holds refuses.
-HeldCuts == \A x \in sess : x.g.id \notin ccrl.rev /\ x.k \notin vcrl.rev /\ x.k \notin vlogd
+HeldCuts == \A x \in sess : x.g.id \notin ccrl.rev /\ x.k \notin vcrl.rev /\ x.k \notin vlogd /\ x.g.id \notin drev
+
+\* A direct grant admits only the key it names (another machine of the same
+\* person included), and only within the root's cap for its service.
+DirectKeyOnly == \A x \in sess : x.g.key \in {"none", x.k}
+CapOnly == \A x \in sess : x.g.key # "none" => x.g.until - x.g.nb <= Cap[x.s]
 
 \* No byte before the session's record is durable on the agent.
 Recorded == flowed \subseteq recs
@@ -288,6 +321,8 @@ WitnessRemovedCut == ~\E k \in VKeys : vrem[k] # -1 /\ k \in vlogd /\ \E f \in f
 WitnessRevokedCut == ~\E f \in flowed : crev[f.g.id] # -1 /\ f.g.id \in ccrl.rev
 WitnessHostileVendor == ~(~vhonest /\ \E k \in VKeys : vrem[k] # -1 /\ k \notin vcrl.rev /\ \E f \in flowed : f.k = k /\ now >= vrem[k] + CrlLife)
 WitnessRefusedRecord == ~\E x \in sess : x.st = "new" /\ now > 0
+WitnessDirect == ~\E f \in flowed : f.g.key # "none"
+WitnessDirectCut == ~\E f \in flowed : f.g.id \in drev /\ f.g.id \notin ccrl.rev
 
 \* The model's organisations: v (the vendor) and x (another); e1 is p1 of
 \* v, e2 is p2 of v in group g1, x1 is p1 of x in g1, mv a key the vendor's
@@ -296,15 +331,21 @@ MCOrg == [k \in Keys |-> IF k = "x1" THEN "x" ELSE "v"]
 MCPerson == [k \in Keys |-> IF k = "e2" THEN "p2" ELSE "p1"]
 MCGrp == [k \in Keys |-> IF k = "e1" THEN {} ELSE {"g1"}]
 MCApprovers == [s \in S |-> IF s = "s1" THEN {"appr"} ELSE {}]
+MCCap == [s \in S |-> IF s = "s1" THEN 1 ELSE 2]
 
 \* One grant of each kind a mutant needs: the approver's for p1 and for g1
 \* (s1), the root's scheduled one (s2, starting a tick later), one too long
 \* (3 > MaxLife), the approver's for a service it does not approve, the
 \* customer's issuer's and the vendor's root's. Any key may present any of
 \* them for any service (vorg-unpinned: x1, who-unchecked: e2 on p1's).
-G(by, w, s, dnb, d) == [by |-> by, vorg |-> "v", who |-> w, s |-> s, dnb |-> dnb, d |-> d]
-MCLiveChoices == {G("appr", "p1", "s1", 0, 1), G("appr", "g1", "s1", 0, 2)}
+\* GD: direct grants: the approver's for e1's key, one past s1's cap, the
+\* root's for s2 (cap 2), which outlives a CRL's life, and p1's naming e2's
+\* key (direct-any-key: e1 presents it).
+G(by, w, s, dnb, d) == [by |-> by, vorg |-> "v", who |-> w, s |-> s, dnb |-> dnb, d |-> d, key |-> "none"]
+GD(by, s, d, k) == [by |-> by, vorg |-> "v", who |-> "p1", s |-> s, dnb |-> 0, d |-> d, key |-> k]
+MCLiveChoices == {G("appr", "p1", "s1", 0, 1), G("appr", "g1", "s1", 0, 2), GD("appr", "s1", 1, "e1")}
 MCChoices == {G("appr", "p1", "s1", 0, 1), G("appr", "g1", "s1", 0, 2), G("root", "p1", "s2", 1, 1),
               G("appr", "p1", "s1", 0, 3), G("appr", "p1", "s2", 0, 1), G("ciss", "p1", "s1", 0, 1),
-              G("vroot", "p1", "s1", 0, 1)}
+              G("vroot", "p1", "s1", 0, 1), GD("appr", "s1", 1, "e1"), GD("appr", "s1", 2, "e1"), GD("root", "s2", 2, "e1"),
+              GD("appr", "s1", 1, "e2")}
 =============================================================================

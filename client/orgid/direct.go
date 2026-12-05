@@ -211,10 +211,11 @@ func (m *Identity) TakeDirectGrant(sa []byte) error {
 	return err
 }
 
-// directGrantFor is the carrier of the direct grant in GrantsFile for this
-// machine's key (cert) and service, in force at now, the latest ending:
-// for the place where when there is one, else for any place.
-func (m *Identity) directGrantFor(cert *tls.Certificate, service, where string, now time.Time) *x509.Certificate {
+// directGrantFor is the carrier of the direct grant of organisation org
+// in GrantsFile for this machine's key (cert) and service, in force at
+// now, the latest ending: for the place where when there is one, else for
+// any place.
+func (m *Identity) directGrantFor(cert *tls.Certificate, org, service, where string, now time.Time) *x509.Certificate {
 	b, err := os.ReadFile(filepath.Join(m.dir, GrantsFile)) // #nosec G304 -- a file of the machine's own directory
 	signer, ok := cert.PrivateKey.(crypto.Signer)
 	if err != nil || !ok {
@@ -229,7 +230,7 @@ func (m *Identity) directGrantFor(cert *tls.Certificate, service, where string, 
 		if json.Unmarshal([]byte(l), &s) != nil || json.Unmarshal(s.Body, &a) != nil {
 			continue
 		}
-		if a.Key != own || a.Service != service || now.Before(a.NB) || !now.Before(a.Until) {
+		if a.Key != own || a.OrgID != org || a.Service != service || now.Before(a.NB) || !now.Before(a.Until) {
 			continue
 		}
 		exact, bestExact := a.Where == where, best != nil && bestA.Where == where

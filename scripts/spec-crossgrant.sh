@@ -35,7 +35,7 @@ spec=CrossGrant
 temporal="SessionsEnd"
 actprops=""
 mfile=mutants.txt
-witnesses="WitnessFlowed WitnessGroup WitnessScheduled WitnessRemovedCut WitnessRevokedCut WitnessHostileVendor WitnessRefusedRecord"
+witnesses="WitnessFlowed WitnessGroup WitnessScheduled WitnessRemovedCut WitnessRevokedCut WitnessHostileVendor WitnessRefusedRecord WitnessDirect WitnessDirectCut"
 tlc() {
 	cfg_=$1
 	shift
@@ -123,7 +123,7 @@ trace() {
 	t=$work/$(basename "$1")
 	cat "$1" >"$t"
 	[ -s "$t" ] || { echo "$1: no lines"; return 0; }
-	printf 'CONSTANTS\n    TraceFile = "%s"\nINIT Init\nNEXT Next\nINVARIANTS\n    Conforms\n    CustomerOnly\n    NamedOnly\n    InWindow\n    CRevokeBound\n    CRevokeCrlBound\n    VRemoveBound\n    VRemoveCrlBound\n    HeldCuts\n    TraceDone\n' "$t" >"$t.cfg"
+	printf 'CONSTANTS\n    TraceFile = "%s"\nINIT Init\nNEXT Next\nINVARIANTS\n    Conforms\n    CustomerOnly\n    NamedOnly\n    InWindow\n    CRevokeBound\n    CRevokeCrlBound\n    VRemoveBound\n    VRemoveCrlBound\n    HeldCuts\n    DirectKeyOnly\n    CapOnly\n    TraceDone\n' "$t" >"$t.cfg"
 	(cd $dir && "$java" -cp "$jar" tlc2.TLC -workers 1 -noGenerateSpecTE -deadlock \
 		-metadir "$t.states" -config "$t.cfg" TraceCrossGrant.tla) >"$t.out" 2>&1 || true
 	if grep -q '^Error: Invariant TraceDone is violated' "$t.out"; then
@@ -159,7 +159,7 @@ fixtures() {
 traces() {
 	: >"$work/fails"
 	(cd client && go test -tags enroltrace -c -o "$work/orgid.test" ./orgid/)
-	"$work/orgid.test" -test.list '^TestCrossGrant' >"$work/tests"
+	"$work/orgid.test" -test.list '^TestCross(Grant|Direct)' >"$work/tests"
 	while read -r name; do
 		mkdir -p "$work/unit/$name"
 		(cd client/orgid && XGTRACE=$work/unit/$name "$work/orgid.test" -test.run "^$name\$" -test.count 1 -test.timeout 10m >"$work/unit/$name.out" 2>&1) ||
