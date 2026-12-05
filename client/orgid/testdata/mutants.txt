@@ -18,7 +18,7 @@ no-name-check | verify.go | 	if want.Name != "" && leaf.Subject.CommonName != wa
 no-expiry-check | verify.go | 	opts := x509.VerifyOptions{Roots: roots, Intermediates: inter, DNSName: dnsName, CurrentTime: now, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}} | 	opts := x509.VerifyOptions{Roots: roots, Intermediates: inter, DNSName: dnsName, CurrentTime: c.NotBefore, KeyUsages: []x509.ExtKeyUsage{x509.ExtKeyUsageAny}} | TestExpiredRefused
 no-crl-check | verify.go | 	if crl.revoked[leaf.SerialNumber.String()] { | 	if false { | TestRevokedRefused
 no-group-check | verify.go | 	if want.Group != "" && !slices.Contains(groups, want.Group) { | 	if false { | TestE2EETCPModelBindingsGroupDialClient
-leaf-group-outside-issuer | verify.go | 	if !subset(groups, iss.Subject.OrganizationalUnit) { | 	if false { | TestGroupOutsidePolicyRefused
+leaf-group-outside-issuer | verify.go | 		if !subset(groups, iss.Subject.OrganizationalUnit) { | 	if false { | TestGroupOutsidePolicyRefused
 fail-open | verify.go | 	if !now.Before(crl.next) { | 	if false { | TestLapsedCRLRefused
 accept-older-crl | verify.go | 	if held := v.crls[fp]; held != nil && crl.Number.Cmp(held.number) <= 0 { | 	if held := v.crls[fp]; false && held != nil { | TestLapsedCRLRefused
 rotate-by-primary | verify.go | 	if err := c.CheckSignatureFrom(recovery); err != nil { | 	if err := c.CheckSignatureFrom(current); err != nil { | TestRotationOnlyByRecoveryKey
