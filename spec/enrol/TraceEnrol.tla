@@ -131,8 +131,12 @@ TakeBad ==
       [] ~E.ok /\ TakeOK -> {"diverged"}
       [] OTHER -> {}
 CheckOK == E.exp > E.t /\ Held /\ held[HK].next > E.t /\ E.s \notin held[HK].rev
+\* A hosted certificate's check (hosted): no issuer CRL; its revocation is
+\* the delegation's list (spec/orgmove/TraceOrgHosted.tla and HostedIssuer).
+Hosted == "hosted" \in DOMAIN E /\ E.hosted
 CheckBad ==
-    CASE E.ok /\ ~CheckOK ->
+    CASE Hosted -> IF E.ok /\ E.exp <= E.t THEN {"admit-expired"} ELSE {}
+      [] E.ok /\ ~CheckOK ->
             IF E.exp <= E.t THEN {"admit-expired"}
             ELSE IF ~Held \/ held[HK].next <= E.t THEN {"fail-open"}
             ELSE {"revoked-admitted"}
