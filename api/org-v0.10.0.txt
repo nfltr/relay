@@ -1,0 +1,12 @@
+Compatible changes:
+- ./orgmachine.(*Machine).InstallHosted: added
+- ./orgmachine.(*Machine).TakeDelegation: added
+- ./orgmachine.DelegationFile: added
+- ./orgenrol.HostedRelay: added
+- ./orgpki.(*Issuer).HostedDelegation: added
+- ./orgpki.(*Issuer).SetHosted: added
+- ./orgpki.NewEntry: added
+- ./orgpki.RedateDelegation: added
+- ./orgpki.SignDelegation: added
+- ./orgissuer.RedateKeyFile: added
+- ./orgissuer.VersionFile: added

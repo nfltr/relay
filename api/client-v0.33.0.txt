@@ -1,0 +1,17 @@
+Compatible changes:
+- ./orgid.(*Verifier).HostedSigned: added
+- ./orgid.(*Verifier).TakeDelegation: added
+- ./orgid.(*Verifier).UseHosted: added
+- ./orgid.Chain: added
+- ./orgid.DelegationBlock: added
+- ./orgid.DelegationFile: added
+- ./orgid.Hosted: added
+- ./orgid.HostedSignerName: added
+- ./orgid.HostedVerifier: added
+- ./orgid.NewHostedVerifier: added
+- ./orgid.ParseChain: added
+- ./mailboxclient.Client.OrgHostedDelegate: added
+- ./mailboxclient.Client.OrgHostedRenew: added
+- ./mailboxclient.Client.OrgHostedVersion: added
+- ./mailboxclient.Client.PutOrgHostedVersion: added
+- package github.com/nfltr/relay/client/orghosted: added
