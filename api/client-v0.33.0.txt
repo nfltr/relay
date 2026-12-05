@@ -1,27 +1,18 @@
 Compatible changes:
-- ./orglog.(*Checkpoint).CRLNumber: added
-- ./orglog.Checkpoint.CRL: added
-- ./orgid.(*Verifier).HostedSigned: added
-- ./orgid.(*Verifier).TakeDelegation: added
-- ./orgid.(*Verifier).TakeStamp: added
-- ./orgid.(*Verifier).UseHosted: added
-- ./orgid.Chain: added
-- ./orgid.DelegationBlock: added
-- ./orgid.DelegationFile: added
-- ./orgid.Hosted: added
-- ./orgid.HostedSignerName: added
-- ./orgid.HostedVerifier: added
-- ./orgid.NewHostedVerifier: added
-- ./orgid.ParseChain: added
-- ./orgid.StampSuffix: added
 - ./mailboxclient.Client.OrgHostedAskStamp: added
 - ./mailboxclient.Client.OrgHostedDelegate: added
 - ./mailboxclient.Client.OrgHostedRenew: added
 - ./mailboxclient.Client.OrgHostedStamp: added
 - ./mailboxclient.Client.OrgHostedVersion: added
 - ./mailboxclient.Client.PutOrgHostedVersion: added
+- ./orggossip.Gossip.Revokes: added
+- ./orggossip.MaxGossipRevokes: added
+- ./orggossip.RevokeTaker: added
+- ./orglog.(*Checkpoint).CRLNumber: added
 - ./orglog.Approvers.MaxS: added
+- ./orglog.Checkpoint.CRL: added
 - ./orglog.State.ApproverCaps: added
+- ./tlsend.(*Conn).Notified: added
 - ./orgid.(*Identity).RevokesBy: added
 - ./orgid.(*Identity).TakeDirectGrant: added
 - ./orgid.(*Identity).TakeRevokes: added
@@ -31,6 +22,7 @@ Compatible changes:
 - ./orgid.(*Verifier).HostedSigned: added
 - ./orgid.(*Verifier).TakeDelegation: added
 - ./orgid.(*Verifier).TakeGrantRevoke: added
+- ./orgid.(*Verifier).TakeStamp: added
 - ./orgid.(*Verifier).UseHosted: added
 - ./orgid.Chain: added
 - ./orgid.DelegationBlock: added
@@ -50,12 +42,5 @@ Compatible changes:
 - ./orgid.RevokeMailbox: added
 - ./orgid.RevokeMessage: added
 - ./orgid.RevokesFile: added
-- ./mailboxclient.Client.OrgHostedDelegate: added
-- ./mailboxclient.Client.OrgHostedRenew: added
-- ./mailboxclient.Client.OrgHostedVersion: added
-- ./mailboxclient.Client.PutOrgHostedVersion: added
-- ./orggossip.Gossip.Revokes: added
-- ./orggossip.MaxGossipRevokes: added
-- ./orggossip.RevokeTaker: added
-- ./tlsend.(*Conn).Notified: added
+- ./orgid.StampSuffix: added
 - package github.com/nfltr/relay/client/orghosted: added
