@@ -26,3 +26,6 @@ close-at-cut RevokeTold
 revoke-undelivered DirectRevokeBound
 open-no-expiry DirectExpiredNone
 direct-live-kept HeldCuts
+mailbox-unread MailRevokeBound
+revoke-sig-unchecked RevokeSigned
+revoke-lost-on-restart RevokeKept
