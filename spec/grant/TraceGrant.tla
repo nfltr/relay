@@ -12,7 +12,9 @@
 (*   deny    request id denied by by (Deny)                                 *)
 (*   revoke  grant sn revoked (Revoke)                                      *)
 (*   crl     the issuer's CRL num, next, listing the grant serials rev      *)
-(*           (Publish)                                                      *)
+(*           (Publish), and the direct grants of requests direct (each     *)
+(*           denied, or a signed grant of it revoked: DirectRevoked;       *)
+(*           spec/crossgrant models the direct grants themselves)          *)
 (*   admit   the agent's check of grant sn (who, where/svc, until) for a    *)
 (*           client cwho opening one of svcs at t, holding CRL num (its     *)
 (*           next, rev: whether it lists sn): ok, and the admission's end u *)
@@ -34,7 +36,7 @@ vars == <<l, reqs, grants, crls, bad>>
 Init ==
     /\ l = 1
     /\ reqs = [x \in {} |-> 0]    \* <<o, id>> -> [who, where, svc, d, st: open|granted|denied]
-    /\ grants = [x \in {} |-> 0]  \* <<o, sn>> -> [who, where, svc, until, rev]
+    /\ grants = [x \in {} |-> 0]  \* <<o, sn>> -> [id, who, where, svc, until, rev]
     /\ crls = [x \in {} |-> 0]    \* <<o, num>> -> the set of serials it lists
     /\ bad = {}
 
@@ -57,11 +59,18 @@ DenyBad == IF RK \in DOMAIN reqs /\ R.st = "open" THEN {} ELSE {"diverged"}
 
 RevokeBad == IF GK \in DOMAIN grants /\ ~grants[GK].rev THEN {} ELSE {"diverged"}
 
+\* Request d's direct grant is revoked: d was revoked unanswered (a deny
+\* line) or a grant the issuer signed of it was revoked.
+DirectRevoked(d) ==
+    \/ <<E.o, d>> \in DOMAIN reqs /\ reqs[<<E.o, d>>].st = "denied"
+    \/ \E k \in DOMAIN grants : k[1] = E.o /\ grants[k].id = d /\ grants[k].rev
+
 \* Every grant revoked before, not ended, is listed; nothing else is.
 Due == {k[2] : k \in {x \in DOMAIN grants : x[1] = E.o /\ grants[x].rev /\ E.t < grants[x].until}}
 CrlBad ==
     (IF Due \subseteq Set(E.rev) THEN {} ELSE {"revoke-not-listed"})
     \cup (IF \A s \in Set(E.rev) : <<E.o, s>> \in DOMAIN grants /\ grants[<<E.o, s>>].rev THEN {} ELSE {"diverged"})
+    \cup (IF "direct" \notin DOMAIN E \/ \A d \in Set(E.direct) : DirectRevoked(d) THEN {} ELSE {"diverged"})
 
 Known == GK \in DOMAIN grants
 CK == <<E.o, E.num>>
@@ -85,7 +94,7 @@ Next ==
                  [] E.ev = "sign" /\ RK \in DOMAIN reqs -> [reqs EXCEPT ![RK].st = "granted"]
                  [] E.ev = "deny" /\ RK \in DOMAIN reqs -> [reqs EXCEPT ![RK].st = "denied"]
                  [] OTHER -> reqs
-    /\ grants' = CASE E.ev = "sign" -> (GK :> [who |-> E.who, where |-> E.where, svc |-> E.svc, until |-> E.until, rev |-> FALSE]) @@ grants
+    /\ grants' = CASE E.ev = "sign" -> (GK :> [id |-> E.id, who |-> E.who, where |-> E.where, svc |-> E.svc, until |-> E.until, rev |-> FALSE]) @@ grants
                    [] E.ev = "revoke" /\ Known -> [grants EXCEPT ![GK].rev = TRUE]
                    [] OTHER -> grants
     /\ crls' = IF E.ev = "crl" THEN (<<E.o, E.num>> :> Set(E.rev)) @@ crls ELSE crls
