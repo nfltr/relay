@@ -117,7 +117,7 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 		return m, dir
 	}
 	web, webDir := open("web-1", "web")
-	db, _ := open("db-1", "db")
+	db, dbDir := open("db-1", "db")
 	n := int64(0)
 	version := func() orghosted.SignedDelegation {
 		n++
@@ -159,6 +159,15 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 	if _, err := reopened.CheckServerGroup([]*x509.Certificate{dc}, "db", now); err != nil {
 		t.Fatalf("web-1 refused db-1's hosted certificate: %v", err)
 	}
+	// A client process's identity (orgid.Load: nfltr pipe, forward) loads
+	// a hosted certificate and admits a hosted server by its leaf alone.
+	dbID, err := orgid.Load(dbDir)
+	if err != nil {
+		t.Fatalf("db-1's client identity does not load its hosted certificate: %v", err)
+	}
+	if _, err := dbID.CheckServer([]*x509.Certificate{wc}, "web-1", now); err != nil {
+		t.Fatalf("db-1's client identity refused web-1's hosted certificate: %v", err)
+	}
 	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) { check(t, iss.Revoke("db-1", f.clk.Now())) }) // the root's machine, back for a moment
 	v2 := version()
 	hr.put(t, v2)
@@ -172,5 +181,30 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 	f.clk.Add(20 * time.Hour)
 	if err := k.renew(f.ctx, ""); err == nil {
 		t.Fatal("the hosted signer renewed a revoked member")
+	}
+}
+
+// TestServedIssuerTurnsHostedWithTheRedateKey (r112 HOSTEDSIGNERB): the
+// re-date key nfltr org delegate writes into the serving issuer's
+// directory (no log line) makes the serving issuer hosted at once: a
+// machine joining after it holds a leaf with its entry salt, which the
+// relay's hosted signer renews. The serving issuer opened before it
+// issued leaves without one until a log line from another process.
+func TestServedIssuerTurnsHostedWithTheRedateKey(t *testing.T) {
+	f := newLogFleet(t)
+	before, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "web-1"), f.org.pins, f.org.id, f.code(t, "web"), "web-1", hang, f.clk.Now)
+	check(t, err)
+	if orghosted.URIValue(before.Cert, orghosted.SaltURIPath) != "" {
+		t.Fatal("a leaf of an organisation that is not hosted carries an entry salt")
+	}
+	rd, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	check(t, err)
+	pk, err := x509.MarshalPKCS8PrivateKey(rd)
+	check(t, err)
+	check(t, os.WriteFile(filepath.Join(f.org.dir, orgissuer.RedateKeyFile), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk}), 0o600))
+	after, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "db-1"), f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	if orghosted.URIValue(after.Cert, orghosted.SaltURIPath) == "" {
+		t.Fatalf("db-1 joined after the re-date key and holds no entry salt: %v", after.Cert.URIs)
 	}
 }
