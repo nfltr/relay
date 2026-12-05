@@ -11,6 +11,7 @@ Compatible changes:
 - ./orgid.(*Identity).TakeDirectGrant: added
 - ./orgid.(*Identity).TakeRevokes: added
 - ./orgid.(*Verifier).CheckApprover: added
+- ./orgid.(*Verifier).CheckCrossApprover: added
 - ./orgid.(*Verifier).Foreign: added
 - ./orgid.(*Verifier).TakeGrantRevoke: added
 - ./orgid.CrossHeld: added
@@ -19,6 +20,7 @@ Compatible changes:
 - ./orgid.GrantAct.Key: added
 - ./orgid.GrantRevokeAct: added
 - ./orgid.GrantsFile: added
+- ./orgid.NotApproverError: added
 - ./orgid.RevokesFile: added
 - ./orggossip.Gossip.Revokes: added
 - ./orggossip.MaxGossipRevokes: added
@@ -44,3 +46,5 @@ Compatible changes:
 - ./orgid.NewHostedVerifier: added
 - ./orgid.ParseChain: added
 - package github.com/nfltr/relay/client/orghosted: added
+- ./orglog.Approvers.MaxS: added
+- ./orglog.State.ApproverCaps: added

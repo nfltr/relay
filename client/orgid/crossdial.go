@@ -17,11 +17,16 @@ import (
 	"cmp"
 	"crypto/tls"
 	"crypto/x509"
+	"encoding/json"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // Foreign makes v the verifier of another organisation, as a vendor's
@@ -148,9 +153,42 @@ func (m *Identity) CrossHeld(now time.Time) []CrossHeld {
 			out = append(out, CrossHeld{Org: org, Where: where, Service: g.Service, Until: c.NotAfter})
 		}
 	}
+	for _, a := range m.crossDirect(cert, now) { // the customer's approvers' direct grants (directGrantFor)
+		where, _ := strings.CutPrefix(a.Where, KindMachine+":")
+		if i := slices.IndexFunc(out, func(h CrossHeld) bool { return h.Org == a.OrgID && h.Where == where && h.Service == a.Service }); i >= 0 {
+			if a.Until.After(out[i].Until) {
+				out[i].Until = a.Until
+			}
+			continue
+		}
+		out = append(out, CrossHeld{Org: a.OrgID, Where: where, Service: a.Service, Until: a.Until})
+	}
 	slices.SortFunc(out, func(a, b CrossHeld) int {
 		return cmp.Or(strings.Compare(a.Org, b.Org), strings.Compare(a.Where, b.Where), strings.Compare(a.Service, b.Service))
 	})
+	return out
+}
+
+// crossDirect are the direct grants in GrantsFile for cert's key of an
+// organisation this machine took (TakeCrossOrg) to a machine's service,
+// in force at now: what directGrantFor presents to it. Callers hold mu.
+func (m *Identity) crossDirect(cert *tls.Certificate, now time.Time) []GrantAct {
+	b, err := os.ReadFile(filepath.Join(m.dir, GrantsFile)) // #nosec G304 -- a file of the machine's own directory
+	if err != nil {
+		return nil
+	}
+	own, _ := orglog.KeyID(cert.Leaf.PublicKey)
+	var out []GrantAct
+	for _, l := range strings.Split(string(b), "\n") {
+		var s SignedAct
+		var a GrantAct
+		if json.Unmarshal([]byte(l), &s) != nil || json.Unmarshal(s.Body, &a) != nil {
+			continue
+		}
+		if _, held := m.cross[a.OrgID]; held && a.Key == own && strings.HasPrefix(a.Where, KindMachine+":") && !now.Before(a.NB) && now.Before(a.Until) {
+			out = append(out, a)
+		}
+	}
 	return out
 }
 
