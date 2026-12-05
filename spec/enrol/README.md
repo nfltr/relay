@@ -30,6 +30,7 @@ after a rotation) is `Join.tla`.
 | MachineHoldsItsKey | a machine with no request outstanding holds a certificate of the key it made last | `install-stale-answer` (the machine installs an answer for an older key: one the relay kept or replayed) |
 | SessionsOnTrustedRoot | every session is under the root its verifier trusts; a rotation ends the stolen root's sessions | `keep-old-root` |
 | RootsAreOwners | a verifier trusts only roots the owner made (a rotation needs the recovery key) | `rotate-by-primary` |
+| RootNeverBack (`EnrolReplay.cfg`: two rotations) | a verifier never goes back to a root it rotated past, whatever older rotation the relay replays: it takes only a root newer than its own (`orgid` checkRotation: a strictly later NotBefore; `orgpki.CrossSign` signs one at least a second after the current root's, so two rotations in one second never tie) | `replay-accepted` |
 | RebindBound | CrlLife after a rebind no verifier holds a session of a serial it retired (the old machine id's certificates), whatever CRLs the relay delivered | `rebind-keeps-serials` (the rebind's CRL lists none of the name's earlier serials) |
 | RetiredRefused | once a verifier took the rebind's CRL, it holds no session of a retired serial | `rebind-keeps-serials` |
 | NoRenewOfRetired | the issuer renews no serial a rebind retired (the old disk's renewal request, still in the relay's mailbox) | `renew-rebound` |
@@ -80,7 +81,7 @@ RebindBound states), `WitnessMoved` (a name moved on its key's request),
 | Forge | ... and mints a certificate under it for any name |
 | Rotate | `nfltr org rotate`: a new primary, cross-signed by the recovery key |
 | EvilRotate | mutant `rotate-by-primary` only: the stolen primary signs a rotation |
-| TakeRoot | a verifier takes the rotation statement and ends sessions under any other root |
+| TakeRoot | a verifier takes a rotation statement newer than its root (the relay may carry any the owner signed, an older one replayed) and ends sessions under any other root |
 
 ## `Join.tla`
 

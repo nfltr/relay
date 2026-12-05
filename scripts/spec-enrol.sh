@@ -385,7 +385,7 @@ traces() {
 }
 
 case ${1:-} in
-check) run Enrol.cfg && run Rebind.cfg && run Join.cfg && run JoinOlder.cfg && run JoinSignIn.cfg && run RevokePush.cfg && run CrlCarriers.cfg && run CrlCarriersReplicas.cfg && run CrlCarriersFresh.cfg && run CertRide.cfg && run CertRideHost.cfg && run CertRideDay.cfg ;;
+check) run Enrol.cfg && run EnrolReplay.cfg && run Rebind.cfg && run Join.cfg && run JoinOlder.cfg && run JoinSignIn.cfg && run RevokePush.cfg && run CrlCarriers.cfg && run CrlCarriersReplicas.cfg && run CrlCarriersFresh.cfg && run CertRide.cfg && run CertRideHost.cfg && run CertRideDay.cfg ;;
 live) run EnrolLive.cfg && run EnrolLoss.cfg && run EnrolDeaf.cfg ;;
 mutants) mutants ;;
 witnesses) witnesses ;;
@@ -399,7 +399,7 @@ ci)
 	(run CrlCarriers.cfg) >"$work/crl.out" 2>&1 &
 	cp=$!
 	st=0
-	run Enrol.cfg && run Rebind.cfg && invariants EnrolLoss.cfg && run EnrolDeaf.cfg && run Join.cfg && run JoinOlder.cfg && run JoinSignIn.cfg && run RevokePush.cfg && run CertRide.cfg && run CertRideHost.cfg && run CertRideDay.cfg || st=1
+	run Enrol.cfg && run EnrolReplay.cfg && run Rebind.cfg && invariants EnrolLoss.cfg && run EnrolDeaf.cfg && run Join.cfg && run JoinOlder.cfg && run JoinSignIn.cfg && run RevokePush.cfg && run CertRide.cfg && run CertRideHost.cfg && run CertRideDay.cfg || st=1
 	wait $cp || st=1
 	cat "$work/crl.out"
 	wait $mp || st=1
