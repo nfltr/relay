@@ -95,7 +95,7 @@ func answerIn(ctx context.Context, mb Mailbox, answers string, poll time.Duratio
 	for {
 		envs, _, err := member(mb).Pull(ctx, answers, cursor, 0, min(poll, wait))
 		if ctx.Err() != nil {
-			return orgpki.Answer{}, fmt.Errorf("no answer from the organisation's issuer within %s (is the issuer running: nfltr node or nfltr org serve on the issuer's machine?)", wait)
+			return orgpki.Answer{}, fmt.Errorf("%w within %s (is the issuer running: nfltr node or nfltr org serve on the issuer's machine?)", ErrNoAnswer, wait)
 		}
 		if err != nil {
 			return orgpki.Answer{}, fmt.Errorf("read the answers: %w", err)
@@ -116,6 +116,10 @@ func answerIn(ctx context.Context, mb Mailbox, answers string, poll time.Duratio
 		}
 	}
 }
+
+// ErrNoAnswer: the request was posted, and no answer came within the
+// wait (the issuer off, or slow); the request stays in the drop box.
+var ErrNoAnswer = errors.New("no answer from the organisation's issuer")
 
 // ErrIssuerRefused: the issuer answered the request with a refusal.
 var ErrIssuerRefused = errors.New("the issuer refused")

@@ -14,9 +14,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"math/big"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -255,5 +257,73 @@ func TestCrossDenialReachesTheVendor(t *testing.T) {
 	}
 	if _, grants, err := CrossGrants(f.ctx, f.relay, f.org.id, v.id); err != nil || len(grants) != 0 {
 		t.Errorf("a denial is read as %d grants (%v)", len(grants), err)
+	}
+}
+
+// acks counts a relay's acknowledgements.
+type acks struct {
+	*relay
+	n int
+}
+
+func (a *acks) Ack(ctx context.Context, box string, through uint64) error {
+	a.n++
+	return a.relay.Ack(ctx, box, through)
+}
+
+// An approver reads the vendors' requests in the request drop box while
+// no issuer takes them (the issuer off): each stamped, signed ask of
+// another organisation, as the issuer would list it, with the relay's
+// stamp beside it, and nothing else; the box is read whole and never
+// acknowledged, so the issuer still takes every request later (the relay
+// model Reach.tla ApproverRead: read only).
+func TestCrossRequestsReadsTheBoxWithoutTakingIt(t *testing.T) {
+	clk := &clock{t: time.Now().Truncate(time.Second)}
+	f := &fleet{relay: newRelay(), org: newOrg(t, clk.Now()), clk: clk, ctx: t.Context()}
+	v, w := newVendorOrg(t, clk.Now()), newVendorOrg(t, clk.Now())
+	box := orgpki.EnrolMailbox(f.org.id)
+	post := func(from string, req orgpki.Request) {
+		t.Helper()
+		payload, err := json.Marshal(req)
+		check(t, err)
+		f.relay.from = from
+		_, err = f.relay.Append(f.ctx, box, payload, mailboxclient.AppendOptions{})
+		check(t, err)
+	}
+	ask := v.ask(t, f, "xreq-0001", "pg")
+	post(orgpki.OrgSenderPrefix+v.id, orgpki.Request{ID: "s-1", Grant: &ask})
+	other := v.ask(t, f, "xreq-0002", "pg") // v's request, w's account: listed with w's stamp, which the approver refuses
+	post(orgpki.OrgSenderPrefix+w.id, orgpki.Request{ID: "s-2", Grant: &other})
+	forged := v.ask(t, f, "xreq-0003", "pg")
+	forged.Sig[0] ^= 1
+	post(orgpki.OrgSenderPrefix+v.id, orgpki.Request{ID: "s-3", Grant: &forged})
+	mine := v.ask(t, f, "xreq-0004", "pg") // no stamp: a machine of this account
+	post("web-1", orgpki.Request{ID: "s-4", Grant: &mine})
+	post(orgpki.OrgSenderPrefix+v.id, orgpki.Request{ID: "s-5", Audit: &orgpki.AuditRequest{}})
+	for i := range 3 {
+		a := w.ask(t, f, fmt.Sprintf("xreq-01%02d", i), "pg")
+		post(orgpki.OrgSenderPrefix+w.id, orgpki.Request{ID: fmt.Sprint("t-", i), Grant: &a})
+	}
+
+	mb := &acks{relay: f.relay}
+	got, err := CrossRequests(f.ctx, mb, f.org.id)
+	check(t, err)
+	var ids []string
+	for _, c := range got {
+		ids = append(ids, c.Request.ID+" "+c.Stamp+" "+c.Request.VID)
+	}
+	want := []string{"xreq-0001 " + v.id + " " + v.id, "xreq-0002 " + w.id + " " + v.id,
+		"xreq-0100 " + w.id + " " + w.id, "xreq-0101 " + w.id + " " + w.id, "xreq-0102 " + w.id + " " + w.id}
+	if !slices.Equal(ids, want) {
+		t.Fatalf("read %q, want %q", ids, want)
+	}
+	if r := got[0].Request; r.Where != "machine:web-1" || r.Service != "pg" || r.ForS != 3600 || r.Req == "" || r.Digest == "" || r.Genesis != string(v.genesis) {
+		t.Errorf("the request as read: %+v", r)
+	}
+	if mb.n != 0 {
+		t.Errorf("the read acknowledged %d times: it drains the issuer's box", mb.n)
+	}
+	if n := len(f.relay.boxes[box]); n != 8 {
+		t.Errorf("the box holds %d requests after the read, want all 8", n)
 	}
 }

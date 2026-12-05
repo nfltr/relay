@@ -17,6 +17,8 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -54,21 +56,9 @@ func crossAskSigner(r GrantRequest, now time.Time) (name, person string, cert *x
 // crossAsk logs a request of another organisation's machine (Grant.tla
 // Request, CrossGrant.tla's request). Callers hold mu.
 func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x509.Certificate, now time.Time) (GrantAnswer, error) {
-	// The person the vendor's log binds the key to, as the engineer's
-	// machine states it (its certificate need not name one): unchecked
-	// here, shown to the approver, and checked by the serving machine
-	// against the vendor's log (crossgrant.pv BIND:xg.who).
-	// A Who of the vendor's group is the engineer's own ask (nfltr access
-	// request --group); the serving machine checks its key is in it.
-	who := orgid.PrincipalOf(orgid.Checked{Name: name, Person: person})
-	if p, ok := strings.CutPrefix(a.Who, orgid.KindPerson+":"); ok && p != "" && !strings.ContainsAny(p, " /\x00") || vendorGroup(a.Who) {
-		who = a.Who
-	}
-	sum := sha256.Sum256(r.Body)
-	vid, verr := orgid.VendorOrgID([]byte(a.Genesis), a.VOrg)
-	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife),
-		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]),
-			VOrg: a.VOrg, VID: vid, Genesis: a.Genesis, Req: requestJSON(r)}}
+	g, verr := crossEntry(a, r, name, person)
+	vid, who := g.VID, g.Who
+	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife), Grant: g}
 	open, own := 0, 0
 	for _, q := range i.grants.reqs {
 		if q.VOrg != "" && q.answered == "" && now.Before(q.void) {
@@ -102,6 +92,56 @@ func (i *Issuer) crossAsk(a GrantAct, r GrantRequest, name, person string, _ *x5
 	}
 	grantLine(map[string]any{"ev": "req", "o": i.orgID, "id": a.ID, "who": who, "where": a.Where, "svc": a.Service, "d": a.ForS, "t": now.Unix(), "vorg": a.VOrg})
 	return GrantAnswer{Request: a.ID, VID: vid}, nil
+}
+
+// crossEntry is the log entry's grant of a cross-organisation ask a by
+// its signer name, person: the vendor's organisation id its genesis entry
+// names (the error: it names none).
+func crossEntry(a GrantAct, r GrantRequest, name, person string) (*GrantEntry, error) {
+	// The person the vendor's log binds the key to, as the engineer's
+	// machine states it (its certificate need not name one): unchecked
+	// here, shown to the approver, and checked by the serving machine
+	// against the vendor's log (crossgrant.pv BIND:xg.who).
+	// A Who of the vendor's group is the engineer's own ask (nfltr access
+	// request --group); the serving machine checks its key is in it.
+	who := orgid.PrincipalOf(orgid.Checked{Name: name, Person: person})
+	if p, ok := strings.CutPrefix(a.Who, orgid.KindPerson+":"); ok && p != "" && !strings.ContainsAny(p, " /\x00") || vendorGroup(a.Who) {
+		who = a.Who
+	}
+	sum := sha256.Sum256(r.Body)
+	vid, err := orgid.VendorOrgID([]byte(a.Genesis), a.VOrg)
+	return &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]),
+		VOrg: a.VOrg, VID: vid, Genesis: a.Genesis, Req: requestJSON(r)}, err
+}
+
+// CrossAskOf is the open request of organisation orgID that r, a signed
+// ask of another organisation's machine, is, as the issuer would list it
+// (crossAsk): read where no issuer took it yet (orgenrol CrossRequests,
+// the issuer off). The signer's certificate and signature, the act's
+// organisation and end, and the vendor's organisation id are checked as
+// the issuer checks them; the rest is the approver's and the serving
+// machine's (client/orgid CheckCrossGrant). At is when it was signed,
+// Void the act's own end.
+func CrossAskOf(orgID string, r GrantRequest, now time.Time) (StatusGrantRequest, error) {
+	var a GrantAct
+	if json.Unmarshal(r.Body, &a) != nil || a.Act != GrantAsk || a.VOrg == "" || r.Cert == nil {
+		return StatusGrantRequest{}, errors.New("not a request of another organisation's machine")
+	}
+	name, person, _, why := crossAskSigner(r, now)
+	switch {
+	case why != "":
+		return StatusGrantRequest{}, errors.New(why)
+	case a.OrgID != orgID:
+		return StatusGrantRequest{}, fmt.Errorf("the act is of organisation %q, not %s", a.OrgID, orgID)
+	case !now.Before(a.NotAfter) || a.NotAfter.Sub(now) > OrderLife:
+		return StatusGrantRequest{}, errors.New("the act is void (until " + a.NotAfter.UTC().Format(time.RFC3339) + ")")
+	}
+	g, err := crossEntry(a, r, name, person)
+	if err != nil {
+		return StatusGrantRequest{}, fmt.Errorf("the request's organisation: %w", err)
+	}
+	return StatusGrantRequest{ID: g.ID, Who: g.Who, Where: g.Where, Service: g.Service, ForS: g.ForS, Reason: g.Reason, At: a.NotAfter.Add(-OrderLife), Void: a.NotAfter,
+		Digest: g.Digest, VOrg: g.VOrg, VID: g.VID, Genesis: g.Genesis, Req: g.Req}, nil
 }
 
 // crossApprovalWhy is why an approval a of req is refused for its kind:
