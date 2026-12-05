@@ -116,7 +116,11 @@ func shipOnce(ctx context.Context, mb Mailbox, m *orgmachine.Machine, beat bool,
 	if err != nil {
 		return false, false, err
 	}
-	sealed, err := orgpki.SealAudit(m.Issuer(), orgpki.AuditBatch{Lines: lines, Head: head})
+	iss := m.Issuer()
+	if iss == nil { // a hosted renewal's chain, after a restart: the issuer's next renewal brings it
+		return false, false, errors.New("org: no issuer certificate to seal the audit lines to (a hosted renewal); they ship after the issuer's next renewal")
+	}
+	sealed, err := orgpki.SealAudit(iss, orgpki.AuditBatch{Lines: lines, Head: head})
 	if err != nil {
 		return false, false, err
 	}
