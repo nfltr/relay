@@ -374,10 +374,15 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 	}
 	handshook()
 	var reason atomic.Pointer[string] // why it ended, when not by either side
+	var endAt time.Time               // when it ended, and its bytes then (stopped)
+	var endIn, endOut int64
+	stopped := func() { endAt = time.Now(); endIn, endOut = tc.Bytes() }
 	defer func() {
-		e := orgaudit.End{Closed: time.Now(), Reason: orgaudit.ReasonClosed, Path: PathRelayed}
-		in, out := tc.Bytes()
-		e.In, e.Out = in-gin, out-gout
+		if endAt.IsZero() {
+			stopped()
+		}
+		e := orgaudit.End{Closed: endAt, Reason: orgaudit.ReasonClosed, Path: PathRelayed}
+		e.In, e.Out = endIn-gin, endOut-gout
 		if r := reason.Load(); r != nil {
 			e.Reason = *r
 		}
@@ -386,22 +391,25 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		}
 		adm.close(e)
 	}()
-	done := make(chan struct{})
+	done, held := make(chan struct{}), make(chan struct{})
 	defer close(done) // before the audit's end: the hold returns, and its reason is set
-	go holdAdmission(adm.until, changed, p.org.Changed,
-		func(now time.Time) (time.Time, error) { return p.org.CheckClient(adm.certs, p.services, now) },
-		func(why string) {
-			reason.Store(&why)
-			logger.Info("e2ee tcp: organisation admission ended, session cut")
-			if revokeDatagrams(target) {
-				// its flows told why on the session, which then ends
-				// cleanly; reset if the client holds it on.
-				time.AfterFunc(directCutGrace, func() { _ = tc.Reset(); dropTarget(target) })
-				return
-			}
-			_ = tc.Reset()
-			dropTarget(target)
-		}, done)
+	go func() {
+		defer close(held)
+		holdAdmission(adm.until, changed, p.org.Changed,
+			func(now time.Time) (time.Time, error) { return p.org.CheckClient(adm.certs, p.services, now) },
+			func(why string) {
+				reason.Store(&why)
+				logger.Info("e2ee tcp: organisation admission ended, session cut")
+				if revokeDatagrams(target) {
+					// its flows told why on the session, which then ends
+					// cleanly; reset if the client holds it on.
+					time.AfterFunc(directCutGrace, func() { _ = tc.Reset(); dropTarget(target) })
+					return
+				}
+				_ = tc.Reset()
+				dropTarget(target)
+			}, done)
+	}()
 	sess, err := peerlink.Session(tc), error(nil)
 	if p.ident != IdentityOff { // IdentityOff reads nothing of the caller
 		sess, err = withIdentity(p.ident, tc, target, p.org, callerOf(adm.certs[0], p.bind.service))
@@ -415,6 +423,18 @@ func serveE2EETCP(s net.Conn, dial targetDial, p sessionPlan, logger *slog.Logge
 		return
 	}
 	_ = joinTarget(sess, ackerOf(s), target)
+	stopped()
+	if reason.Load() == nil && !tc.Notified() {
+		// Cut in transit, not ended by the client: the relay may have cut
+		// it on a revoke this machine has not taken yet (a session from
+		// another relay account: the relay ends it on the organisation's
+		// new status). The hold takes that change within cutSettle and
+		// records why; else the end is "closed".
+		select {
+		case <-held:
+		case <-time.After(cutSettle):
+		}
+	}
 }
 
 // serveNF1 serves a session of a service under a capability address: the
@@ -436,3 +456,9 @@ func serveNF1(ctx context.Context, s net.Conn, dial targetDial, p sessionPlan, l
 	}
 	_ = joinTarget(bind(tc.(*tls.Conn)), ackerOf(s), target) // Admit's
 }
+
+// cutSettle bounds how long the end of a session cut in transit waits for
+// the change that may have caused the cut (serveE2EETCP): the relay pushes
+// an organisation's new status to its machines as it takes it, and they
+// learn it within 30 s (nfltr access approvers prints that bound).
+var cutSettle = 30 * time.Second
