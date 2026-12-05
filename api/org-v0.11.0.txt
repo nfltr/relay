@@ -1,0 +1,12 @@
+Incompatible changes:
+- ./orgpki.CrossSign: changed from func(*crypto/x509.Certificate, crypto/ed25519.PrivateKey, crypto.PublicKey, string, time.Time, ...RootOption) (*crypto/x509.Certificate, error) to func(*crypto/x509.Certificate, crypto/ed25519.PrivateKey, crypto.PublicKey, *crypto/x509.Certificate, time.Time, ...RootOption) (*crypto/x509.Certificate, error)
+Compatible changes:
+- ./orgmachine.(*Machine).TakeRevokes: added
+- ./orgmachine.(*Machine).TakeStamp: added
+- ./orgenrol.HostedStamps: added
+- ./orgenrol.PublishRevokes: added
+- ./orgenrol.RevokeTTL: added
+- ./orgpki.(*Issuer).HostedEntry: added
+- ./orgpki.KeysFromJWKS: added
+- ./orgpki.Removal.CRL: added
+- ./orgpki.SignInRule.Keys: added

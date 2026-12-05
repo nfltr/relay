@@ -1,0 +1,26 @@
+Compatible changes:
+- ./orglog.(*Checkpoint).CRLNumber: added
+- ./orglog.Checkpoint.CRL: added
+- ./orghosted.CRLHash: added
+- ./orghosted.Delegation.Resume: added
+- ./orghosted.Held.Resume: added
+- ./orghosted.Held.VerifyStamp: added
+- ./orghosted.SignStamp: added
+- ./orghosted.SignedStamp: added
+- ./orghosted.Stamp: added
+- ./orghosted.StampAnswer: added
+- ./orghosted.StampAsk: added
+- ./orghosted.StampEvery: added
+- ./orghosted.StampLife: added
+- ./orghosted.StampPrefix: added
+- ./orghosted.Suspend: added
+- ./mailboxclient.Client.OrgHostedAskStamp: added
+- ./mailboxclient.Client.OrgHostedStamp: added
+- ./mailboxclient.Client.SuspendOrgHosted: added
+- ./orgid.(*Identity).RevokesBy: added
+- ./orgid.(*Verifier).HeldApprovers: added
+- ./orgid.(*Verifier).TakeStamp: added
+- ./orgid.KeepRevokes: added
+- ./orgid.RevokeMailbox: added
+- ./orgid.RevokeMessage: added
+- ./orgid.StampSuffix: added
