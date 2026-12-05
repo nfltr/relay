@@ -61,6 +61,27 @@ func (c Client) OrgHostedRenew(ctx context.Context, orgID string, cert []byte) (
 	return out.Cert, nil
 }
 
+// OrgHostedStamp is the hosted signer's newest stamp over the
+// organisation's issuer CRL, with that CRL and its issuer (an
+// orghosted.StampAnswer, JSON); nil when it holds none. The hosted signer
+// stamps again when the one it holds is orghosted.StampEvery old.
+func (c Client) OrgHostedStamp(ctx context.Context, orgID string) ([]byte, error) {
+	return c.orgCopy(ctx, orghosted.Path(orgID, "stamp"), orghosted.MaxBody)
+}
+
+// OrgHostedAskStamp asks the hosted signer for a stamp over the issuer CRL
+// numbered n or newer (a removal's: people remove succeeds only with one).
+// It is refused while the relay's copy of the CRL is older.
+func (c Client) OrgHostedAskStamp(ctx context.Context, orgID string, n int64) (orghosted.StampAnswer, error) {
+	body, err := json.Marshal(orghosted.StampAsk{Number: n})
+	if err != nil {
+		return orghosted.StampAnswer{}, err
+	}
+	var out orghosted.StampAnswer
+	err = c.orgHosted(ctx, http.MethodPost, orghosted.Path(orgID, "stamp"), body, &out)
+	return out, err
+}
+
 func (c Client) orgHosted(ctx context.Context, method, path string, body []byte, out any) error {
 	code, data, err := c.raw(ctx, method, path, body, orghosted.MaxBody)
 	switch {

@@ -15,6 +15,7 @@ import (
 	"math/big"
 	"os"
 	"slices"
+	"strconv"
 	"sync"
 	"time"
 
@@ -100,6 +101,11 @@ type Verifier struct {
 	// spec/HostedIssuer/README.md, Chain format). Nil: refused.
 	hosted     *HostedVerifier
 	hostedPath string // its file (UseHosted)
+	// stamp: the hosted signer's newest stamp over the issuer's CRL this
+	// machine took (TakeStamp): a hosted certificate is admitted only
+	// under one at most orghosted.StampLife old (the relay server's
+	// spec/HostedIssuer/HostedRemove.tla Admit). Nil: none, refused.
+	stamp *orghosted.SignedStamp
 }
 
 // UseHosted makes v check a certificate presented with no issuer against
@@ -108,10 +114,28 @@ type Verifier struct {
 // trusts now: a rotated-out root's is dropped).
 func (v *Verifier) UseHosted(path string) error {
 	v.mu.Lock()
-	defer v.mu.Unlock()
 	v.hostedPath = path
-	return v.openHosted()
+	err := v.openHosted()
+	v.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	// The stamp taken before a restart (TakeStamp keeps it): checked as
+	// taken at its own time; its age is every Check's (stampOK). One that
+	// no longer verifies is dropped: the relay's next comes.
+	if b, err := os.ReadFile(path + StampSuffix); err == nil { // #nosec G304 -- the caller's own state file
+		var a orghosted.StampAnswer
+		var s orghosted.Stamp
+		if json.Unmarshal(b, &a) == nil && json.Unmarshal(a.Stamp.Body, &s) == nil {
+			_ = v.takeStamp(a, s.At, false)
+		}
+	}
+	return nil
 }
+
+// StampSuffix names the file beside the delegation file (UseHosted) that
+// keeps the newest stamp taken across a restart.
+const StampSuffix = ".stamp"
 
 // openHosted opens v's delegation file under the root v trusts. Callers
 // hold mu.
@@ -238,6 +262,104 @@ func (v *Verifier) TakeCRL(der []byte, issuer *x509.Certificate, now time.Time) 
 	line["ok"] = true
 	traceLine(line)
 	return nil
+}
+
+// TakeStamp takes the hosted signer's stamp and the issuer CRL it covers
+// (the relay server's spec/HostedIssuer/HostedRemove.tla PeerTake): the
+// stamp signed by the delegate key of the version v holds, fresh
+// (orghosted.Held.VerifyStamp), over this CRL (its hash and number), the
+// CRL signed by an issuer the root certified (valid when it signed), its
+// number not lower than the highest v has seen (a replay or a rollback).
+// The CRL is taken past its NextUpdate: the stamp is its freshness. A
+// stamp older than the one held is no error: the newer stands.
+func (v *Verifier) TakeStamp(a orghosted.StampAnswer, now time.Time) error {
+	return v.takeStamp(a, now, true)
+}
+
+// takeStamp is TakeStamp; keep writes the stamp beside the delegation file.
+func (v *Verifier) takeStamp(a orghosted.StampAnswer, now time.Time, keep bool) error {
+	crl, err := x509.ParseRevocationList(a.CRL)
+	if err != nil {
+		return fmt.Errorf("the stamped CRL: %w", err)
+	}
+	issuer, err := x509.ParseCertificate(a.Issuer)
+	if err != nil {
+		return fmt.Errorf("the stamped CRL's issuer: %w", err)
+	}
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	if v.hosted == nil || v.hosted.Held() == nil {
+		return errors.New("org: a CRL stamp, and no delegation of the hosted issuer to check it against")
+	}
+	s, err := v.hosted.Held().VerifyStamp(a.Stamp, now, clockSkew)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(s.CRLHash, orghosted.CRLHash(a.CRL)) || crl.Number == nil || crl.Number.Cmp(big.NewInt(s.Number)) != 0 {
+		return fmt.Errorf("%w: the CRL stamp is not over this CRL", orghosted.ErrDelegation)
+	}
+	if _, err := v.verify(issuer, nil, "", crl.ThisUpdate); err != nil {
+		return fmt.Errorf("the stamped CRL's issuer: %w", err)
+	}
+	if err := crl.CheckSignatureFrom(issuer); err != nil {
+		return fmt.Errorf("the stamped CRL: %w", err)
+	}
+	if hi := v.highestCRL(); s.Number < hi {
+		return fmt.Errorf("%w: the CRL stamp is over CRL %d, older than the newest this machine has seen (%d): a rollback", orghosted.ErrDelegation, s.Number, hi)
+	}
+	if v.stamp != nil {
+		if old, err := v.hosted.Held().VerifyStamp(*v.stamp, now, clockSkew); err == nil && (old.Number > s.Number || old.Number == s.Number && !s.At.After(old.At)) {
+			return nil
+		}
+	}
+	fp := KeyFingerprint(issuer.PublicKey)
+	if held := v.crls[fp]; held == nil || crl.Number.Cmp(held.number) > 0 {
+		st := &crlState{number: crl.Number, this: crl.ThisUpdate, next: crl.NextUpdate, revoked: map[string]bool{}}
+		for _, e := range crl.RevokedCertificateEntries {
+			st.revoked[e.SerialNumber.String()] = true
+		}
+		v.crls[fp] = st
+	}
+	v.floorCRL = max(v.floorCRL, s.Number)
+	ss := a.Stamp
+	v.stamp = &ss
+	if keep && v.hostedPath != "" {
+		b, err := json.Marshal(a)
+		if err != nil {
+			return err
+		}
+		return writeFile(v.hostedPath+StampSuffix, b)
+	}
+	return nil
+}
+
+// highestCRL is the newest CRL number v has seen: taken, stamped, or
+// named by a checkpoint (floorCRL). Callers hold mu.
+func (v *Verifier) highestCRL() int64 {
+	n := v.floorCRL
+	for _, c := range v.crls {
+		n = max(n, c.number.Int64())
+	}
+	return n
+}
+
+// stampOK is the stamp rule for a hosted certificate (HostedRemove.tla
+// Admit): v holds a stamp of the hosted signer, signed by the delegate key
+// of the version it holds now, at most orghosted.StampLife old, over a CRL
+// number not lower than the highest v has seen. It returns when the stamp
+// lapses. Callers hold mu.
+func (v *Verifier) stampOK(now time.Time) (time.Time, error) {
+	if v.stamp == nil {
+		return time.Time{}, errors.New("org: this machine holds no stamp of the hosted signer over the issuer's CRL: fail closed (it comes from the relay with the delegation; nfltr status says whether this machine reaches it)")
+	}
+	s, err := v.hosted.Held().VerifyStamp(*v.stamp, now, clockSkew)
+	if err != nil {
+		return time.Time{}, fmt.Errorf("%w: fail closed until the relay's hosted signer stamps the CRL again (nfltr status says whether this machine reaches the relay)", err)
+	}
+	if hi := v.highestCRL(); s.Number < hi { // a rollback: HostedRemove.tla lower-number
+		return time.Time{}, fmt.Errorf("%w: the CRL stamp is over CRL %d, older than the newest this machine has seen (%d): fail closed until a stamp over it", orghosted.ErrDelegation, s.Number, hi)
+	}
+	return s.At.Add(orghosted.StampLife), nil
 }
 
 // CRLStale is a warning when the newest CRL v holds was signed CRLWarnAge
@@ -425,6 +547,7 @@ func (v *Verifier) TakeCheckpoint(line []byte, _ time.Time) (taken bool, err err
 		return false, nil
 	}
 	v.cp = c
+	v.floorCRL = max(v.floorCRL, c.CRLNumber()) // a stamp over an older CRL is a rollback (HostedRemove.tla Checkpoint)
 	return true, nil
 }
 
@@ -454,7 +577,11 @@ func (v *Verifier) SignCheckpoint(s crypto.Signer, now time.Time) ([]byte, error
 	if v.issuers != nil {
 		issuers = v.issuers.number
 	}
-	return orglog.SignCheckpoint(s, orglog.NewCheckpoint(v.log, issuers, now))
+	c := orglog.NewCheckpoint(v.log, issuers, now)
+	if n := v.highestCRL(); n > 0 { // members learn the newest CRL number: a stamp over an older one is a rollback
+		c.CRL = strconv.FormatInt(n, 10)
+	}
+	return orglog.SignCheckpoint(s, c)
 }
 
 // Checkpoint is the line of the newest checkpoint v holds (nil: none).
@@ -507,7 +634,7 @@ func (v *Verifier) TakeRotation(der []byte) error {
 	if err := checkRotation(c, v.recovery, v.root, v.orgID); err != nil {
 		return err
 	}
-	v.root, v.crls, v.issuers, v.floorCRL, v.hosted = c, map[string]*crlState{}, nil, 0, nil
+	v.root, v.crls, v.issuers, v.floorCRL, v.hosted, v.stamp = c, map[string]*crlState{}, nil, 0, nil, nil
 	if v.hostedPath != "" { // the old root's delegation is dropped; the new root's is taken from now
 		_ = v.openHosted()
 	}
@@ -596,6 +723,13 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 			}
 		}
 		hostedUntil = hc.Until
+		su, err := v.stampOK(now)
+		if err != nil {
+			return Checked{}, "stamp", err
+		}
+		if su.Before(hostedUntil) {
+			hostedUntil = su
+		}
 	} else if chains, err = v.verify(leaf, issuer, dnsName, now); err != nil {
 		if !now.Before(leaf.NotAfter) {
 			return Checked{}, "expired", err
@@ -649,12 +783,12 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 		}
 		// A hosted renewal keeps the serial of the certificate it renews: a
 		// person removed with the root's signature away is revoked by the
-		// issuer's CRL alone, which members enforce, a lapsed one too (a
+		// issuer's CRL, which members enforce, a lapsed one too (a
 		// revocation does not lapse; the relay server's
-		// spec/HostedIssuer/HostedRemove.tla peer-no-crl). Not fail closed
-		// on a lapsed one: a hosted member is admitted with the issuer off
-		// (TestHostedMemberAdmittedWithNoIssuer), bounded by the
-		// delegation and the member log's checkpoint.
+		// spec/HostedIssuer/HostedRemove.tla peer-no-crl). Its freshness is
+		// the hosted signer's stamp (stampOK above), not its NextUpdate: a
+		// hosted member is admitted with the issuer off
+		// (TestHostedMemberAdmittedWithNoIssuer) while the stamps come.
 		for _, c := range v.crls {
 			if c.revoked[leaf.SerialNumber.String()] {
 				return Checked{}, "revoked", fmt.Errorf("%s is revoked by the organisation's issuer", leaf.Subject.CommonName)

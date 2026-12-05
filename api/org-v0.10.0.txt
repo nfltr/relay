@@ -7,6 +7,7 @@ Compatible changes:
 - ./orgpki.CrossAskOf: added
 - ./orgpki.NewEntry: added
 - ./orgpki.RedateDelegation: added
+- ./orgpki.Removal.CRL: added
 - ./orgpki.SignDelegation: added
 - ./orgpki.StatusGrantRequest.Req: added
 - ./orgpki.VendorGrantMailbox: added
@@ -24,3 +25,7 @@ Compatible changes:
 - ./orgenrol.HostedRelay: added
 - ./orgenrol.SendCrossDirect: added
 - ./orgenrol.SendDirectGrant: added
+- ./orgmachine.(*Machine).TakeStamp: added
+- ./orgmachine.DelegationFile: added
+- ./orgenrol.HostedRelay: added
+- ./orgenrol.HostedStamps: added

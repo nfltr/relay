@@ -19,6 +19,7 @@ import (
 	"encoding/pem"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -52,7 +53,42 @@ func newHostedOrg(t *testing.T) *hostedOrg {
 		t.Fatal(err)
 	}
 	h.takeVersion(t, h.version(t, t0))
+	h.stamp(t, t0, t0)
 	return h
+}
+
+// stamp gives the verifier the hosted signer's stamp (h.delegate) at `at`
+// over the issuer's CRL signed at crlAt (the relay server's hostedStamps;
+// spec/HostedIssuer/HostedRemove.tla Stamp, PeerTake).
+func (h *hostedOrg) stamp(t *testing.T, crlAt, at time.Time) {
+	t.Helper()
+	if err := h.ver.TakeStamp(h.stampOf(t, h.delegate, crlAt, at), at); err != nil {
+		t.Fatalf("stamp not taken: %v", err)
+	}
+}
+
+// stampOf is key's stamp at `at` over the issuer's CRL signed at crlAt.
+func (h *hostedOrg) stampOf(t *testing.T, key ed25519.PrivateKey, crlAt, at time.Time) orghosted.StampAnswer {
+	t.Helper()
+	der, err := h.iss.CRL(crlAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return stampOver(t, key, h.iss.OrgID(), der, h.iss.Cert().Raw, at)
+}
+
+// stampOver is key's stamp at `at` over the CRL der of issuer.
+func stampOver(t *testing.T, key ed25519.PrivateKey, orgID string, der, issuer []byte, at time.Time) orghosted.StampAnswer {
+	t.Helper()
+	l, err := x509.ParseRevocationList(der)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ss, err := orghosted.SignStamp(key, orghosted.Stamp{OrgID: orgID, Number: l.Number.Int64(), CRLHash: orghosted.CRLHash(der), At: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return orghosted.StampAnswer{Stamp: ss, CRL: der, Issuer: issuer}
 }
 
 // version is the root's next version at `at`, its delegate key h.delegate.
@@ -91,18 +127,20 @@ func (h *hostedOrg) renew(t *testing.T, key ed25519.PrivateKey, leaf *x509.Certi
 
 // The root's machine off past the issuer's certificate and CRL: a member
 // renewed by the hosted signer is admitted with no issuer, by name and
-// group, its session ending by the delegation's end; with an issuer
-// presented, the issuer form is checked as before (and refused here: the
-// issuer's CRL lapsed).
+// group, under the hosted signer's daily stamp over the issuer's last CRL,
+// its session ending by the stamp's and the delegation's end; with an
+// issuer presented, the issuer form is checked as before (and refused
+// here: the issuer's CRL lapsed).
 func TestHostedMemberAdmittedWithNoIssuer(t *testing.T) {
 	h := newHostedOrg(t)
-	now := t0.Add(30 * time.Hour) // s's issuer certificate ended at 24 h; no CRL taken at all
+	now := t0.Add(30 * time.Hour) // s's issuer certificate ended at 24 h; its last CRL (t0) lapsed at 24 h
+	h.stamp(t, t0, now.Add(-time.Hour))
 	c := h.renew(t, h.delegate, h.s, now.Add(-time.Hour), h.ver.Root().NotAfter)
 	got, err := h.ver.Check(c, nil, orgid.Peer{Name: "s", Group: "web"}, now)
 	if err != nil {
 		t.Fatalf("a hosted renewal refused: %v", err)
 	}
-	if got.Name != "s" || !slices.Equal(got.Groups, []string{"web"}) || got.MachineID != orgid.MachineID(h.s) {
+	if got.Name != "s" || !slices.Equal(got.Groups, []string{"web"}) || got.MachineID != orgid.MachineID(h.s) || got.Until.After(now.Add(orghosted.StampLife-time.Hour)) {
 		t.Fatalf("checked as %+v", got)
 	}
 	if _, err := h.ver.Check(c, nil, orgid.Peer{Name: "a"}, now); err == nil {
@@ -122,6 +160,7 @@ func TestHostedMemberEndsWithTheDelegation(t *testing.T) {
 	h := newHostedOrg(t)
 	end := h.ver.Root().NotAfter
 	c := h.renew(t, h.delegate, h.s, t0.Add(orghosted.DelegationLife-time.Hour), end) // ends an hour past the delegation
+	h.stamp(t, t0, t0.Add(orghosted.DelegationLife-time.Hour))
 	got, err := h.ver.Check(c, nil, orgid.Peer{}, t0.Add(orghosted.DelegationLife-30*time.Minute))
 	if err != nil {
 		t.Fatal(err)
@@ -147,6 +186,11 @@ func TestHostedMemberDelegationRevoked(t *testing.T) {
 	h.delegate = newKey(t)
 	h.takeVersion(t, h.version(t, t0.Add(2*time.Hour)))
 	now := t0.Add(3 * time.Hour)
+	fresh := h.renew(t, h.delegate, h.s, now, t0.Add(orghosted.DelegationLife))
+	if _, err := h.ver.Check(fresh, nil, orgid.Peer{}, now); err == nil || !strings.Contains(err.Error(), "stamp") {
+		t.Fatalf("admitted under the revoked delegate key's stamp: %v", err)
+	}
+	h.stamp(t, now, now) // the new delegate key's
 	if _, err := h.ver.Check(old, nil, orgid.Peer{}, now); err == nil {
 		t.Fatal("a certificate of the revoked delegate key admitted")
 	}
@@ -156,7 +200,7 @@ func TestHostedMemberDelegationRevoked(t *testing.T) {
 	if _, err := h.ver.Check(old, nil, orgid.Peer{}, now); err == nil {
 		t.Fatal("a certificate of the revoked delegate key admitted after its chain's version was offered")
 	}
-	if _, err := h.ver.Check(h.renew(t, h.delegate, h.s, now, t0.Add(orghosted.DelegationLife)), nil, orgid.Peer{}, now); err != nil {
+	if _, err := h.ver.Check(fresh, nil, orgid.Peer{}, now); err != nil {
 		t.Fatalf("a certificate of the new delegate key refused: %v", err)
 	}
 }

@@ -39,6 +39,26 @@ type hostedRelay struct {
 	mu       sync.Mutex
 	sd       []byte
 	now      func() time.Time
+	crl, iss []byte // the issuer's last CRL put, and its certificate (DER)
+}
+
+// OrgHostedStamp is the hosted signer's stamp now over the issuer's last
+// CRL put (the relay server's hostedStamps); nil before any.
+func (h *hostedRelay) OrgHostedStamp(_ context.Context, orgID string) ([]byte, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if orgID != h.orgID || h.crl == nil {
+		return nil, nil
+	}
+	l, err := x509.ParseRevocationList(h.crl)
+	if err != nil {
+		return nil, err
+	}
+	ss, err := orghosted.SignStamp(h.delegate, orghosted.Stamp{OrgID: orgID, Number: l.Number.Int64(), CRLHash: orghosted.CRLHash(h.crl), At: h.now()})
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(orghosted.StampAnswer{Stamp: ss, CRL: h.crl, Issuer: h.iss})
 }
 
 func (h *hostedRelay) put(t *testing.T, sd orghosted.SignedDelegation) {
@@ -131,6 +151,11 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 		return sd
 	}
 	hr.put(t, version())
+	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) { // the issuer's last CRL put, which the hosted signer stamps daily
+		hr.crl, err = iss.CRL(f.clk.Now())
+		check(t, err)
+		hr.iss = iss.Cert().Raw
+	})
 	f.relay.mu.Lock() // the issuer's machine off: no request reaches it
 	f.relay.drop = func(box string, _ []byte) bool { return box == orgpki.EnrolMailbox(f.org.id) }
 	f.relay.mu.Unlock()

@@ -46,6 +46,10 @@ func (k Keeper) renewHosted(ctx context.Context, cur *x509.Certificate, key ed25
 	if err != nil {
 		return err
 	}
+	if _, err := m.TakeDelegation(sd); err != nil {
+		return err
+	}
+	_ = takeStamp(ctx, k.Mailbox, m, k.Now()) // the renewal is checked under the stamp (orgid stampOK); a refused one is the check's error
 	der, err := hr.OrgHostedRenew(ctx, m.OrgID(), cur.Raw)
 	if err != nil {
 		return err
@@ -68,6 +72,32 @@ func hostedVersion(ctx context.Context, hr HostedRelay, orgID string) (orghosted
 	return sd, nil
 }
 
+// HostedStamps is the relay's hosted signer's stamp over the issuer's CRL
+// (mailboxclient.Client's OrgHostedStamp).
+type HostedStamps interface {
+	OrgHostedStamp(ctx context.Context, orgID string) ([]byte, error)
+}
+
+// takeStamp takes the relay's newest stamp (the relay server's
+// spec/HostedIssuer/HostedRemove.tla PeerTake); none held there is no
+// error (the organisation is not hosted, or the issuer has not put its
+// CRL yet).
+func takeStamp(ctx context.Context, mb Mailbox, m *orgmachine.Machine, now time.Time) error {
+	hs, ok := mb.(HostedStamps)
+	if !ok {
+		return nil
+	}
+	b, err := hs.OrgHostedStamp(ctx, m.OrgID())
+	if err != nil || b == nil {
+		return err
+	}
+	var a orghosted.StampAnswer
+	if err := json.Unmarshal(b, &a); err != nil {
+		return err
+	}
+	return m.TakeStamp(a, now)
+}
+
 // followHosted takes the relay's newest delegation every interval
 // (HostedIssuer.tla PeerTake: a newer one only; a refused one changes
 // nothing) until ctx ends.
@@ -80,6 +110,9 @@ func followHosted(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every 
 		if sd, err := hostedVersion(ctx, hr, m.OrgID()); err == nil {
 			if _, err := m.TakeDelegation(sd); err != nil {
 				log.Warn("org: the relay's delegation of the hosted issuer is refused", "error", err)
+			}
+			if err := takeStamp(ctx, mb, m, time.Now()); err != nil {
+				log.Warn("org: the relay's stamp of the organisation's CRL is refused: hosted members are refused once the one held is a day old", "error", err)
 			}
 		}
 		t := time.NewTimer(every)
