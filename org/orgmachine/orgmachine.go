@@ -679,7 +679,7 @@ func (m *Machine) InstallHosted(certDER []byte, sd orghosted.SignedDelegation, k
 	if _, err := m.ver.Check(leaf, nil, orgid.Peer{Name: cur.Subject.CommonName}, now); err != nil {
 		return err
 	}
-	if leaf.SerialNumber.Cmp(cur.SerialNumber) == 0 || leaf.NotAfter.Before(cur.NotAfter) {
+	if bytes.Equal(leaf.Raw, cur.Raw) || !leaf.NotAfter.After(cur.NotAfter) { // a renewal keeps the serial (the issuer's CRL revokes it): newer by its end
 		return ErrNotNewer
 	}
 	held, err := m.ver.HostedSigned()

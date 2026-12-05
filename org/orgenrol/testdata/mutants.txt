@@ -131,3 +131,4 @@ redate-key-unseen | issuer.go | 	if s.iss == nil || size() != s.logSize || hoste
 # it loads (r112 HOSTEDSIGNERB; relay server spec/HostedIssuer).
 identity-no-hosted-server | ../../client/orgid/identity.go | 		return certs[0], nil, nil | 		return nil, nil, errNoChain | TestHostedMembersRenewThroughTheRelayIssuerOff
 identity-no-delegation | ../../client/orgid/identity.go | 	if err := ver.UseHosted(filepath.Join(dir, DelegationFile)); err != nil { | 	if err := error(nil); err != nil { | TestHostedMembersRenewThroughTheRelayIssuerOff
+hosted-install-by-serial | ../orgmachine/orgmachine.go | 	if bytes.Equal(leaf.Raw, cur.Raw) || !leaf.NotAfter.After(cur.NotAfter) { // a renewal keeps the serial (the issuer's CRL revokes it): newer by its end | 	if leaf.SerialNumber.Cmp(cur.SerialNumber) == 0 || leaf.NotAfter.Before(cur.NotAfter) { | TestHostedMembersRenewThroughTheRelayIssuerOff

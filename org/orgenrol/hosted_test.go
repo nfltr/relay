@@ -14,7 +14,6 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"errors"
-	"math/big"
 	"os"
 	"path/filepath"
 	"sync"
@@ -105,7 +104,7 @@ func (h *hostedRelay) OrgHostedRenew(_ context.Context, orgID string, der []byte
 	if held.Until.Before(end) {
 		end = held.Until
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(now.UnixNano()), Subject: pkix.Name{CommonName: cur.Subject.CommonName, OrganizationalUnit: cur.Subject.OrganizationalUnit},
+	tmpl := &x509.Certificate{SerialNumber: cur.SerialNumber, Subject: pkix.Name{CommonName: cur.Subject.CommonName, OrganizationalUnit: cur.Subject.OrganizationalUnit}, // the serial kept, as the relay server's hosted signer does (its CRL revokes it)
 		DNSNames: cur.DNSNames, URIs: cur.URIs, EmailAddresses: cur.EmailAddresses, NotBefore: now.Add(-time.Minute), NotAfter: end}
 	return x509.CreateCertificate(rand.Reader, tmpl, &x509.Certificate{Subject: pkix.Name{CommonName: orgid.HostedSignerName}}, cur.PublicKey, h.delegate)
 }
