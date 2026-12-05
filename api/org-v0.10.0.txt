@@ -5,9 +5,11 @@ Compatible changes:
 - ./orgpki.(*Issuer).SetHosted: added
 - ./orgpki.Answer.Direct: added
 - ./orgpki.CrossAskOf: added
+- ./orgpki.KeysFromJWKS: added
 - ./orgpki.NewEntry: added
 - ./orgpki.RedateDelegation: added
 - ./orgpki.SignDelegation: added
+- ./orgpki.SignInRule.Keys: added
 - ./orgpki.StatusGrantRequest.Req: added
 - ./orgpki.VendorGrantMailbox: added
 - ./orgissuer.RedateKeyFile: added
