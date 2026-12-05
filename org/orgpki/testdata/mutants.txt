@@ -231,16 +231,6 @@ xorg-deny-no-vendor | grant.go | 		return GrantAnswer{Request: a.ID, VID: req.VI
 # Direct grants: a revoked request's direct grants are on the CRL until the last can end (spec/proverif/approvedirect.pv; TLA+ revoke-ignored).
 direct-not-listed | grant.go | 			sns = append(sns, hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes())) | 			_ = id | TestDirectGrantRevokedOnTheList
 direct-void-unrevokable | grant.go | 	case req.answered == "" && !now.Before(req.directEnd()): // until then an approver's direct grant of it may run | 	case req.answered == "" && !now.Before(req.void): | TestDirectGrantOfAVoidRequestRevoked
-# The hosted issuer (the relay server's spec/HostedIssuer, README Invariants): the peer's checks (client/orgid delegation.go) and the signers' (delegation.go).
-mem-from-cert-version | ../../client/orgid/delegation.go | 	held  *HeldDelegation | 	held  *HeldDelegation; first *HeldDelegation | TestHostedMutantMemFromCertVersion
-mem-from-cert-version | ../../client/orgid/delegation.go | 	v.held = &h // only after the write | 	v.held = &h; if v.first == nil { v.first = &h } | TestHostedMutantMemFromCertVersion
-mem-from-cert-version | ../../client/orgid/delegation.go | 	h := v.Held() // the newest version taken, not the certificate's (Fable #1) | 	h := v.first | TestHostedMutantMemFromCertVersion
-old-delegate-key-accepted | ../../client/orgid/delegation.go | 	held  *HeldDelegation | 	held  *HeldDelegation; first *HeldDelegation | TestHostedMutantOldDelegateKeyAccepted
-old-delegate-key-accepted | ../../client/orgid/delegation.go | 	v.held = &h // only after the write | 	v.held = &h; if v.first == nil { v.first = &h } | TestHostedMutantOldDelegateKeyAccepted
-old-delegate-key-accepted | ../../client/orgid/delegation.go | 	if leaf.SignatureAlgorithm != x509.PureEd25519 || !ed25519.Verify(h.Delegate, leaf.RawTBSCertificate, leaf.Signature) { // that version's key (Fable #3) | 	if leaf.SignatureAlgorithm != x509.PureEd25519 || !ed25519.Verify(h.Delegate, leaf.RawTBSCertificate, leaf.Signature) && !ed25519.Verify(v.first.Delegate, leaf.RawTBSCertificate, leaf.Signature) { | TestHostedMutantOldDelegateKeyAccepted
-peer-forgets-version | ../../client/orgid/delegation.go | 	v.held = &h | 	_ = h | TestHostedMutantPeerForgetsVersion
-peer-takes-older | ../../client/orgid/delegation.go | 	if old == nil || h.Number > old.Number { | 	if old == nil || h.Number > old.Number || h.Until.After(old.Until) { | TestHostedMutantPeerTakesOlder
-redate-past-horizon | ../../client/orgid/delegation.go | 		case r.End.After(d.Horizon): | 		case false: | TestHostedMutantRedatePastHorizon
 # The hosted issuer (the relay server's spec/HostedIssuer, README Invariants): the peer's checks (client/orghosted) and the root's (delegation.go); the hosted signer's (renew-ignores-crl, no-delegation-expiry, hosted-rekey-old-key, renew-copies-names) are the relay server's.
 mem-from-cert-version | ../../client/orghosted/orghosted.go | 	held  *Held | 	held  *Held; first *Held | TestHostedMutantMemFromCertVersion
 mem-from-cert-version | ../../client/orghosted/orghosted.go | 	v.held = &h // only after the write | 	v.held = &h; if v.first == nil { v.first = &h } | TestHostedMutantMemFromCertVersion
