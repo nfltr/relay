@@ -174,3 +174,28 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 		t.Fatal("the hosted signer renewed a revoked member")
 	}
 }
+
+// TestServedIssuerTurnsHostedWithTheRedateKey (r112 HOSTEDSIGNERB): the
+// re-date key nfltr org delegate writes into the serving issuer's
+// directory (no log line) makes the serving issuer hosted at once: a
+// machine joining after it holds a leaf with its entry salt, which the
+// relay's hosted signer renews. The serving issuer opened before it
+// issued leaves without one until a log line from another process.
+func TestServedIssuerTurnsHostedWithTheRedateKey(t *testing.T) {
+	f := newLogFleet(t)
+	before, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "web-1"), f.org.pins, f.org.id, f.code(t, "web"), "web-1", hang, f.clk.Now)
+	check(t, err)
+	if orghosted.URIValue(before.Cert, orghosted.SaltURIPath) != "" {
+		t.Fatal("a leaf of an organisation that is not hosted carries an entry salt")
+	}
+	rd, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	check(t, err)
+	pk, err := x509.MarshalPKCS8PrivateKey(rd)
+	check(t, err)
+	check(t, os.WriteFile(filepath.Join(f.org.dir, orgissuer.RedateKeyFile), pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pk}), 0o600))
+	after, err := JoinByCode(f.ctx, f.relay, filepath.Join(t.TempDir(), "db-1"), f.org.pins, f.org.id, f.code(t, "db"), "db-1", hang, f.clk.Now)
+	check(t, err)
+	if orghosted.URIValue(after.Cert, orghosted.SaltURIPath) == "" {
+		t.Fatalf("db-1 joined after the re-date key and holds no entry salt: %v", after.Cert.URIs)
+	}
+}

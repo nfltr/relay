@@ -163,6 +163,7 @@ type service struct {
 	// again only when another process wrote the log.
 	iss     *orgpki.Issuer
 	logSize int64
+	hosted  bool // the re-date key was there when iss was opened
 	// What the relay holds (published by this service).
 	pubRoot, pubCRL, pubCRLIssuer []byte
 	pubLog                        []byte // the member log's chain, joined
@@ -412,13 +413,17 @@ func (s *service) with(f func(*orgpki.Issuer, *orgissuer.Store) error) error {
 		}
 		return n
 	}
-	if s.iss == nil || size() != s.logSize {
+	// The re-date key (nfltr org delegate's, no log line) makes the
+	// organisation hosted: Open sets it on the issuer.
+	_, rerr := os.Stat(st.Path(orgissuer.RedateKeyFile))
+	hosted := rerr == nil
+	if s.iss == nil || size() != s.logSize || hosted != s.hosted {
 		if s.iss, err = st.Open(); err != nil {
 			return err
 		}
 	}
 	err = f(s.iss, st)
-	s.logSize = size()
+	s.logSize, s.hosted = size(), hosted
 	return err
 }
 
