@@ -1,0 +1,13 @@
+Compatible changes:
+- ./orgenrol.CrossDirect: added
+- ./orgenrol.CrossRequest: added
+- ./orgenrol.CrossRequests: added
+- ./orgenrol.DirectGrantMailbox: added
+- ./orgenrol.DirectGrants: added
+- ./orgenrol.ErrNoAnswer: added
+- ./orgenrol.SendCrossDirect: added
+- ./orgenrol.SendDirectGrant: added
+- ./orgpki.Answer.Direct: added
+- ./orgpki.CrossAskOf: added
+- ./orgpki.StatusGrantRequest.Req: added
+- ./orgpki.VendorGrantMailbox: added

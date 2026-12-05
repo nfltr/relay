@@ -1,2 +1,19 @@
 Compatible changes:
 - ./tlsend.(*Conn).Notified: added
+- ./orggossip.Gossip.Revokes: added
+- ./orggossip.MaxGossipRevokes: added
+- ./orggossip.RevokeTaker: added
+- ./orglog.Approvers.MaxS: added
+- ./orglog.State.ApproverCaps: added
+- ./orgid.(*Identity).TakeDirectGrant: added
+- ./orgid.(*Identity).TakeRevokes: added
+- ./orgid.(*Verifier).CheckApprover: added
+- ./orgid.(*Verifier).CheckCrossApprover: added
+- ./orgid.(*Verifier).TakeGrantRevoke: added
+- ./orgid.DirectCarrier: added
+- ./orgid.DirectSerial: added
+- ./orgid.GrantAct.Key: added
+- ./orgid.GrantRevokeAct: added
+- ./orgid.GrantsFile: added
+- ./orgid.NotApproverError: added
+- ./orgid.RevokesFile: added

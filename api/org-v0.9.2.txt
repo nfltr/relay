@@ -26,6 +26,7 @@ Compatible changes:
 - ./orgmachine.(*Machine).InstallHosted: added
 - ./orgmachine.(*Machine).TakeDelegation: added
 - ./orgmachine.DelegationFile: added
+- ./orgpki.VendorAnswersMailbox: added
 - ./orgpki.Answer.Direct: added
 - ./orgpki.VendorGrantMailbox: added
 - ./orgenrol.CrossDirect: added

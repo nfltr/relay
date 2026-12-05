@@ -133,3 +133,49 @@ func CrossDenied(ctx context.Context, mb Mailbox, orgID, vendorID string) ([]str
 		}
 	}
 }
+
+// CrossRequest is a request of another organisation's machine read in an
+// organisation's request drop box (CrossRequests): Stamp is the
+// organisation the relay stamped its envelope with (orgpki.OrgSenderPrefix),
+// Request the request as the issuer would list it (orgpki.CrossAskOf).
+type CrossRequest struct {
+	Stamp   string
+	Request orgpki.StatusGrantRequest
+}
+
+// CrossRequests are the requests of other organisations' machines in
+// orgID's request drop box (orgpki.EnrolMailbox), as one of orgID's
+// approvers reads them while no issuer lists them in the status (the
+// issuer off): the relay admits that pull to the machines its latest
+// verified status names approvers (the relay model Reach.tla
+// ApproverRead). The whole box is read and never acknowledged: it stays
+// the issuer's, which alone takes from it. Envelopes of this account
+// and requests whose signature does not verify are passed over. The
+// stamp is the relay's word: the caller checks it against Request.VID
+// before it signs anything.
+func CrossRequests(ctx context.Context, mb Mailbox, orgID string) ([]CrossRequest, error) {
+	mb = declared(mb, "") // a drop box: read undeclared, as the issuer reads it
+	now := time.Now()
+	var out []CrossRequest
+	var cursor uint64
+	for {
+		envs, _, err := mb.Pull(ctx, orgpki.EnrolMailbox(orgID), cursor, 0, 0)
+		if err != nil {
+			return nil, fmt.Errorf("organisation %s's request box: %w", orgID, err)
+		}
+		if len(envs) == 0 {
+			return out, nil
+		}
+		for _, e := range envs {
+			cursor = e.Seq
+			var req orgpki.Request
+			stamp := stampedOrg(e.Sender)
+			if stamp == "" || json.Unmarshal(e.Payload, &req) != nil || req.Grant == nil {
+				continue
+			}
+			if r, err := orgpki.CrossAskOf(orgID, *req.Grant, now); err == nil {
+				out = append(out, CrossRequest{Stamp: stamp, Request: r})
+			}
+		}
+	}
+}
