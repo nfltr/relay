@@ -248,3 +248,23 @@ func TestChainFileForms(t *testing.T) {
 		t.Fatal("an empty chain element written")
 	}
 }
+
+// A delegation file that does not verify under the root the verifier
+// trusts (a rotated-out root's, another organisation's) is dropped:
+// UseHosted holds none and takes the root's next one (stale-delegation-fails-open).
+func TestHostedMemberStaleDelegationFileDropped(t *testing.T) {
+	other := newHostedOrg(t)
+	path := filepath.Join(t.TempDir(), "delegation.json")
+	if err := other.ver.UseHosted(path); err != nil {
+		t.Fatal(err)
+	}
+	other.takeVersion(t, other.version(t, t0.Add(time.Hour)))
+	h := newHostedOrg(t)
+	if err := h.ver.UseHosted(path); err != nil {
+		t.Fatalf("another root's delegation file: %v", err)
+	}
+	if _, err := h.ver.HostedSigned(); err == nil {
+		t.Fatal("another root's delegation held")
+	}
+	h.takeVersion(t, h.version(t, t0.Add(2*time.Hour)))
+}

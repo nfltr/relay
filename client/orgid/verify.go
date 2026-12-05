@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"os"
 	"slices"
 	"sync"
 	"time"
@@ -92,16 +93,31 @@ type Verifier struct {
 	// machine took (UseHosted): a certificate presented with no issuer is
 	// checked against the newest (the relay server's
 	// spec/HostedIssuer/README.md, Chain format). Nil: refused.
-	hosted *HostedVerifier
+	hosted     *HostedVerifier
+	hostedPath string // its file (UseHosted)
 }
 
 // UseHosted makes v check a certificate presented with no issuer against
 // the newest delegation of its root it holds, persisted at path (none
-// when the file does not exist).
+// when the file does not exist, or holds no delegation of the root v
+// trusts now: a rotated-out root's is dropped).
 func (v *Verifier) UseHosted(path string) error {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	h, err := NewHostedVerifier(v.root, path)
+	v.hostedPath = path
+	return v.openHosted()
+}
+
+// openHosted opens v's delegation file under the root v trusts. Callers
+// hold mu.
+func (v *Verifier) openHosted() error {
+	h, err := NewHostedVerifier(v.root, v.hostedPath)
+	if errors.Is(err, orghosted.ErrDelegation) {
+		if err := os.Remove(v.hostedPath); err != nil {
+			return err
+		}
+		h, err = NewHostedVerifier(v.root, v.hostedPath)
+	}
 	if err != nil {
 		return err
 	}
@@ -487,6 +503,9 @@ func (v *Verifier) TakeRotation(der []byte) error {
 		return err
 	}
 	v.root, v.crls, v.issuers, v.floorCRL, v.hosted = c, map[string]*crlState{}, nil, 0, nil
+	if v.hostedPath != "" { // the old root's delegation is dropped; the new root's is taken from now
+		_ = v.openHosted()
+	}
 	traceLine(map[string]any{"ev": "rotate", "v": traceID(v)})
 	return nil
 }
