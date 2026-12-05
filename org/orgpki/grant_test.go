@@ -450,3 +450,31 @@ func TestGrantUntilCappedByTheCRL(t *testing.T) {
 		t.Fatalf("admitted until %s, past the CRL's next update %s", until, next)
 	}
 }
+
+// A member whose clock runs a little ahead of the issuer's (a phone: an
+// Android emulator ran 1 s ahead of its host) signs acts the issuer
+// takes; one ahead by more than ClockSkew, or signed more than OrderLife
+// ago, is void.
+func TestGrantActClockSkew(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	apply := func(id string, signed time.Time) error {
+		r, err := SignGrant(GrantAct{OrgID: o.iss.OrgID(), Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 60}, o.bob.key, o.bob.cert.Raw, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = o.iss.ApplyGrant(r, at)
+		return err
+	}
+	if err := apply("req-00000020", at.Add(time.Second)); err != nil {
+		t.Errorf("signed 1 s ahead of the issuer: %v", err)
+	}
+	if err := apply("req-00000021", at.Add(ClockSkew)); err != nil {
+		t.Errorf("signed ClockSkew ahead: %v", err)
+	}
+	for what, signed := range map[string]time.Time{"ahead by more than ClockSkew": at.Add(ClockSkew + time.Second), "older than OrderLife": at.Add(-OrderLife)} {
+		if err := apply("req-00000022", signed); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "the act is void") {
+			t.Errorf("%s: %v, want void", what, err)
+		}
+	}
+}

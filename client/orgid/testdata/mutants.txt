@@ -178,3 +178,4 @@ xapprover-admin | direct.go | 	return v.checkApprover(cert, where, service, who,
 mailbox-unread | direct.go | 					m.TakeRevokes(revokes) |  | TestDirectRevokeReachesThroughTheApproversMailbox
 mailbox-unfollowed | follow.go | 	wg.Go(func() { followRevokes(ctx, mb, m, every, now, logger) }) |  | TestFollowReadsTheApproversRevokeMailbox
 approvers-unheld | direct.go | 		v.approvers[key] = a.Until |  | TestDirectRevokeReachesThroughTheApproversMailbox
+grant-owner-machine-as-owner | grant.go | 	if client.Person == "owner@"+Domain(v.orgID) { | 	if false { | TestGrantOfAnOwnersMachine
