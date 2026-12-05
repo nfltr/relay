@@ -49,6 +49,17 @@
 \* also carried machine to machine (DeliverD). The agent checks the
 \* grant's end at every open and ends a live session at that end (Tick)
 \* or at the revoke it takes (DeliverC, DeliverD).
+\*
+\* With the issuer off (or hostile: its CRL omits the revoke), the revoke
+\* the approver signs is also put in its revoke mailbox on the relay (one
+\* per approver key, a broadcast that key's machine holds), which every
+\* serving machine holding a direct grant of that approver reads
+\* (DeliverM). The relay stores and forwards and decides nothing: when it
+\* carries the mailbox (mbup) the agent takes the revoke within the tick
+\* (the read's bound B: the push, or the backstop read every 10 minutes),
+\* verifies its signature to the approver and the root before it takes
+\* it, cuts the grant's live sessions, refuses new ones, and keeps the
+\* revoke across a restart (revokes.jsonl) until the grant's end.
 EXTENDS Integers, FiniteSets, TLC
 
 CONSTANTS
@@ -86,13 +97,16 @@ VARIABLES
     vcp,        \* when the vendor's checkpoint the agent holds was signed
     vlogd,      \* the vendor's removals the agent holds as log entries
     drev,       \* the direct revokes (root's or approver's) the agent holds: grant ids
+    dtaken,     \* history: every direct revoke the agent ever took (kept across a restart)
+    mtaken,     \* history: the direct revokes it took from a revoke mailbox
+    mbup,       \* the relay carries the approvers' revoke mailboxes (stores and forwards)
     sess,       \* open sessions [k, s, g, st]: st "new" (admitted), "flow" (record durable, bytes carried)
     recs,       \* durable open records [k, s, g]
     flowed,     \* history: sessions that carried a byte [k, s, g]
     cuts,       \* sessions a relay cut in transit, their end record not yet written [k, s, g]
     ends        \* end records written [k, s, g, why, t, cut]: why "revoked" or "closed", t the tick
 
-vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed, cuts, ends>>
+vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, sess, recs, flowed, cuts, ends>>
 
 Grant == [id : 1..MaxGrants, by : Signers, vorg : VOrgs, who : Who, s : S,
           at : 0..MaxTime, nb : 0..MaxTime, until : 0..MaxTime, key : Keys \cup {"none"}]
@@ -108,6 +122,9 @@ TypeOK ==
     /\ vcp \in 0..MaxTime
     /\ vlogd \subseteq VKeys
     /\ drev \subseteq 1..MaxGrants
+    /\ dtaken \subseteq 1..MaxGrants
+    /\ mtaken \subseteq 1..MaxGrants
+    /\ mbup \in BOOLEAN
     /\ \A x \in sess : x.k \in Keys /\ x.s \in S /\ x.g \in Grant /\ x.st \in {"new", "flow"}
 
 Init ==
@@ -122,6 +139,9 @@ Init ==
     /\ vcp = 0
     /\ vlogd = {}
     /\ drev = {}
+    /\ dtaken = {}
+    /\ mtaken = {}
+    /\ mbup \in BOOLEAN
     /\ sess = {}
     /\ recs = {}
     /\ flowed = {}
@@ -169,7 +189,7 @@ Sign(c) ==
     /\ now + c.dnb + c.d <= MaxTime
     /\ grants' = grants \cup {[id |-> Cardinality(grants) + 1, by |-> c.by, vorg |-> c.vorg, who |-> c.who, s |-> c.s,
                                at |-> now, nb |-> now + c.dnb, until |-> now + c.dnb + c.d, key |-> c.key]}
-    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed, cuts, ends>>
+    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, sess, recs, flowed, cuts, ends>>
 
 \* The customer revokes a grant (nfltr access revoke): its issuer lists it;
 \* a direct grant's revoke is also signed by the root or its approver.
@@ -177,14 +197,14 @@ CRevoke(i) ==
     /\ \E g \in grants : g.id = i
     /\ crev[i] = -1
     /\ crev' = [crev EXCEPT ![i] = now]
-    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed, cuts, ends>>
+    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, sess, recs, flowed, cuts, ends>>
 
 \* The vendor removes its engineer's key (a machine-remove or
 \* person-remove in the vendor's log; its issuer lists the key).
 VRemove(k) ==
     /\ vrem[k] = -1
     /\ vrem' = [vrem EXCEPT ![k] = now]
-    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, sess, recs, flowed, cuts, ends>>
+    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, sess, recs, flowed, cuts, ends>>
 
 \* The agent writes the end records of the cut sessions cs, why.
 EndCuts(cs, why) ==
@@ -208,7 +228,7 @@ DeliverC(t, r) ==
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess
                ELSE {x \in sess : x.g.id \notin r \/ (x.g.key # "none" /\ Mutant = "direct-live-kept")}
     /\ EndCuts({c \in cuts : c.g.id \in r}, "revoked")
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, drev, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, flowed>>
 
 \* ... the vendor's CRL of time t.
 DeliverV(t, r) ==
@@ -217,17 +237,48 @@ DeliverV(t, r) ==
     /\ vcrl' = [at |-> t, rev |-> r]
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin r}
     /\ EndCuts({c \in cuts : c.k \in r}, "revoked")
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, drev, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, flowed>>
 
 \* A machine of the customer carries the root's or the approver's revoke of
 \* direct grant i to the agent (the head exchange; relays may withhold it).
-DeliverD(i) ==
-    /\ crev[i] # -1
+TakeD(i) ==
     /\ i \notin drev
     /\ drev' = drev \cup {i}
+    /\ dtaken' = dtaken \cup {i}
     /\ sess' = IF Mutant \in {"revoke-refuses-only", "direct-live-kept"} THEN sess ELSE {x \in sess : x.g.id # i}
     /\ EndCuts({c \in cuts : c.g.id = i}, "revoked")
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+DeliverD(i) ==
+    /\ crev[i] # -1
+    /\ TakeD(i)
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, mtaken, mbup, recs, flowed>>
+
+\* The direct revokes published to the approvers' revoke mailboxes:
+\* nfltr access revoke of a direct grant puts the approver's signed revoke
+\* in its mailbox (the command fails, and says so, when the relay takes
+\* none: then nothing was published).
+Published == {g.id : g \in {h \in grants : h.key # "none" /\ crev[h.id] # -1}}
+
+\* The agent reads the revoke of direct grant i from its approver's revoke
+\* mailbox, which the relay carries (mbup). It takes only a revoke signed
+\* by the grant's approver (or the root) under the root (client/orgid
+\* TakeGrantRevoke); mutant revoke-sig-unchecked: it takes a revoke the
+\* relay or another member put in the mailbox for any grant. Mutant
+\* mailbox-unread: the agent reads no revoke mailbox (the code before).
+DeliverM(i) ==
+    /\ mbup
+    /\ Mutant # "mailbox-unread"
+    /\ i \in Published \/ (Mutant = "revoke-sig-unchecked" /\ \E g \in grants : g.id = i)
+    /\ TakeD(i)
+    /\ mtaken' = mtaken \cup {i}
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, mbup, recs, flowed>>
+
+\* The agent's process restarts: its sessions end; it keeps the revokes it
+\* took (revokes.jsonl, read at start). Mutant revoke-lost-on-restart: it
+\* keeps them in memory only.
+Restart ==
+    /\ sess' = {}
+    /\ drev' = IF Mutant = "revoke-lost-on-restart" THEN {} ELSE drev
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, dtaken, mtaken, mbup, recs, flowed, cuts, ends>>
 
 \* ... the vendor's checkpoint the vendor's root or admin signed at t, with
 \* the log entries up to the head it names (the agent takes a checkpoint
@@ -239,7 +290,7 @@ DeliverVCp(t) ==
     /\ vlogd' = vlogd \cup VRemoved(t)
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin vlogd'}
     /\ EndCuts({c \in cuts : c.k \in vlogd'}, "revoked")
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, drev, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, drev, dtaken, mtaken, mbup, recs, flowed>>
 
 \* A client proves key k inside the session's TLS and presents grant g (any
 \* the relays carried) for service s (client/orgid: phase 2).
@@ -254,7 +305,7 @@ Open(k, s, g) ==
     /\ StandsAt(k, g, now, TRUE)
     /\ ~\E x \in sess : x.k = k /\ x.s = s /\ x.g = g
     /\ sess' = sess \cup {[k |-> k, s |-> s, g |-> g, st |-> "new"]}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed, cuts, ends>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, flowed, cuts, ends>>
 
 Key(x) == [k |-> x.k, s |-> x.s, g |-> x.g]
 
@@ -265,7 +316,7 @@ Flow(x) ==
     /\ recs' = IF Mutant = "flow-before-record" THEN recs ELSE recs \cup {Key(x)}
     /\ sess' = (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
     /\ flowed' = flowed \cup {Key(x)}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, cuts, ends>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, cuts, ends>>
 
 \* The write fails (a full disk, a read-only log): the session is refused,
 \* not carried unrecorded.
@@ -274,7 +325,7 @@ RecordFails(x) ==
     /\ sess' = IF Mutant = "record-fail-open" THEN (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
                ELSE sess \ {x}
     /\ flowed' = IF Mutant = "record-fail-open" THEN flowed \cup {Key(x)} ELSE flowed
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, cuts, ends>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, cuts, ends>>
 
 \* A relay cuts a carried session in transit (no close_notify reaches the
 \* agent), at any time: on a status it took before the agent (a session
@@ -293,20 +344,23 @@ RelayCut(x) ==
             /\ UNCHANGED cuts
        ELSE /\ cuts' = cuts \cup {Key(x)}
             /\ UNCHANGED ends
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, flowed>>
 
 \* (A client's own close only removes a session: every property holds of
 \* each open session alone, so it is left out.)
 
 \* Time passes; the agent's timer ends every session that no longer stands
 \* (the grant's end, a CRL or checkpoint lapsing).
+\* While the relay carries the revoke mailboxes, the agent's read takes
+\* every published revoke within the tick it was published (B).
 Tick ==
     /\ now < MaxTime
+    /\ mbup /\ Mutant # "mailbox-unread" => Published \subseteq drev
     /\ now' = now + 1
     /\ sess' = IF Mutant = "expiry-refuses-only" THEN sess
                ELSE {x \in sess : Stands(x.k, x.g, now')}
     /\ EndCuts(cuts, "closed") \* the settle bound passed: no change refused them
-    /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, recs, flowed>>
+    /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, drev, dtaken, mtaken, mbup, recs, flowed>>
 
 Next ==
     \/ \E c \in Choices : Sign(c)
@@ -315,15 +369,17 @@ Next ==
     \/ \E t \in 1..now, r \in SUBSET (1..MaxGrants) : DeliverC(t, r)
     \/ \E t \in 1..now, r \in SUBSET VKeys : DeliverV(t, r)
     \/ \E t \in 1..now : DeliverVCp(t)
-    \/ \E i \in 1..MaxGrants : DeliverD(i)
+    \/ \E i \in 1..MaxGrants : DeliverD(i) \/ DeliverM(i)
+    \/ Restart
     \/ \E k \in Keys, s \in S, g \in grants : Open(k, s, g)
     \/ \E x \in sess : Flow(x) \/ RecordFails(x) \/ RelayCut(x)
     \/ Tick
 
 Spec == Init /\ [][Next]_vars
 
-\* Fair: time passes (the safety properties assume none of this).
-LiveSpec == Spec /\ WF_vars(Tick)
+\* Fair: time passes, and the agent reads the revoke mailboxes the relay
+\* carries (the safety properties assume none of this).
+LiveSpec == Spec /\ WF_vars(Tick) /\ \A i \in 1..MaxGrants : WF_vars(DeliverM(i))
 
 ---------------------------------------------------------------------------
 \* No session outside its grant's window.
@@ -354,6 +410,17 @@ CRevokeCrlBound == \A x \in sess : crev[x.g.id] # -1 /\ chonest => now < crev[x.
 DirectRevokeBound == \A x \in sess : x.g.key # "none" /\ crev[x.g.id] # -1 /\ chonest => now < crev[x.g.id] + CrlLife
 \* No session of a direct grant is admitted at or after its end.
 DirectExpiredNone == \A x \in sess : x.g.key # "none" => now < x.g.until
+\* With the issuer off or hostile (its CRL omits the revoke), a direct
+\* grant's revoke, once published to its approver's mailbox, leaves no
+\* session of it past the tick it was published in while the relay
+\* carries the mailbox (bound B).
+MailRevokeBound == \A x \in sess : x.g.key # "none" /\ crev[x.g.id] # -1 /\ mbup => now <= crev[x.g.id]
+\* A direct revoke the agent took refuses its grant for good: no session
+\* of it after the agent restarts.
+RevokeKept == \A x \in sess : x.g.id \notin dtaken
+\* The agent takes a direct revoke only when the customer revoked the
+\* grant (its approver's or the root's signature).
+RevokeSigned == \A i \in dtaken : crev[i] # -1
 CRevokeBound == \A x \in sess : crev[x.g.id] # -1 => now < crev[x.g.id] + MaxLife
 
 \* Seconds when delivered: no open session is one that a revocation,
@@ -389,6 +456,8 @@ WitnessCutClosed == ~\E e \in ends : e.why = "closed"
 WitnessRefusedRecord == ~\E x \in sess : x.st = "new" /\ now > 0
 WitnessDirect == ~\E f \in flowed : f.g.key # "none"
 WitnessDirectCut == ~\E f \in flowed : f.g.id \in drev /\ f.g.id \notin ccrl.rev
+WitnessMailboxCut == ~(mbup /\ ~chonest /\ \E f \in flowed : f.g.id \in mtaken /\ f.g.id \notin ccrl.rev /\ now > crev[f.g.id])
+WitnessRestartKept == ~\E f \in flowed : f.g.id \in dtaken /\ sess = {} /\ now > crev[f.g.id]
 
 \* The model's organisations: v (the vendor) and x (another); e1 is p1 of
 \* v, e2 is p2 of v in group g1, x1 is p1 of x in g1, mv a key the vendor's
