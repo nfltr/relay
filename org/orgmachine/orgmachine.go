@@ -645,7 +645,7 @@ func (m *Machine) InstallHosted(certDER []byte, sd orghosted.SignedDelegation, k
 	if err != nil {
 		return err
 	}
-	if pub, ok := leaf.PublicKey.(ed25519.PublicKey); !ok || !pub.Equal(key.Public()) {
+	if pub, ok := leaf.PublicKey.(ed25519.PublicKey); !ok || !pub.Equal(key.Public()) { // the relay answered another key: refused as Checked does
 		return ErrNotForKey
 	}
 	if _, err := m.ver.TakeDelegation(sd); err != nil {
