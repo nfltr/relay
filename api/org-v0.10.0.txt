@@ -1,5 +1,6 @@
 Incompatible changes:
 - ./orgpki.(*Issuer).Rotate: changed from func(*crypto/x509.Certificate, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error to func(*crypto/x509.Certificate, string, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error
+- ./orgpki.CrossSign: changed from func(*crypto/x509.Certificate, crypto/ed25519.PrivateKey, crypto.PublicKey, string, time.Time, ...RootOption) (*crypto/x509.Certificate, error) to func(*crypto/x509.Certificate, crypto/ed25519.PrivateKey, crypto.PublicKey, *crypto/x509.Certificate, time.Time, ...RootOption) (*crypto/x509.Certificate, error)
 Compatible changes:
 - ./orgpki.(*Issuer).HostedDelegation: added
 - ./orgpki.(*Issuer).SetHosted: added
