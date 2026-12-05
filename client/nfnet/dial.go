@@ -41,6 +41,8 @@ type Dialer struct {
 	direct  map[string]*agent.DirectClient // by QAD relay: "" the organisation's, else an nf1 address's relay
 	nf1Muxs map[*dataplane.Mux]struct{}    // each nf1 session's own data connection
 
+	nf1Serving func(*dataplane.Mux) // set by a test: runs once nf1OpenOn serves a data connection, before its open
+
 	rmu        sync.Mutex
 	relayConns map[*net.TCPConn]struct{}    // dialRelay's, for relayChanged (netchange.go)
 	hostAddrs  func() ([]netip.Addr, error) // this host's addresses (a test's stand-in)

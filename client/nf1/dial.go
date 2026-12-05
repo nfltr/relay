@@ -37,6 +37,10 @@ type Options struct {
 	// it serves datagrams: ErrKind otherwise); the session's bytes are then
 	// an association's (client/dgram).
 	Datagram bool
+
+	// serving, set by a test, runs once Dial serves a data connection,
+	// before the session's open on it.
+	serving func(*dataplane.Mux)
 }
 
 // window is a client data connection's window (one session).
@@ -71,35 +75,20 @@ func Dial(ctx context.Context, addr capaddr.Address, opt Options) (net.Conn, err
 	if dial == nil {
 		dial = dialRelay
 	}
-	tc, err := dial(ctx, addr.Relay)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	s, mux, err := open(ctx, addr, dial, opt.serving)
+	if errors.Is(err, link.ErrGoAway) {
+		// The relay drains for a restart: open once more on a new data
+		// connection to the same address, which the new process takes.
+		s, mux, err = open(ctx, addr, dial, opt.serving)
 	}
-	done := bound(ctx, tc)
-	mux, _, err := dataplane.Upgrade(ctx, tc, addr.Relay, "", window)
-	done()
 	if err != nil {
-		_ = tc.Close()
-		var nu *dataplane.NoUpgradeError
-		switch {
-		case errors.As(err, &nu) && nu.Status == http.StatusUnauthorized:
-			return nil, ErrNotServed // a relay that serves no nf1 addresses
-		case errors.As(err, &nu) && nu.Status == http.StatusTooManyRequests:
-			return nil, fmt.Errorf("%w: too many connections from this address", ErrRefused)
-		}
-		return nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
-	}
-	go func() { _ = mux.Serve(nil) }()
-	s, err := mux.Open(&pb.TCPData{Nf1Rid: addr.RID[:], E2Ee: true, Answer: true})
-	if err != nil {
-		_ = mux.Close()
-		return nil, answerErr(err)
+		return nil, err
 	}
 	// The ClientHello goes with the open; the answers are taken before TLS
 	// reads (AnswerConn).
 	ac := EarlyAnswer(s, addr, opt.Datagram, func() error { return answerErr(s.Answered(ctx)) })
 	w, bind := tlsend.Wrap(ac)
-	done = bound(ctx, w)
+	done := bound(ctx, w)
 	c, err := ClientTLS(ctx, w, addr)
 	done()
 	if err != nil && ac.Err() != nil {
@@ -116,6 +105,38 @@ func Dial(ctx context.Context, addr capaddr.Address, opt Options) (net.Conn, err
 	return &conn{Conn: bind(c), mux: mux}, nil
 }
 
+// open opens a session to addr on a data connection of its own.
+func open(ctx context.Context, addr capaddr.Address, dial func(context.Context, string) (net.Conn, error), serving func(*dataplane.Mux)) (*dataplane.Session, *dataplane.Mux, error) {
+	tc, err := dial(ctx, addr.Relay)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	done := bound(ctx, tc)
+	mux, _, err := dataplane.Upgrade(ctx, tc, addr.Relay, "", window)
+	done()
+	if err != nil {
+		_ = tc.Close()
+		var nu *dataplane.NoUpgradeError
+		switch {
+		case errors.As(err, &nu) && nu.Status == http.StatusUnauthorized:
+			return nil, nil, ErrNotServed // a relay that serves no nf1 addresses
+		case errors.As(err, &nu) && nu.Status == http.StatusTooManyRequests:
+			return nil, nil, fmt.Errorf("%w: too many connections from this address", ErrRefused)
+		}
+		return nil, nil, fmt.Errorf("%w: %v", ErrUnreachable, err)
+	}
+	go func() { _ = mux.Serve(nil) }()
+	if serving != nil {
+		serving(mux)
+	}
+	s, err := mux.Open(&pb.TCPData{Nf1Rid: addr.RID[:], E2Ee: true, Answer: true})
+	if err != nil {
+		_ = mux.Close()
+		return nil, nil, answerErr(err)
+	}
+	return s, mux, nil
+}
+
 // answerErr is the relay's answer to the open as Dial's error.
 func answerErr(err error) error {
 	if err == nil {
@@ -128,8 +149,8 @@ func answerErr(err error) error {
 		reason, ok = dataplane.AbortReason(a)
 	}
 	switch {
-	case !ok:
-		return fmt.Errorf("%w: %v", ErrUnreachable, err)
+	case !ok: // link.ErrGoAway stays in the chain: Dial redials on it
+		return fmt.Errorf("%w: %w", ErrUnreachable, err)
 	case reason == relayv1.ErrorReason_ERROR_REASON_AGENT_OFFLINE, reason == relayv1.ErrorReason_ERROR_REASON_AGENT_NOT_FOUND, reason == relayv1.ErrorReason_ERROR_REASON_UNKNOWN_SERVICE:
 		return fmt.Errorf("%w (%s)", ErrNotServed, a.Msg)
 	case reason == relayv1.ErrorReason_ERROR_REASON_BALANCE_EXHAUSTED:
