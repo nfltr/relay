@@ -45,7 +45,7 @@ witnesses reached; every action taken.
 |---|---|
 | the IdP echoes the authorization request's nonce in the ID token | OpenID Connect Core 1.0 §3.1.2.1, §3.1.3.7 |
 | `sub` is unique and never reassigned within an issuer; `email` is not | OpenID Connect Core 1.0 §5.7 (claim stability) |
-| `email_verified` is the upstream's assertion; nfltr.xyz copies Google's `verified_email` | Google OAuth 2.0 userinfo; relay-server services/accounts |
+| `email_verified` is the upstream's assertion; nfltr.xyz copies Google's `verified_email` | Google OAuth 2.0 userinfo (verified_email), copied by nfltr.xyz's accounts service |
 | an authorization code is bound to the device that started the request | RFC 7636 (PKCE), RFC 8252 §8.1 |
 | the root verifies tokens against the pinned key, so a relay that swaps the IdP's keys forges nothing | RFC 7517 (JWK), RFC 7638 (thumbprint) |
 | the issuer's clock decides `exp` and an invite's 7 days | org/orgenrol (the issuer's `now`) |
