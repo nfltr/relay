@@ -201,7 +201,16 @@ func (m *Machine) Reload(now time.Time) (changed bool, err error) {
 	if err != nil {
 		return false, err
 	}
+	revokes, err := os.ReadFile(filepath.Join(m.dir, orgid.RevokesFile)) // #nosec G304 -- a file of the machine's own directory
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return false, err
+	}
 	m.mu.Lock()
+	// The direct revokes this machine (or another process of it) took:
+	// kept across a restart (CrossGrant.tla RevokeKept).
+	for _, l := range bytes.Split(revokes, []byte("\n")) {
+		_ = m.ver.TakeGrantRevoke(l) // a line not a revoke, or one held, is skipped
+	}
 	// The member log: refused, the verifier admits no one (orgid.TakeLog).
 	newLog, logErr := orgid.TakeLogFile(m.ver, logFile, m.logFile)
 	m.logFile = logFile
@@ -975,6 +984,20 @@ func (m *Machine) TakeVendorCRL(vorg string, crl, issuerDER []byte, now time.Tim
 	m.signal()
 	m.mu.Unlock()
 	return nil
+}
+
+// TakeRevokes takes revokes of direct grants (orggossip.RevokeTaker: a
+// peer's head exchange; orgenrol's follow of an approver's revoke
+// mailbox), keeps the new ones in orgid.RevokesFile and signals Changed,
+// so the held sessions are checked again.
+func (m *Machine) TakeRevokes(revokes [][]byte) (changed bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if !orgid.KeepRevokes(m.dir, m.ver, revokes) {
+		return false
+	}
+	m.signal()
+	return true
 }
 
 func (m *Machine) TakeGossip(lines [][]byte, issuers, checkpoint []byte) (bool, error) {

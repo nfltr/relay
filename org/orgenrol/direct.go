@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/nfltr/relay/client/mailboxclient"
+	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/org/orgpki"
 )
 
@@ -92,4 +93,25 @@ func CrossDirect(ctx context.Context, mb Mailbox, orgID, vendorID, id string) (i
 		grants = append(grants, a.Direct)
 	}
 	return issuer, grants, nil
+}
+
+// RevokeTTL is how long the relay keeps an approver's revokes
+// (PublishRevokes): its longest (a message lives at most 7 days there),
+// past the end of every cross-organisation grant (orgid MaxLife); each
+// new revoke publishes them all again.
+const RevokeTTL = 7 * 24 * time.Hour
+
+// PublishRevokes puts rm, the revokes key (this machine's organisation
+// key) signed, in orgid.RevokeMailbox(orgID, key), a broadcast this
+// machine holds, replacing the ones it put there before: every serving
+// machine holding a grant key signed reads it and ends that grant's
+// sessions with no issuer running (orgid followRevokes).
+func PublishRevokes(ctx context.Context, mb Mailbox, orgID, key string, rm orgid.RevokeMessage) error {
+	data, err := json.Marshal(rm)
+	if err != nil {
+		return err
+	}
+	_, err = declared(mb, mailboxclient.ShareHolder).Append(ctx, orgid.RevokeMailbox(orgID, key), data,
+		mailboxclient.AppendOptions{ReplaceKey: "current", ContentType: "application/json", TTL: RevokeTTL})
+	return err
 }
