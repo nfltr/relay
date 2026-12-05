@@ -607,9 +607,10 @@ func (i *Issuer) traceCut(now time.Time) {
 }
 
 // grantSerials are the serials of revoked grants not ended at now, for
-// the CRL (Grant.tla RevokeBound). Callers hold mu.
-func (i *Issuer) grantSerials(now time.Time) []string {
-	var sns []string
+// the CRL (Grant.tla RevokeBound); direct maps those of direct grants to
+// their request (the trace's direct). Callers hold mu.
+func (i *Issuer) grantSerials(now time.Time) (sns []string, direct map[string]string) {
+	direct = map[string]string{}
 	for sn, g := range i.grants.issued {
 		if g.revoked && now.Before(g.Until) {
 			sns = append(sns, sn)
@@ -617,11 +618,13 @@ func (i *Issuer) grantSerials(now time.Time) []string {
 	}
 	for id, r := range i.grants.reqs { // direct grants (spec/proverif/approvedirect.pv): the hosted list is their revocations' fallback
 		if r.revoked && now.Before(r.directEnd()) {
-			sns = append(sns, hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes()))
+			sn := hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes())
+			sns = append(sns, sn)
+			direct[sn] = id
 		}
 	}
 	slices.Sort(sns)
-	return sns
+	return sns, direct
 }
 
 // StatusGrantRequest is an open request, for its approvers (nfltr access

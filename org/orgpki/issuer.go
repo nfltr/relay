@@ -1018,7 +1018,7 @@ func (i *Issuer) CRL(now time.Time) ([]byte, error) {
 			listed = append(listed, x509.RevocationListEntry{SerialNumber: new(big.Int).SetBytes(b), RevocationTime: now})
 		}
 	}
-	grantSNs := i.grantSerials(now)                                       // Grant.tla Publish: every revoked grant until it ends (RevokeBound)
+	grantSNs, direct := i.grantSerials(now)                               // Grant.tla Publish: every revoked grant until it ends (RevokeBound)
 	for _, sn := range append(i.carriedSerials(seen, now), grantSNs...) { // OrgMove.tla Revive (mutant merge-skipped)
 		b, _ := hex.DecodeString(sn)
 		listed = append(listed, x509.RevocationListEntry{SerialNumber: new(big.Int).SetBytes(b), RevocationTime: now})
@@ -1041,7 +1041,13 @@ func (i *Issuer) CRL(now time.Time) ([]byte, error) {
 	}
 	// Enrol.tla's CRL is its machines' certificates; a revoked grant's serial is Grant.tla's (grantLine).
 	traceLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "rev": slices.DeleteFunc(slices.Clone(rev), func(sn string) bool { return slices.Contains(grantSNs, sn) })})
-	grantLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "rev": append([]string{}, grantSNs...)})
+	directIDs := []string{} // a direct grant's serial is no grant the issuer signed: the trace names its request
+	for _, id := range direct {
+		directIDs = append(directIDs, id)
+	}
+	slices.Sort(directIDs)
+	grantLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "next": next.Unix(), "t": now.Unix(), "direct": directIDs,
+		"rev": slices.DeleteFunc(append([]string{}, grantSNs...), func(sn string) bool { _, d := direct[sn]; return d })})
 	groupLine(map[string]any{"ev": "crl", "o": i.orgID, "num": number, "t": now.Unix(), "rev": rev})
 	return der, nil
 }
