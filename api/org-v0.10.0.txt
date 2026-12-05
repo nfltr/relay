@@ -33,4 +33,3 @@ Compatible changes:
 - ./orgmachine.(*Machine).TakeRevokes: added
 - ./orgmachine.(*Machine).TakeStamp: added
 - ./orgmachine.DelegationFile: added
-- ./orgpki.ClockSkew: added
