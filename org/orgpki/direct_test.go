@@ -102,3 +102,29 @@ func lists(der []byte, sn *big.Int) bool {
 	}
 	return false
 }
+
+// nfltr access revoke GRANT names the serial the issuer printed for an
+// approval it also carried; the requester's own carrier of the direct
+// grant has another serial (DirectSerial). A revoke of that serial lists
+// the direct grant too (spec/crossgrant mutant revoke-undelivered: the
+// CRL listed only the carrier, and the vendor's direct grant ran on).
+func TestDirectGrantRevokedBySerialOnTheList(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	r := o.ask(t, "req-00000001", time.Hour, at)
+	ans, err := o.act(t, &o.alice, GrantAct{Act: GrantApprove, ID: r.ID, Digest: r.Digest}, at)
+	if err != nil || ans.Serial == "" {
+		t.Fatalf("alice's approval through the issuer: %v %+v", err, ans)
+	}
+	soon := at.Add(time.Minute)
+	if _, err := o.act(t, &o.alice, GrantAct{Act: GrantRevoke, ID: ans.Serial}, soon); err != nil {
+		t.Fatalf("alice's revoke of grant %s: %v", ans.Serial, err)
+	}
+	der, err := o.iss.CRL(soon)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !lists(der, orgid.DirectSerial(o.iss.OrgID(), r.ID)) {
+		t.Fatal("a revoke of the grant's serial does not list the direct grant of its request")
+	}
+}

@@ -173,6 +173,9 @@ func (g *grants) apply(e Entry) error {
 			}
 		} else if r := g.issued[ge.Serial]; r != nil {
 			r.revoked = true
+			if q := g.reqs[r.ID]; q != nil { // its request's direct grant too: the requester's carrier has its own serial (spec/crossgrant revoke-undelivered)
+				q.revoked = true
+			}
 		}
 	}
 	return nil
