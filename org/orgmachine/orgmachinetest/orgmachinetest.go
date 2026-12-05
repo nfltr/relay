@@ -102,7 +102,7 @@ func (o *Org) Rotate(t testing.TB, now time.Time) *x509.Certificate {
 	check(t, err)
 	_, ik, err := ed25519.GenerateKey(rand.Reader)
 	check(t, err)
-	check(t, o.Issuer.Rotate(cross, "test-2", nk, ik, Groups, now))
+	check(t, o.Issuer.Rotate(cross, "test-2", "", nk, ik, Groups, now))
 	o.root, o.rootKey = cross, nk
 	r, err := orglog.EncodeKey(nk.Public())
 	check(t, err)

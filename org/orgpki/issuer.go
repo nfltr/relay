@@ -169,7 +169,7 @@ func (i *Issuer) SetMovePolicy(p MovePolicy) {
 }
 
 // The kinds of root primary. An organisation has one, recorded in its init
-// line and kept by every rotation.
+// line; a rotation keeps it or names another in its rotate line.
 const (
 	RootSecureEnclave = "secure-enclave" // the owner's Mac, Touch ID per signature
 	RootFile          = "file"           // a passphrase-encrypted file, the passphrase per signature
@@ -254,6 +254,9 @@ func (i *Issuer) apply(e Entry) error {
 	case ActRotated:
 		root, err := x509.ParseCertificate(e.Cert)
 		i.root, i.rootLabel, i.cert = root, e.KeyLabel, nil
+		if e.RootKind != "" { // a rotation before kinds could change names none: the kind kept
+			i.rootKind = e.RootKind
+		}
 		return err
 	case ActIssuer:
 		c, err := x509.ParseCertificate(e.Cert)
@@ -1089,10 +1092,15 @@ func (i *Issuer) RenewIssuer(root crypto.Signer, groups []string, now time.Time)
 // did not sign is refused, never signed again (the relay server
 // spec/GroupMirror.tla Rotate, ResignOnlySigned, RulesUnderRoot; lane
 // ROTATERULES). The old root's key is not needed: its signature is
-// checked against its certificate.
-func (i *Issuer) Rotate(cross *x509.Certificate, label string, newRoot crypto.Signer, newKey ed25519.PrivateKey, groups []string, now time.Time) error {
+// checked against its certificate. kind is the new root's kind
+// (RootSecureEnclave or RootFile; "" keeps the current one): an Enclave
+// root whose Mac is lost rotates onto a file root elsewhere.
+func (i *Issuer) Rotate(cross *x509.Certificate, label, kind string, newRoot crypto.Signer, newKey ed25519.PrivateKey, groups []string, now time.Time) error {
 	i.mu.Lock()
 	defer i.mu.Unlock()
+	if kind != "" && kind != RootSecureEnclave && kind != RootFile {
+		return fmt.Errorf("%w: root kind %q: %s or %s", ErrRefused, kind, RootSecureEnclave, RootFile)
+	}
 	if err := checkRotation(cross, i.recovery, i.root); err != nil {
 		return err
 	}
@@ -1104,7 +1112,7 @@ func (i *Issuer) Rotate(cross *x509.Certificate, label string, newRoot crypto.Si
 	if err != nil {
 		return err
 	}
-	if err := i.commit(Entry{Time: now, Act: ActRotated, Cert: cross.Raw, KeyLabel: label}); err != nil {
+	if err := i.commit(Entry{Time: now, Act: ActRotated, Cert: cross.Raw, KeyLabel: label, RootKind: kind}); err != nil {
 		return err
 	}
 	// Before the new issuer: no status of it carries the old root's rules.

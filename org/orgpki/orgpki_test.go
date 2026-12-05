@@ -643,12 +643,12 @@ func TestRotationOnlyByRecoveryKey(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused(t, "a rotation signed by the old primary (verifier)", o.ver.TakeRotation(primSigned))
-	refused(t, "a rotation signed by the old primary (issuer)", o.iss.Rotate(parse(t, primSigned), "org-2", evilKey, newKey(t), o.groups, at))
+	refused(t, "a rotation signed by the old primary (issuer)", o.iss.Rotate(parse(t, primSigned), "org-2", "", evilKey, newKey(t), o.groups, at))
 
 	// The owner's rotation, by the recovery key.
 	oldIssuer := o.iss.Cert()
 	cross, nk := rotate(t, o, at, o.rec, o.iss.Recovery())
-	if err := o.iss.Rotate(cross, "org-2", nk, newKey(t), o.groups, at); err != nil {
+	if err := o.iss.Rotate(cross, "org-2", "", nk, newKey(t), o.groups, at); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.ver.TakeRotation(cross.Raw); err != nil {
@@ -658,7 +658,7 @@ func TestRotationOnlyByRecoveryKey(t *testing.T) {
 	// A second rotation, then the relay replays the first.
 	at2 := at.Add(time.Hour)
 	cross2, nk2r := rotate(t, o, at2, o.rec, o.iss.Recovery())
-	if err := o.iss.Rotate(cross2, "org-3", nk2r, newKey(t), o.groups, at2); err != nil {
+	if err := o.iss.Rotate(cross2, "org-3", "", nk2r, newKey(t), o.groups, at2); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.ver.TakeRotation(cross2.Raw); err != nil {
@@ -727,4 +727,41 @@ func TestAuditLogChain(t *testing.T) {
 	}
 	_, err = i2.MakeToken("web-1", []string{"web"}, "", time.Hour, t0)
 	refused(t, "a token for web-1 after reopening", err)
+}
+
+// A rotation may move the root to another kind (an Enclave root whose Mac
+// is lost, onto a file root elsewhere): the rotate line records it, so the
+// issuer and a reopened one name the new kind; "" keeps the kind, and an
+// unknown kind is refused before anything is written.
+func TestRotateChangesTheRootKind(t *testing.T) {
+	o := newOrg(t)
+	at := t0.Add(time.Hour)
+	cross, nk := rotate(t, o, at, o.rec, o.iss.Recovery())
+	n := len(o.lines)
+	refused(t, "an unknown root kind", o.iss.Rotate(cross, "org-2", "hsm", nk, newKey(t), o.groups, at))
+	if len(o.lines) != n {
+		t.Fatalf("a refused rotation wrote %d lines", len(o.lines)-n)
+	}
+	if err := o.iss.Rotate(cross, "org-2", "", nk, newKey(t), o.groups, at); err != nil {
+		t.Fatal(err)
+	}
+	if k := o.iss.RootKind(); k != RootSecureEnclave {
+		t.Fatalf("a rotation with no kind: %q, want the kind kept", k)
+	}
+	at2 := at.Add(time.Hour)
+	cross2, nk2 := rotate(t, o, at2, o.rec, o.iss.Recovery())
+	ik := newKey(t)
+	if err := o.iss.Rotate(cross2, "org-3", RootFile, nk2, ik, o.groups, at2); err != nil {
+		t.Fatal(err)
+	}
+	if k := o.iss.RootKind(); k != RootFile {
+		t.Fatalf("after a rotation onto a file root: %q", k)
+	}
+	i2, err := Open(o.lines, ik, o.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if k := i2.RootKind(); k != RootFile {
+		t.Fatalf("reopened after a rotation onto a file root: %q", k)
+	}
 }
