@@ -13,6 +13,7 @@ Compatible changes:
 - ./orgid.Chain: added
 - ./orgid.CrossHeld: added
 - ./orgid.DelegationBlock: added
+- ./orgid.DelegationFile: added
 - ./orgid.Hosted: added
 - ./orgid.HostedSignerName: added
 - ./orgid.HostedVerifier: added
