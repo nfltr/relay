@@ -611,7 +611,7 @@ func TestLapsedCRLRefused(t *testing.T) {
 func rotate(t *testing.T, o *org, at time.Time, signer ed25519.PrivateKey, signerCert *x509.Certificate) (*x509.Certificate, *ecdsa.PrivateKey) {
 	t.Helper()
 	nk, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	cross, err := CrossSign(signerCert, signer, nk.Public(), o.iss.OrgID(), at)
+	cross, err := CrossSign(signerCert, signer, nk.Public(), o.iss.Root(), at)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -694,6 +694,32 @@ func TestRotationOnlyByRecoveryKey(t *testing.T) {
 
 	if _, _, err := VerifyLog(o.lines); err != nil {
 		t.Fatalf("the log after the rotation: %v", err)
+	}
+}
+
+// Two rotations in one second both take (a root's NotBefore has whole
+// seconds: CrossSign signs one after the current root's), and the first
+// replayed after the second is refused with the command that rotates.
+func TestRotationsInOneSecond(t *testing.T) {
+	o := newOrg(t)
+	at := t0.Add(time.Hour)
+	var crosses []*x509.Certificate
+	for _, label := range []string{"org-2", "org-3"} {
+		cross, nk := rotate(t, o, at, o.rec, o.iss.Recovery())
+		if err := o.iss.Rotate(cross, label, "", nk, newKey(t), o.groups, at); err != nil {
+			t.Fatalf("rotation %s in the same second (issuer): %v", label, err)
+		}
+		if err := o.ver.TakeRotation(cross.Raw); err != nil {
+			t.Fatalf("rotation %s in the same second (verifier): %v", label, err)
+		}
+		crosses = append(crosses, cross)
+	}
+	err := o.ver.TakeRotation(crosses[0].Raw)
+	if err == nil || !strings.Contains(err.Error(), "run nfltr org rotate again") {
+		t.Fatalf("the first rotation replayed: %v, want a refusal naming nfltr org rotate", err)
+	}
+	if _, _, err := VerifyLog(o.lines); err != nil {
+		t.Fatalf("the log after two rotations in one second: %v", err)
 	}
 }
 

@@ -58,13 +58,13 @@ func TestNewRootShortName(t *testing.T) {
 	if r, err := NewRoot(o.root, id, t0); err != nil || names(r) != nil {
 		t.Errorf("NewRoot without WithShortName: names %q, err %v", names(r), err)
 	}
-	if c, err := CrossSign(o.iss.Recovery(), o.rec, newKey(t).Public(), id, t0); err != nil || names(c) != nil {
+	if c, err := CrossSign(o.iss.Recovery(), o.rec, newKey(t).Public(), o.rootCrt, t0); err != nil || names(c) != nil {
 		t.Errorf("CrossSign without WithShortName: names %q, err %v", names(c), err)
 	}
 	if _, err := NewRoot(o.root, id, t0, WithShortName("o-acme")); err == nil {
 		t.Error("NewRoot took the short name o-acme")
 	}
-	if _, err := CrossSign(o.iss.Recovery(), o.rec, o.root.Public(), id, t0, WithShortName("Acme")); err == nil {
+	if _, err := CrossSign(o.iss.Recovery(), o.rec, o.root.Public(), o.rootCrt, t0, WithShortName("Acme")); err == nil {
 		t.Error("CrossSign took the short name Acme")
 	}
 }
@@ -74,7 +74,7 @@ func TestCrossSignKeepsShortName(t *testing.T) {
 	o := newOrg(t)
 	at := t0.Add(time.Hour)
 	nk := newKey(t)
-	cross, err := CrossSign(o.iss.Recovery(), o.rec, nk.Public(), o.iss.OrgID(), at, WithShortName("acme"))
+	cross, err := CrossSign(o.iss.Recovery(), o.rec, nk.Public(), o.iss.Root(), at, WithShortName("acme"))
 	if err != nil {
 		t.Fatal(err)
 	}
