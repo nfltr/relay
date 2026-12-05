@@ -116,7 +116,7 @@ func crossEntry(a GrantAct, r GrantRequest, name, person string) (*GrantEntry, e
 
 // CrossAskOf is the open request of organisation orgID that r, a signed
 // ask of another organisation's machine, is, as the issuer would list it
-// (crossAsk): read where no issuer took it yet (orgenrol CrossRequests,
+// (the issuer's own check of an ask): read where no issuer took it yet (orgenrol CrossRequests,
 // the issuer off). The signer's certificate and signature, the act's
 // organisation and end, and the vendor's organisation id are checked as
 // the issuer checks them; the rest is the approver's and the serving
