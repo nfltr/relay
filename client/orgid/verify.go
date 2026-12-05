@@ -92,6 +92,10 @@ type Verifier struct {
 	// approver signed names, until each one's latest end: only these are
 	// taken from a client's head exchange (TakeVendor).
 	wanted map[string]time.Time
+	// approvers: the keys whose direct grants this machine checked, until
+	// each one's latest end: their revoke mailboxes are followed
+	// (HeldApprovers, followRevokes).
+	approvers map[string]time.Time
 	// foreign: v is another organisation's, as a vendor's machine holds
 	// its customer's (Foreign): it holds no member log.
 	foreign bool

@@ -175,3 +175,6 @@ xdirect-approver-key-dropped | crossgrant.go | 	return person, key, nil | 	retur
 xdirect-crl-ignored | direct.go | 	case crl.revoked[DirectSerial(v.orgID, a.ID).String()]: // the hosted list | 	case false: | TestCrossDirectListed
 xheld-no-direct | crossdial.go | 	for _, a := range m.crossDirect(cert, now) { // the customer's approvers' direct grants (directGrantFor) | 	for _, a := range m.crossDirect(cert, now)[:0] { | TestCrossHeldListsDirectGrants
 xapprover-admin | direct.go | 	return v.checkApprover(cert, where, service, who, false) | 	return v.checkApprover(cert, where, service, who, true) | TestCrossApproverIsNamed
+mailbox-unread | direct.go | 					m.TakeRevokes(revokes) |  | TestDirectRevokeReachesThroughTheApproversMailbox
+mailbox-unfollowed | follow.go | 	wg.Go(func() { followRevokes(ctx, mb, m, every, now, logger) }) |  | TestFollowReadsTheApproversRevokeMailbox
+approvers-unheld | direct.go | 		v.approvers[key] = a.Until |  | TestDirectRevokeReachesThroughTheApproversMailbox

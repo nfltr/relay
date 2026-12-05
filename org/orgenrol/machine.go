@@ -481,6 +481,7 @@ func (k Keeper) Run(ctx context.Context) {
 func (k Keeper) follow(ctx context.Context, follows *sync.WaitGroup, m *orgmachine.Machine, org string) {
 	follows.Go(func() { followCRL(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() { followVendors(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
+	follows.Go(func() { followRevokes(ctx, k.Mailbox, m, k.FollowEvery, k.Now, k.Logger) })
 	follows.Go(func() {
 		shipAudit(ctx, k.Mailbox, m, k.AnswerWait, cmp.Or(k.shipEvery, orgaudit.ShipEvery), k.Now, k.Logger)
 	}) // auditship.go
@@ -711,4 +712,49 @@ func JoinSignIn(ctx context.Context, mb Mailbox, dir string, pins Pins, orgID, r
 		return nil, err
 	}
 	return x509.ParseCertificate(a.Cert)
+}
+
+// followRevokes follows the revoke mailbox (orgid.RevokeMailbox) of each
+// approver key whose direct grant this machine checked
+// (orgid.Verifier.HeldApprovers), from the first session that brought one
+// until ctx ends, and takes every revoke there (TakeRevokes): an
+// approver's nfltr access revoke ends the grant's sessions here at the
+// push, or at the next fresh read (every), with the issuer off
+// (CrossGrant.tla DeliverM, MailRevokeBound). As relay client orgid's
+// followRevokes, for the machine nfltr up serves with.
+func followRevokes(ctx context.Context, mb Mailbox, m *orgmachine.Machine, every time.Duration, now func() time.Time, logger *slog.Logger) {
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	followed := map[string]bool{}
+	t := time.NewTicker(min(every, 10*time.Second))
+	defer t.Stop()
+	for {
+		changed := m.Changed()
+		for _, key := range m.Verifier().HeldApprovers(now()) {
+			if followed[key] {
+				continue
+			}
+			followed[key] = true
+			wg.Go(func() {
+				follow(ctx, mb, orgid.RevokeMailbox(m.OrgID(), key), every, func(p []byte) error {
+					var rm orgid.RevokeMessage
+					if err := json.Unmarshal(p, &rm); err != nil {
+						return err
+					}
+					revokes := make([][]byte, len(rm.Revokes))
+					for i, r := range rm.Revokes {
+						revokes[i] = r
+					}
+					m.TakeRevokes(revokes)
+					return nil
+				}, nil, logger)
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-t.C:
+		}
+	}
 }

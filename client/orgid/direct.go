@@ -18,6 +18,7 @@ package orgid
 
 import (
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/sha256"
@@ -26,14 +27,18 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"maps"
 	"math/big"
 	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/nfltr/relay/client/mailboxclient"
 	"github.com/nfltr/relay/client/orglog"
 )
 
@@ -129,24 +134,35 @@ func (v *Verifier) takeGrantRevoke(raw []byte) (added bool, err error) {
 func (m *Identity) TakeRevokes(revokes [][]byte) (changed bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if !KeepRevokes(m.dir, m.ver, revokes) {
+		return false
+	}
+	m.signal()
+	return true
+}
+
+// KeepRevokes takes revokes into v (TakeGrantRevoke) and appends the new
+// ones to dir's RevokesFile, which a restart reads again
+// (CrossGrant.tla RevokeKept); changed: one was new. The caller holds
+// its machine's lock and signals the change.
+func KeepRevokes(dir string, v *Verifier, revokes [][]byte) (changed bool) {
 	var add []byte
 	for _, r := range revokes {
 		var line bytes.Buffer
 		if json.Compact(&line, r) != nil {
 			continue
 		}
-		if ok, _ := m.ver.takeGrantRevoke(line.Bytes()); ok {
+		if ok, _ := v.takeGrantRevoke(line.Bytes()); ok {
 			add = append(append(add, line.Bytes()...), '\n')
 		}
 	}
 	if add == nil {
 		return false
 	}
-	if f, err := os.OpenFile(filepath.Join(m.dir, RevokesFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil { // #nosec G304 -- a file of the machine's own directory
+	if f, err := os.OpenFile(filepath.Join(dir, RevokesFile), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil { // #nosec G304 -- a file of the machine's own directory
 		_, _ = f.Write(add)
 		_ = f.Close()
 	}
-	m.signal()
 	return true
 }
 
@@ -155,6 +171,12 @@ func (m *Identity) TakeRevokes(revokes [][]byte) (changed bool) {
 // window, the rule's cap and the revocations; next bounds the session
 // (the list's NextUpdate). Callers hold mu.
 func (v *Verifier) checkDirect(g *x509.Certificate, gr Grant, a GrantAct, key string, issuer, leaf *x509.Certificate, now time.Time) (next time.Time, why string, err error) {
+	if key != "" && a.Until.After(v.approvers[key]) {
+		if v.approvers == nil {
+			v.approvers = map[string]time.Time{}
+		}
+		v.approvers[key] = a.Until
+	}
 	lk, _ := orglog.KeyID(leaf.PublicKey)
 	capOf := v.log.State().ApproverCaps[orglog.Place{Service: a.Service, Place: a.Where}]
 	crl := v.crls[KeyFingerprint(issuer.PublicKey)]
@@ -294,4 +316,99 @@ func (v *Verifier) checkApprover(cert *x509.Certificate, where, service, who str
 		return errors.New("an approver never approves their own request")
 	}
 	return nil
+}
+
+// RevokeMailbox is the relay mailbox where the machine of approver key
+// key (orglog.KeyID) of organisation orgID publishes the revokes it
+// signed (a RevokeMessage, under one replace key): a broadcast that
+// machine holds, which every serving machine holding a direct grant that
+// key signed reads (followRevokes). It carries nothing secret and the
+// relay can forge none of it: a serving machine takes only a revoke the
+// grant's own approver (or the root) signed (TakeGrantRevoke), and
+// withheld, the revoke still comes by the issuer's CRL and machine to
+// machine (spec/crossgrant/CrossGrant.tla DeliverM).
+func RevokeMailbox(orgID, key string) string { return "org." + orgID + ".revoke." + key }
+
+// RevokeMessage is RevokeMailbox's message: every revoke its machine's
+// key signed, each a SignedAct as signed.
+type RevokeMessage struct {
+	Revokes []json.RawMessage `json:"revokes"`
+}
+
+// RevokesBy are the revokes this machine holds that key signed
+// (RevokeMailbox's message).
+func (m *Identity) RevokesBy(key string) RevokeMessage {
+	v := m.Verifier()
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out RevokeMessage
+	for _, k := range slices.Sorted(maps.Keys(v.revLines)) {
+		if strings.HasSuffix(k, " "+key) {
+			out.Revokes = append(out.Revokes, bytes.Clone(v.revLines[k]))
+		}
+	}
+	return out
+}
+
+// HeldApprovers are the approver keys whose direct grants this machine
+// checked and that end after now: the revoke mailboxes it follows.
+func (v *Verifier) HeldApprovers(now time.Time) []string {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	var out []string
+	for k, until := range v.approvers {
+		if now.Before(until) {
+			out = append(out, k)
+		}
+	}
+	slices.Sort(out)
+	return out
+}
+
+// followRevokes follows the revoke mailbox of each approver key whose
+// direct grant m checked (HeldApprovers), from the first session that
+// brought one until ctx ends, taking every revoke there (TakeRevokes:
+// each checked against its signer, kept in RevokesFile, the held sessions
+// checked again): an approver's nfltr access revoke ends the grant's
+// sessions here at the mailbox's push, or at the next fresh read (every),
+// with the issuer off (CrossGrant.tla DeliverM, MailRevokeBound).
+func followRevokes(ctx context.Context, mb Mailbox, m *Identity, every time.Duration, now func() time.Time, logger *slog.Logger) {
+	if c, ok := mb.(mailboxclient.Client); ok { // a member's read: it holds nothing (a vacant broadcast its approver's machine takes)
+		c.Share = mailboxclient.ShareMember
+		mb = c
+	}
+	var wg sync.WaitGroup
+	defer wg.Wait()
+	followed := map[string]bool{}
+	t := time.NewTicker(min(every, 10*time.Second))
+	defer t.Stop()
+	for {
+		changed := m.Changed()
+		for _, key := range m.Verifier().HeldApprovers(now()) {
+			if followed[key] {
+				continue
+			}
+			followed[key] = true
+			wg.Go(func() {
+				follow(ctx, mb, RevokeMailbox(m.OrgID(), key), every, func(p []byte) error {
+					var rm RevokeMessage
+					if err := json.Unmarshal(p, &rm); err != nil {
+						return err
+					}
+					revokes := make([][]byte, len(rm.Revokes))
+					for i, r := range rm.Revokes {
+						revokes[i] = r
+					}
+					m.TakeRevokes(revokes)
+					return nil
+				}, nil, logger)
+			})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-changed:
+		case <-t.C:
+		}
+	}
 }
