@@ -450,3 +450,51 @@ func TestGrantUntilCappedByTheCRL(t *testing.T) {
 		t.Fatalf("admitted until %s, past the CRL's next update %s", until, next)
 	}
 }
+
+// A QR's nonce works once (spec/phoneapprove IntroOnce): the issuer takes
+// the first request carrying it, refuses a second (the same requester's
+// too, and a reopened issuer's), and refuses what is no nonce; each
+// refusal names the next step.
+func TestGrantIntroOnce(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	n := "AAAAAAAAAAAAAAAAAAAAAA"
+	ask := func(id, intro string) error {
+		t.Helper()
+		_, err := o.act(t, &o.bob, GrantAct{Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 3600, Intro: intro}, at)
+		return err
+	}
+	if err := ask("req-00000001", n); err != nil {
+		t.Fatal(err)
+	}
+	var carried GrantAct
+	for _, r := range o.status(t, at).Requests {
+		var sa GrantRequest
+		if err := json.Unmarshal([]byte(r.Req), &sa); err != nil {
+			t.Fatal(err)
+		}
+		if err := json.Unmarshal(sa.Body, &carried); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if carried.Intro != n {
+		t.Errorf("the signed request the approver sees carries intro %q, want %q", carried.Intro, n)
+	}
+	if err := ask("req-00000002", n); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "used already (a QR works once): ask the approver to show a new one") {
+		t.Errorf("a second request with the nonce: %v", err)
+	}
+	if err := ask("req-00000003", "not a nonce"); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "scan the approver's QR again") {
+		t.Errorf("an intro that is no nonce: %v", err)
+	}
+	reopened, err := Open(o.lines, o.iss.key, o.sink)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.iss = reopened
+	if err := ask("req-00000004", n); !errors.Is(err, ErrRefused) {
+		t.Errorf("a reopened issuer took the nonce again: %v", err)
+	}
+	if err := ask("req-00000005", "BBBBBBBBBBBBBBBBBBBBBB"); err != nil {
+		t.Errorf("a new QR's nonce: %v", err)
+	}
+}

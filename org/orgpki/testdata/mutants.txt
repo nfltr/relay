@@ -263,3 +263,5 @@ stale-delegation-fails-open | ../../client/orgid/verify.go | 	if errors.Is(err, 
 revoke-undelivered | grant.go | 				q.revoked = true |  | TestDirectGrantRevokedBySerialOnTheList
 # A phone app approver key: the issuer takes its deny or revoke out of its scope (nfltr spec/phoneapprove ScopedOnly).
 issuer-out-of-scope | grant.go | 			if k, _ := i.mlog.log.State().ApproverKeyOf(r.Passkey.Key); !k.InScope(where, service) { // spec/phoneapprove ScopedOnly | 			if k, _ := i.mlog.log.State().ApproverKeyOf(r.Passkey.Key); !k.InScope(where, service) && false { // spec/phoneapprove ScopedOnly | TestAppKeyScoped
+intro-reused | grant.go | 		if r.Intro == n { | 		if r.Intro == n && false { | TestGrantIntroOnce
+intro-not-logged | grant.go | 		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]), Req: requestJSON(r), Intro: a.Intro}} | 		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]), Req: requestJSON(r)}} | TestGrantIntroOnce

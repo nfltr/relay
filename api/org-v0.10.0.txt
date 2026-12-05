@@ -14,6 +14,7 @@ Compatible changes:
 - ./orgpki.(*Issuer).SetHosted: added
 - ./orgpki.Answer.Direct: added
 - ./orgpki.CrossAskOf: added
+- ./orgpki.GrantEntry.Intro: added
 - ./orgpki.NewEntry: added
 - ./orgpki.RedateDelegation: added
 - ./orgpki.SignDelegation: added

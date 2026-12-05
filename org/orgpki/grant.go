@@ -101,6 +101,8 @@ type GrantEntry struct {
 	// Req: a request's own SignedAct (JSON), carried with its approval
 	// so a serving machine binds the approval to it (orgid CheckGrant).
 	Req string `json:"req,omitempty"`
+	// Intro: the QR nonce the request carries (orgid GrantAct.Intro).
+	Intro string `json:"intro,omitempty"`
 }
 
 type grantReq struct {
@@ -358,7 +360,7 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 	who := orgid.PrincipalOf(orgid.Checked{Name: name, Person: person})
 	sum := sha256.Sum256(r.Body)
 	e := Entry{Time: now, Act: ActGrantAsk, Name: name, Actor: person, Cert: r.Cert, NotAfter: now.Add(OrderLife),
-		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]), Req: requestJSON(r)}}
+		Grant: &GrantEntry{ID: a.ID, Who: who, Where: a.Where, Service: a.Service, ForS: a.ForS, Reason: a.Reason, Digest: hex.EncodeToString(sum[:]), Req: requestJSON(r), Intro: a.Intro}}
 	for_ := time.Duration(a.ForS) * time.Second
 	switch {
 	case cert == nil:
@@ -371,12 +373,30 @@ func (i *Issuer) grantAsk(a GrantAct, r GrantRequest, name, person string, cert 
 		return GrantAnswer{}, i.refuse(e, fmt.Sprintf("a grant is for more than 0 and at most %s", MaxGrantFor))
 	case len(a.Reason) > 200:
 		return GrantAnswer{}, i.refuse(e, "the reason is longer than 200 bytes")
+	case a.Intro != "" && !introRE().MatchString(a.Intro):
+		return GrantAnswer{}, i.refuse(e, "the intro is not a QR's nonce: scan the approver's QR again (nfltr access request --intro)")
+	case a.Intro != "" && i.grants.introUsed(a.Intro):
+		return GrantAnswer{}, i.refuse(e, "that QR was used already (a QR works once): ask the approver to show a new one, then scan it")
 	}
 	if err := i.commit(e); err != nil {
 		return GrantAnswer{}, err
 	}
 	grantLine(map[string]any{"ev": "req", "o": i.orgID, "id": a.ID, "who": who, "where": a.Where, "svc": a.Service, "d": a.ForS, "t": now.Unix()})
 	return GrantAnswer{Request: a.ID}, nil
+}
+
+// introRE is a QR's nonce: 16 bytes, base64url (spec/phoneapprove ShowQr).
+var introRE = sync.OnceValue(func() *regexp.Regexp { return regexp.MustCompile(`^[A-Za-z0-9_-]{22}$`) })
+
+// introUsed: a request carried nonce n already (spec/phoneapprove
+// IntroOnce: a QR works once; the approver's app checks it too).
+func (g *grants) introUsed(n string) bool {
+	for _, r := range g.reqs {
+		if r.Intro == n {
+			return true
+		}
+	}
+	return false
 }
 
 // requestJSON is r, a request, as the issuer logs it to carry it with its

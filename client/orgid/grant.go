@@ -87,6 +87,10 @@ type GrantAct struct {
 	// Key: a direct grant's requester key (orglog.KeyID), with NB its
 	// start: the requester's own key carries it, no issuer (direct.go).
 	Key string `json:"key,omitempty"`
+	// Intro: a request's nonce from the approver's QR it scanned (nfltr
+	// access request --intro): an introduction, never an identity; the
+	// approver's app takes it once, within 15 minutes of showing it.
+	Intro string `json:"intro,omitempty"`
 }
 
 // SignedAct is a GrantAct's JSON bytes signed over GrantActPrefix and them:

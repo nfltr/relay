@@ -29,6 +29,7 @@ Compatible changes:
 - ./orgid.DelegationFile: added
 - ./orgid.DirectCarrier: added
 - ./orgid.DirectSerial: added
+- ./orgid.GrantAct.Intro: added
 - ./orgid.GrantAct.Key: added
 - ./orgid.GrantRevokeAct: added
 - ./orgid.GrantsFile: added
