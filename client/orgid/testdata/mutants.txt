@@ -174,3 +174,4 @@ xdirect-revoke-ignored | direct.go | 	case v.grantRevs[a.ID][rootRevoker] || v.g
 xdirect-approver-key-dropped | crossgrant.go | 	return person, key, nil | 	return person, "", nil | TestCrossDirectRevoke
 xdirect-crl-ignored | direct.go | 	case crl.revoked[DirectSerial(v.orgID, a.ID).String()]: // the hosted list | 	case false: | TestCrossDirectListed
 xheld-no-direct | crossdial.go | 	for _, a := range m.crossDirect(cert, now) { // the customer's approvers' direct grants (directGrantFor) | 	for _, a := range m.crossDirect(cert, now)[:0] { | TestCrossHeldListsDirectGrants
+xapprover-admin | direct.go | 	return v.checkApprover(cert, where, service, who, false) | 	return v.checkApprover(cert, where, service, who, true) | TestCrossApproverIsNamed
