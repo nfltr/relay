@@ -8,6 +8,8 @@ import (
 	"errors"
 	"testing"
 	"time"
+
+	"github.com/nfltr/relay/client/orglog"
 )
 
 // A vendor's machine checks its customer's serving machine under the
@@ -109,5 +111,38 @@ func TestCrossGrantRevokedOnTheCRLIsNotPresented(t *testing.T) {
 	}
 	if held := m.CrossHeld(now); len(held) != 1 || held[0].Where != "db-1" || !held[0].Until.Equal(short.NotAfter) {
 		t.Errorf("the services held: %+v, want db-1/pg until the unrevoked grant's end", held)
+	}
+}
+
+// A direct grant of the customer's approver (TakeDirectGrant, no issuer
+// signed it) is a held service too: CrossHeld lists what CrossFor dials.
+// A member's direct grant of the machine's own organisation is not.
+func TestCrossHeldListsDirectGrants(t *testing.T) {
+	c, v := newTestOrg(t, t0), newTestOrg(t, time.Now().Add(-time.Hour))
+	dir := t.TempDir()
+	eng := v.enrolDir(t, dir, "eng-1", time.Now().Add(-time.Minute))
+	m := load(t, dir)
+	ver, err := NewVerifier(c.root, c.rec, Fingerprint(c.root), Fingerprint(c.rec))
+	check(t, err)
+	ver.Foreign()
+	check(t, m.TakeCrossOrg(c.orgID, ver, c.iss, nil))
+	key, err := orglog.KeyID(eng.PublicKey)
+	check(t, err)
+	now := time.Now()
+	until := now.Add(time.Hour).Truncate(time.Second)
+	for _, a := range []GrantAct{
+		{OrgID: c.orgID, VOrg: "vendor", Act: GrantApproveAct, ID: "r-1", Where: "machine:db-1", Service: "pg", Key: key, NB: now.Add(-time.Minute), Until: until},
+		{OrgID: v.orgID, Act: GrantApproveAct, ID: "r-2", Where: "machine:web", Service: "svc", Key: key, NB: now.Add(-time.Minute), Until: until},
+	} {
+		check(t, m.TakeDirectGrant(mustJSON(t, SignedAct{Body: mustJSON(t, a)})))
+	}
+	if got := m.CrossFor("db-1", "pg", now); got != c.orgID {
+		t.Fatalf("the direct grant for db-1/pg is held for %q, want %s", got, c.orgID)
+	}
+	if held := m.CrossHeld(now); len(held) != 1 || held[0].Org != c.orgID || held[0].Where != "db-1" || held[0].Service != "pg" || !held[0].Until.Equal(until) {
+		t.Errorf("the services held: %+v, want db-1/pg of %s until the direct grant's end", held, c.orgID)
+	}
+	if held := m.CrossHeld(until); len(held) != 0 {
+		t.Errorf("an ended direct grant is still held: %+v", held)
 	}
 }
