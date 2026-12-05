@@ -24,6 +24,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orgid"
 	"github.com/nfltr/relay/client/orglog"
 )
@@ -991,7 +992,8 @@ func (i *Issuer) revokeName(name string, now time.Time) error {
 // CRL signs the issuer's next CRL: a higher Number, NextUpdate CRLLife
 // on, every unexpired serial of every revoked name (Enrol.tla
 // revoke-current-only: a renewed machine's earlier certificate is still
-// valid until its NotAfter). Past the issuer certificate's NotAfter it is
+// valid until its NotAfter); in a hosted organisation until HorizonLife
+// past it, as a hosted renewal carries the serial on. Past the issuer certificate's NotAfter it is
 // ErrIssuerExpired: members refuse that CRL (orgid.Verifier.TakeCRL).
 func (i *Issuer) CRL(now time.Time) ([]byte, error) {
 	i.mu.Lock()
@@ -1007,7 +1009,7 @@ func (i *Issuer) CRL(now time.Time) ([]byte, error) {
 			sns = n.serials
 		}
 		for _, sn := range sns {
-			if !now.Before(i.certs[sn].notAfter) {
+			if !now.Before(i.certs[sn].notAfter) && (!i.hosted || !now.Before(i.certs[sn].notAfter.Add(orghosted.HorizonLife))) { // hosted: a renewal keeps the serial past this certificate's end, under a version ending by its horizon (the relay server's spec/HostedIssuer/HostedRemove.tla crl-drops-expired)
 				continue
 			}
 			seen[sn] = true
