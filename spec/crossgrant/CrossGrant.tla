@@ -67,9 +67,11 @@ VARIABLES
     vlogd,      \* the vendor's removals the agent holds as log entries
     sess,       \* open sessions [k, s, g, st]: st "new" (admitted), "flow" (record durable, bytes carried)
     recs,       \* durable open records [k, s, g]
-    flowed      \* history: sessions that carried a byte [k, s, g]
+    flowed,     \* history: sessions that carried a byte [k, s, g]
+    cuts,       \* sessions a relay cut in transit, their end record not yet written [k, s, g]
+    ends        \* end records written [k, s, g, why, t, cut]: why "revoked" or "closed", t the tick
 
-vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+vars == <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed, cuts, ends>>
 
 Grant == [id : 1..MaxGrants, by : Signers, vorg : VOrgs, who : Who, s : S,
           at : 0..MaxTime, nb : 0..MaxTime, until : 0..MaxTime]
@@ -100,6 +102,8 @@ Init ==
     /\ sess = {}
     /\ recs = {}
     /\ flowed = {}
+    /\ cuts = {}
+    /\ ends = {}
 
 \* What an honest signer's statement at time t names.
 CRevoked(t) == {i \in 1..MaxGrants : crev[i] # -1 /\ crev[i] <= t}
@@ -139,21 +143,26 @@ Sign(c) ==
     /\ now + c.dnb + c.d <= MaxTime
     /\ grants' = grants \cup {[id |-> Cardinality(grants) + 1, by |-> c.by, vorg |-> c.vorg, who |-> c.who, s |-> c.s,
                                at |-> now, nb |-> now + c.dnb, until |-> now + c.dnb + c.d]}
-    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+    /\ UNCHANGED <<now, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed, cuts, ends>>
 
 \* The customer revokes a grant (nfltr access revoke): its issuer lists it.
 CRevoke(i) ==
     /\ \E g \in grants : g.id = i
     /\ crev[i] = -1
     /\ crev' = [crev EXCEPT ![i] = now]
-    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+    /\ UNCHANGED <<now, grants, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed, cuts, ends>>
 
 \* The vendor removes its engineer's key (a machine-remove or
 \* person-remove in the vendor's log; its issuer lists the key).
 VRemove(k) ==
     /\ vrem[k] = -1
     /\ vrem' = [vrem EXCEPT ![k] = now]
-    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, chonest, vhonest, ccrl, vcrl, vcp, vlogd, sess, recs, flowed, cuts, ends>>
+
+\* The agent writes the end records of the cut sessions cs, why.
+EndCuts(cs, why) ==
+    /\ ends' = ends \cup {[k |-> c.k, s |-> c.s, g |-> c.g, why |-> why, t |-> now] : c \in cs}
+    /\ cuts' = cuts \ cs
 
 \* A relay hands the agent the customer's CRL of time t, newer than the one
 \* it holds; a hostile issuer's omits any revocation. Sessions it ends end.
@@ -162,6 +171,7 @@ DeliverC(t, r) ==
     /\ IF chonest THEN r = CRevoked(t) ELSE r \subseteq CRevoked(t)
     /\ ccrl' = [at |-> t, rev |-> r]
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.g.id \notin r}
+    /\ EndCuts({c \in cuts : c.g.id \in r}, "revoked")
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, vcrl, vcp, vlogd, recs, flowed>>
 
 \* ... the vendor's CRL of time t.
@@ -170,6 +180,7 @@ DeliverV(t, r) ==
     /\ IF vhonest THEN r = VRemoved(t) ELSE r \subseteq VRemoved(t)
     /\ vcrl' = [at |-> t, rev |-> r]
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin r}
+    /\ EndCuts({c \in cuts : c.k \in r}, "revoked")
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcp, vlogd, recs, flowed>>
 
 \* ... the vendor's checkpoint the vendor's root or admin signed at t, with
@@ -181,6 +192,7 @@ DeliverVCp(t) ==
     /\ vcp' = t
     /\ vlogd' = vlogd \cup VRemoved(t)
     /\ sess' = IF Mutant = "revoke-refuses-only" THEN sess ELSE {x \in sess : x.k \notin vlogd'}
+    /\ EndCuts({c \in cuts : c.k \in vlogd'}, "revoked")
     /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, recs, flowed>>
 
 \* A client proves key k inside the session's TLS and presents grant g (any
@@ -194,7 +206,7 @@ Open(k, s, g) ==
     /\ Stands(k, g, now)
     /\ ~\E x \in sess : x.k = k /\ x.s = s /\ x.g = g
     /\ sess' = sess \cup {[k |-> k, s |-> s, g |-> g, st |-> "new"]}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed, cuts, ends>>
 
 Key(x) == [k |-> x.k, s |-> x.s, g |-> x.g]
 
@@ -205,7 +217,7 @@ Flow(x) ==
     /\ recs' = IF Mutant = "flow-before-record" THEN recs ELSE recs \cup {Key(x)}
     /\ sess' = (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
     /\ flowed' = flowed \cup {Key(x)}
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, cuts, ends>>
 
 \* The write fails (a full disk, a read-only log): the session is refused,
 \* not carried unrecorded.
@@ -214,7 +226,26 @@ RecordFails(x) ==
     /\ sess' = IF Mutant = "record-fail-open" THEN (sess \ {x}) \cup {[x EXCEPT !.st = "flow"]}
                ELSE sess \ {x}
     /\ flowed' = IF Mutant = "record-fail-open" THEN flowed \cup {Key(x)} ELSE flowed
-    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs>>
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, cuts, ends>>
+
+\* A relay cuts a carried session in transit (no close_notify reaches the
+\* agent), at any time: on a status it took before the agent (a session
+\* from another relay account, whose relay ends it on the customer's new
+\* status, as the relay server does), or for no reason the agent knows.
+\* The agent writes its end record once the change it may have cut on
+\* comes (a Deliver*: "revoked"), or the bound (client/agent cutSettle,
+\* 30 s, the machines' push bound; well inside a tick) passes ("closed",
+\* Tick). Mutant close-at-cut (the code before): "closed"
+\* at the cut, so a revoke the relay acted on first read "closed".
+RelayCut(x) ==
+    /\ x.st = "flow"
+    /\ sess' = sess \ {x}
+    /\ IF Mutant = "close-at-cut"
+       THEN /\ ends' = ends \cup {[k |-> x.k, s |-> x.s, g |-> x.g, why |-> "closed", t |-> now]}
+            /\ UNCHANGED cuts
+       ELSE /\ cuts' = cuts \cup {Key(x)}
+            /\ UNCHANGED ends
+    /\ UNCHANGED <<now, grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
 
 \* (A client's own close only removes a session: every property holds of
 \* each open session alone, so it is left out.)
@@ -226,6 +257,7 @@ Tick ==
     /\ now' = now + 1
     /\ sess' = IF Mutant = "expiry-refuses-only" THEN sess
                ELSE {x \in sess : Stands(x.k, x.g, now')}
+    /\ EndCuts(cuts, "closed") \* the settle bound passed: no change refused them
     /\ UNCHANGED <<grants, crev, vrem, chonest, vhonest, ccrl, vcrl, vcp, vlogd, recs, flowed>>
 
 Next ==
@@ -236,7 +268,7 @@ Next ==
     \/ \E t \in 1..now, r \in SUBSET VKeys : DeliverV(t, r)
     \/ \E t \in 1..now : DeliverVCp(t)
     \/ \E k \in Keys, s \in S, g \in grants : Open(k, s, g)
-    \/ \E x \in sess : Flow(x) \/ RecordFails(x)
+    \/ \E x \in sess : Flow(x) \/ RecordFails(x) \/ RelayCut(x)
     \/ Tick
 
 Spec == Init /\ [][Next]_vars
@@ -277,6 +309,12 @@ HeldCuts == \A x \in sess : x.g.id \notin ccrl.rev /\ x.k \notin vcrl.rev /\ x.k
 \* No byte before the session's record is durable on the agent.
 Recorded == flowed \subseteq recs
 
+\* An end record says how the session ended: none written within the settle
+\* bound (this tick) says "closed" of a session that a revocation or
+\* removal the agent holds refuses, whoever cut the transport first.
+RevokeTold == \A e \in ends : e.why = "closed" /\ e.t = now =>
+    e.g.id \notin ccrl.rev /\ e.k \notin vcrl.rev /\ e.k \notin vlogd
+
 \* Every session ends (the agent's timer, not the client).
 SessionsEnd == <>[](sess = {})
 
@@ -287,6 +325,8 @@ WitnessScheduled == ~\E x \in sess : x.g.nb > x.g.at
 WitnessRemovedCut == ~\E k \in VKeys : vrem[k] # -1 /\ k \in vlogd /\ \E f \in flowed : f.k = k
 WitnessRevokedCut == ~\E f \in flowed : crev[f.g.id] # -1 /\ f.g.id \in ccrl.rev
 WitnessHostileVendor == ~(~vhonest /\ \E k \in VKeys : vrem[k] # -1 /\ k \notin vcrl.rev /\ \E f \in flowed : f.k = k /\ now >= vrem[k] + CrlLife)
+WitnessCutRevoked == ~\E e \in ends : e.why = "revoked"
+WitnessCutClosed == ~\E e \in ends : e.why = "closed"
 WitnessRefusedRecord == ~\E x \in sess : x.st = "new" /\ now > 0
 
 \* The model's organisations: v (the vendor) and x (another); e1 is p1 of

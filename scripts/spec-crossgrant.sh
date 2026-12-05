@@ -35,7 +35,7 @@ spec=CrossGrant
 temporal="SessionsEnd"
 actprops=""
 mfile=mutants.txt
-witnesses="WitnessFlowed WitnessGroup WitnessScheduled WitnessRemovedCut WitnessRevokedCut WitnessHostileVendor WitnessRefusedRecord"
+witnesses="WitnessFlowed WitnessGroup WitnessScheduled WitnessRemovedCut WitnessRevokedCut WitnessHostileVendor WitnessRefusedRecord WitnessCutRevoked WitnessCutClosed"
 tlc() {
 	cfg_=$1
 	shift

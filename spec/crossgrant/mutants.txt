@@ -18,3 +18,4 @@ revoke-refuses-only HeldCuts
 no-life-cap CRevokeBound
 flow-before-record Recorded
 record-fail-open Recorded
+close-at-cut RevokeTold
