@@ -7,6 +7,7 @@ import (
 	"context"
 	"crypto"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"time"
 
 	"github.com/coreos/go-oidc/v3/oidc"
+	jose "github.com/go-jose/go-jose/v4"
 
 	"github.com/nfltr/relay/client/appenrol"
 	"github.com/nfltr/relay/client/orgid"
@@ -37,13 +39,52 @@ var ErrSignInEnded = errors.New("the sign-in ended: sign in again on this device
 // one of ClientIDs (the app's clients at the IdP) authenticate a device of
 // App for the token's verified email, in Groups. A sign-in enrols a new
 // key only with an invite for that email (people.go; owner decision
-// 2026-11-25: invites only, no domain rules).
+// 2026-11-25: invites only, no domain rules). Keys, when set, pin the
+// IdP's signing keys (PKIX DER, KeysFromJWKS): tokens are verified against
+// them alone, never keys fetched from Issuer later (spec/orgidp).
 type SignInRule struct {
 	ID        string   `json:"id"`
 	Issuer    string   `json:"issuer"`
 	ClientIDs []string `json:"client_ids"`
 	App       string   `json:"app"`
 	Groups    []string `json:"groups"`
+	Keys      [][]byte `json:"keys,omitempty"`
+}
+
+// KeysFromJWKS is a key pin for a SignInRule: the signing keys of a JWKS
+// document (RFC 7517), PKIX DER each.
+func KeysFromJWKS(doc []byte) ([][]byte, error) {
+	var set jose.JSONWebKeySet
+	if err := json.Unmarshal(doc, &set); err != nil {
+		return nil, fmt.Errorf("the IdP's key set: %w", err)
+	}
+	var keys [][]byte
+	for _, k := range set.Keys {
+		if k.Use != "" && k.Use != "sig" || !k.IsPublic() {
+			continue
+		}
+		der, err := x509.MarshalPKIXPublicKey(k.Key)
+		if err != nil {
+			return nil, fmt.Errorf("the IdP's key %q: %w", k.KeyID, err)
+		}
+		keys = append(keys, der)
+	}
+	if len(keys) == 0 {
+		return nil, errors.New("the IdP's key set has no signing key")
+	}
+	return keys, nil
+}
+
+func (r SignInRule) pinned() ([]crypto.PublicKey, error) {
+	var pubs []crypto.PublicKey
+	for _, der := range r.Keys {
+		pub, err := x509.ParsePKIXPublicKey(der)
+		if err != nil {
+			return nil, fmt.Errorf("the rule's key pin: %w", err)
+		}
+		pubs = append(pubs, pub)
+	}
+	return pubs, nil
 }
 
 // SignInRequest is a device's enrolment by sign-in: the ID token, the rule
@@ -88,6 +129,9 @@ func (r SignInRule) valid() (SignInRule, error) {
 	if len(r.ClientIDs) == 0 || slices.Contains(r.ClientIDs, "") {
 		return r, errors.New("at least one client id")
 	}
+	if _, err := r.pinned(); err != nil {
+		return r, err
+	}
 	return r, nil
 }
 
@@ -99,7 +143,7 @@ func loopback(host string) bool {
 // AddSignInRule adds (or replaces) a rule; its groups must be in the
 // issuer's policy.
 func (i *Issuer) AddSignInRule(r SignInRule, now time.Time) error {
-	r.ClientIDs, r.Groups = slices.Clone(r.ClientIDs), slices.Clone(r.Groups)
+	r.ClientIDs, r.Groups, r.Keys = slices.Clone(r.ClientIDs), slices.Clone(r.Groups), slices.Clone(r.Keys)
 	r, err := r.valid()
 	if err != nil {
 		return err
@@ -173,13 +217,26 @@ func (p *providers) get(ctx context.Context, issuer string) (*oidc.Provider, err
 
 // verifyIDToken checks raw as rule's: the IdP's signature over its keys,
 // iss, exp at now (go-oidc), aud (and azp) among the rule's client ids, a
-// verified email.
+// verified email. A rule with a key pin is verified against its keys only
+// (no fetch from the IdP).
 func (i *Issuer) verifyIDToken(ctx context.Context, rule SignInRule, raw string, now time.Time) (signIn, error) {
-	p, err := i.idps.get(ctx, rule.Issuer)
-	if err != nil {
-		return signIn{}, err
+	cfg := &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }}
+	var v *oidc.IDTokenVerifier
+	if len(rule.Keys) > 0 {
+		pubs, err := rule.pinned()
+		if err != nil {
+			return signIn{}, err
+		}
+		cfg.SupportedSigningAlgs = []string{oidc.RS256, oidc.ES256, oidc.ES384, oidc.EdDSA}
+		v = oidc.NewVerifier(rule.Issuer, &oidc.StaticKeySet{PublicKeys: pubs}, cfg)
+	} else {
+		p, err := i.idps.get(ctx, rule.Issuer)
+		if err != nil {
+			return signIn{}, err
+		}
+		v = p.VerifierContext(ctx, cfg)
 	}
-	t, err := p.VerifierContext(ctx, &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }}).Verify(ctx, raw)
+	t, err := v.Verify(ctx, raw)
 	if err != nil {
 		return signIn{}, err
 	}
@@ -289,6 +346,9 @@ func (i *Issuer) EnrolSignIn(ctx context.Context, req SignInRequest, now time.Ti
 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user)
 			tr("refuse", name, "other", pub)
 			return nil, la, i.refuse(refusal, name+" is another person's or app's")
+		case n.sub != "" && (n.idp != si.idp || n.sub != si.sub): // OrgIdP.tla Reauth (mutant email-binding)
+			tr("refuse", name, "account", pub)
+			return nil, la, i.refuse(refusal, fmt.Sprintf("%s joined as account %s at %s, not another account with the same address (%s): sign in with that account, or the owner invites this one (nfltr people invite %s)", name, n.sub, n.idp, si.sub, si.email))
 		}
 		groups = n.groups
 	} else if req.Entry != nil && i.held() {

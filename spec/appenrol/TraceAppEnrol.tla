@@ -11,7 +11,8 @@
 (*   renew   name n renewed, the certificate for u, a, key k (Renew)        *)
 (*   refuse  why: token (the ID token's check: go-oidc, outside the model), *)
 (*           nonce, denied, revoked, code (a code-enrolled key), other      *)
-(*           (another person's or app's key): a sign-in; invite: a new key  *)
+(*           (another person's or app's key), account (another account   *)
+(*           with its address: spec/orgidp): a sign-in; invite: a new key   *)
 (*           with no invite (People.tla's guard); auth: a renewal past the  *)
 (*           sign-in's end                                                  *)
 (*   revoke  names revoked: one name, or every name of person u (app a)     *)
@@ -73,6 +74,7 @@ RenewBad ==
 
 RefuseBad ==
     CASE E.why = "token" -> {}
+      [] E.why = "account" -> {} \* another account (issuer, sub) with the member's address: spec/orgidp's SignerIsMember, outside this model
       [] E.why = "nonce" -> IF E.nonce # E.kn THEN {} ELSE {"diverged"}
       [] E.why = "denied" -> IF DeniedU \/ DeniedA THEN {} ELSE {"diverged"}
       [] E.why = "revoked" -> IF Known /\ NK \in revoked THEN {} ELSE {"diverged"}
