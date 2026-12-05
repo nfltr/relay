@@ -1,0 +1,2 @@
+Incompatible changes:
+- ./orgpki.(*Issuer).Rotate: changed from func(*crypto/x509.Certificate, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error to func(*crypto/x509.Certificate, string, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error

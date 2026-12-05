@@ -103,7 +103,7 @@ func TestRotationCarriesTheRootsPolicy(t *testing.T) {
 	held := o.iss.policy
 	o.iss.policy = &forged
 	cross, nk := rotate(t, o, at, o.rec, o.iss.Recovery())
-	if err := o.iss.Rotate(cross, "org-2", nk, newKey(t), o.groups, at); !errors.Is(err, ErrRefused) {
+	if err := o.iss.Rotate(cross, "org-2", "", nk, newKey(t), o.groups, at); !errors.Is(err, ErrRefused) {
 		t.Fatalf("a rotation over a policy the old root did not sign: %v, want refused", err)
 	}
 	if !o.iss.Root().Equal(o.rootCrt) {
@@ -112,7 +112,7 @@ func TestRotationCarriesTheRootsPolicy(t *testing.T) {
 	o.iss.policy = held
 
 	ikey := newKey(t)
-	if err := o.iss.Rotate(cross, "org-2", nk, ikey, o.groups, at); err != nil {
+	if err := o.iss.Rotate(cross, "org-2", "", nk, ikey, o.groups, at); err != nil {
 		t.Fatal(err)
 	}
 	if err := o.ver.TakeRotation(cross.Raw); err != nil {

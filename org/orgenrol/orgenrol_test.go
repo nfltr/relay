@@ -709,7 +709,7 @@ func (f *fleet) rotate(t *testing.T) *x509.Certificate {
 		_, ikey, err := ed25519.GenerateKey(rand.Reader)
 		check(t, err)
 		check(t, orgissuer.WriteKey(s.Path(orgissuer.IssuerKeyFile+".new"), orgissuer.PEMIssuer, ikey, false))
-		check(t, iss.Rotate(cross, "test2", nk, ikey, iss.Groups(), now))
+		check(t, iss.Rotate(cross, "test2", "", nk, ikey, iss.Groups(), now))
 		check(t, os.Rename(s.Path(orgissuer.IssuerKeyFile+".new"), s.Path(orgissuer.IssuerKeyFile)))
 		newRoot = iss.Root()
 		o.rootKey = nk
