@@ -322,7 +322,7 @@ func (v *Verifier) checkApprover(cert *x509.Certificate, where, service, who str
 // key (orglog.KeyID) of organisation orgID publishes the revokes it
 // signed (a RevokeMessage, under one replace key): a broadcast that
 // machine holds, which every serving machine holding a direct grant that
-// key signed reads (followRevokes). It carries nothing secret and the
+// key signed reads (Follow, HeldApprovers). It carries nothing secret and the
 // relay can forge none of it: a serving machine takes only a revoke the
 // grant's own approver (or the root) signed (TakeGrantRevoke), and
 // withheld, the revoke still comes by the issuer's CRL and machine to

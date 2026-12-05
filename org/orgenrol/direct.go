@@ -97,7 +97,7 @@ func CrossDirect(ctx context.Context, mb Mailbox, orgID, vendorID, id string) (i
 
 // RevokeTTL is how long the relay keeps an approver's revokes
 // (PublishRevokes): its longest (a message lives at most 7 days there),
-// past the end of every cross-organisation grant (orgid MaxLife); each
+// past the end of every cross-organisation grant (at most 7 days after its signing: spec/crossgrant MaxLife); each
 // new revoke publishes them all again.
 const RevokeTTL = 7 * 24 * time.Hour
 
@@ -105,7 +105,7 @@ const RevokeTTL = 7 * 24 * time.Hour
 // key) signed, in orgid.RevokeMailbox(orgID, key), a broadcast this
 // machine holds, replacing the ones it put there before: every serving
 // machine holding a grant key signed reads it and ends that grant's
-// sessions with no issuer running (orgid followRevokes).
+// sessions with no issuer running (orgid.Follow, Keeper).
 func PublishRevokes(ctx context.Context, mb Mailbox, orgID, key string, rm orgid.RevokeMessage) error {
 	data, err := json.Marshal(rm)
 	if err != nil {
