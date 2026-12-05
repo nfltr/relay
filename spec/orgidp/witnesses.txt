@@ -1,0 +1,7 @@
+WitnessJoined
+WitnessReauth
+WitnessRuleRevokedAfterJoin
+WitnessReplacedRule
+WitnessEmailReused
+WitnessHandedOver
+WitnessMemberRevoked

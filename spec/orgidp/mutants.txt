@@ -1,0 +1,18 @@
+# <mutant> <property>: TLC on OrgIdP.cfg with that Mutant must report
+# <property> violated (scripts/spec-orgidp.sh mutants). Each is a threat of
+# README.md.
+# An account claiming the invited address without the upstream's verification.
+unverified-email EmailOwned
+# Membership by address: a reused address (or a second provider linked to
+# it) signs in again on a member's device as the member.
+email-binding SignerIsMember
+# The nonce not bound to the request's key: a token seen in transit admits
+# another key.
+nonce-unbound HolderIsMember
+# A revoked rule still admits a join or a sign-in again.
+revoked-rule-admits RuleLive
+# A revoked member signs in again.
+revoked-member-admits MemberLive
+# An invite redeemed twice, or after its 7 days.
+invite-reused InviteValid
+invite-expired InviteValid
