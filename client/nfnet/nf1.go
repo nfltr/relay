@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/nfltr/link"
 	"github.com/nfltr/relay/client/agent"
 	"github.com/nfltr/relay/client/capaddr"
 	"github.com/nfltr/relay/client/nf1"
@@ -143,6 +144,30 @@ func (d *Dialer) dialNF1(ctx context.Context, t Target, o DialOptions) (*Conn, e
 // With wait false the relay's answer is not awaited (the caller's
 // nf1.AnswerConn takes it).
 func (d *Dialer) nf1Open(ctx context.Context, addr capaddr.Address, wait bool) (*dataplane.Session, *dataplane.Mux, error) {
+	ls, mux, err := d.nf1OpenOn(ctx, addr)
+	if errors.Is(err, link.ErrGoAway) {
+		// The relay drains for a restart: open once more on a new data
+		// connection to the same address, which the new process takes.
+		ls, mux, err = d.nf1OpenOn(ctx, addr)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	if wait {
+		err = answered(ctx, ls)
+		if e, ok := errors.AsType[*Error](err); ok && e.Reason == relayv1.ErrorReason_ERROR_REASON_E2EE_UNAVAILABLE.String() {
+			e.Code, e.Message = CodeRefused, "the relay does not allow end-to-end encrypted sessions: "+e.Message
+		}
+	}
+	if err != nil {
+		d.dropMux(mux, false)
+		return nil, nil, err
+	}
+	return ls, mux, nil
+}
+
+// nf1OpenOn opens a session to the address on a new data connection.
+func (d *Dialer) nf1OpenOn(ctx context.Context, addr capaddr.Address) (*dataplane.Session, *dataplane.Mux, error) {
 	mux, err := d.nf1Upgrade(ctx, addr)
 	if err != nil {
 		return nil, nil, err
@@ -156,13 +181,10 @@ func (d *Dialer) nf1Open(ctx context.Context, addr capaddr.Address, wait bool) (
 	d.nf1Muxs[mux] = struct{}{}
 	d.mu.Unlock()
 	go func() { _ = mux.Serve(nil) }()
-	ls, err := mux.Open(&pb.TCPData{Nf1Rid: addr.RID[:], E2Ee: true, Answer: true})
-	if err == nil && wait {
-		err = answered(ctx, ls)
-		if e, ok := errors.AsType[*Error](err); ok && e.Reason == relayv1.ErrorReason_ERROR_REASON_E2EE_UNAVAILABLE.String() {
-			e.Code, e.Message = CodeRefused, "the relay does not allow end-to-end encrypted sessions: "+e.Message
-		}
+	if d.nf1Serving != nil {
+		d.nf1Serving(mux)
 	}
+	ls, err := mux.Open(&pb.TCPData{Nf1Rid: addr.RID[:], E2Ee: true, Answer: true})
 	if err != nil {
 		d.dropMux(mux, false)
 		return nil, nil, err
