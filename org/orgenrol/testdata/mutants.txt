@@ -126,3 +126,8 @@ xorg-deny-untold | issuer.go | 	if g := a.Grant; g != nil && g.VID != "" && g.De
 # HOSTEDSIGNERB; relay server spec/HostedIssuer): it is no log line, so the
 # issuer opened before it would sign leaves with no entry salt.
 redate-key-unseen | issuer.go | 	if s.iss == nil || size() != s.logSize || hosted != s.hosted { | 	if s.iss == nil || size() != s.logSize { | TestServedIssuerTurnsHostedWithTheRedateKey
+# A client process's identity (orgid.Identity: nfltr pipe, forward) takes a
+# hosted member's leaf alone as a server's, checked against the delegation
+# it loads (r112 HOSTEDSIGNERB; relay server spec/HostedIssuer).
+identity-no-hosted-server | ../../client/orgid/identity.go | 		return certs[0], nil, nil | 		return nil, nil, errNoChain | TestHostedMembersRenewThroughTheRelayIssuerOff
+identity-no-delegation | ../../client/orgid/identity.go | 	if err := ver.UseHosted(filepath.Join(dir, DelegationFile)); err != nil { | 	if err := error(nil); err != nil { | TestHostedMembersRenewThroughTheRelayIssuerOff

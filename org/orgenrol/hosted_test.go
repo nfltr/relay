@@ -117,7 +117,7 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 		return m, dir
 	}
 	web, webDir := open("web-1", "web")
-	db, _ := open("db-1", "db")
+	db, dbDir := open("db-1", "db")
 	n := int64(0)
 	version := func() orghosted.SignedDelegation {
 		n++
@@ -158,6 +158,15 @@ func TestHostedMembersRenewThroughTheRelayIssuerOff(t *testing.T) {
 	}
 	if _, err := reopened.CheckServerGroup([]*x509.Certificate{dc}, "db", now); err != nil {
 		t.Fatalf("web-1 refused db-1's hosted certificate: %v", err)
+	}
+	// A client process's identity (orgid.Load: nfltr pipe, forward) loads
+	// a hosted certificate and admits a hosted server by its leaf alone.
+	dbID, err := orgid.Load(dbDir)
+	if err != nil {
+		t.Fatalf("db-1's client identity does not load its hosted certificate: %v", err)
+	}
+	if _, err := dbID.CheckServer([]*x509.Certificate{wc}, "web-1", now); err != nil {
+		t.Fatalf("db-1's client identity refused web-1's hosted certificate: %v", err)
 	}
 	f.org.do(t, func(iss *orgpki.Issuer, _ *orgissuer.Store) { check(t, iss.Revoke("db-1", f.clk.Now())) }) // the root's machine, back for a moment
 	v2 := version()
