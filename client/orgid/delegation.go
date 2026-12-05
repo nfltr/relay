@@ -61,12 +61,19 @@ func (v *HostedVerifier) Policy() (*Policy, error) {
 // version held (orghosted.Verifier.Check). Until is the earlier of the
 // certificate's and the version's ends.
 func (v *HostedVerifier) Check(leaf *x509.Certificate, now time.Time) (Checked, error) {
-	_, until, err := v.Verifier.Check(leaf, now)
+	id, _, err := v.check(leaf, now)
+	return id, err
+}
+
+// check is Check and the version it checked against (the trace's issuer:
+// OrgHosted.tla DelegationBound bounds an admission by its end).
+func (v *HostedVerifier) check(leaf *x509.Certificate, now time.Time) (Checked, orghosted.Held, error) {
+	h, until, err := v.Verifier.Check(leaf, now)
 	if err != nil {
-		return Checked{}, err
+		return Checked{}, orghosted.Held{}, err
 	}
 	return Checked{Name: leaf.Subject.CommonName, Groups: slices.Clone(leaf.Subject.OrganizationalUnit), MachineID: MachineID(leaf),
-		Person: PersonOf(leaf), App: AppOf(leaf), Serial: leaf.SerialNumber, Until: until}, nil
+		Person: PersonOf(leaf), App: AppOf(leaf), Serial: leaf.SerialNumber, Until: until}, h, nil
 }
 
 // hostedRules are the rules of the delegation v checks hosted

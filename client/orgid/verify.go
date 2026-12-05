@@ -6,6 +6,7 @@ package orgid
 import (
 	"bytes"
 	"crypto"
+	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
@@ -544,10 +545,14 @@ type Checked struct {
 func (v *Verifier) Check(leaf, issuer *x509.Certificate, want Peer, now time.Time) (Checked, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
-	id, why, err := v.check(leaf, issuer, want, now)
+	var h orghosted.Held // the delegation version a hosted certificate was checked against
+	id, why, err := v.check(leaf, issuer, want, now, &h)
 	k, is, ie := "", "", int64(0)
-	if issuer != nil {
+	switch {
+	case issuer != nil:
 		k, is, ie = KeyFingerprint(issuer.PublicKey), hex.EncodeToString(issuer.SerialNumber.Bytes()), issuer.NotAfter.Unix()
+	case h.Delegate != nil: // a hosted certificate: the delegation version is its issuer, ending at its end
+		k, is, ie = KeyFingerprint(ed25519.PublicKey(h.Delegate)), fmt.Sprintf("hosted-%d", h.Number), h.Until.Unix()
 	}
 	u := int64(0)
 	if err == nil {
@@ -560,8 +565,9 @@ func (v *Verifier) Check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 
 // check is Check under mu; why classifies a refusal for the trace (Enrol.tla
 // Valid: expired, nocrl, lapsed, revoked; chain, name, group, user, app:
-// outside it).
-func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Time) (Checked, string, error) {
+// outside it); held is set to the delegation version a hosted certificate
+// was checked against.
+func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Time, held *orghosted.Held) (Checked, string, error) {
 	if isGrant(leaf) { // a grant (grant.go) is never a machine's certificate
 		return Checked{}, "chain", errors.New("a grant certificate is not a machine's")
 	}
@@ -578,7 +584,7 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	var err error
 	if issuer == nil && v.hosted != nil {
 		var hc Checked
-		if hc, err = v.hosted.Check(leaf, now); err != nil {
+		if hc, *held, err = v.hosted.check(leaf, now); err != nil {
 			if !now.Before(leaf.NotAfter) {
 				return Checked{}, "expired", err
 			}
