@@ -450,3 +450,63 @@ func TestGrantUntilCappedByTheCRL(t *testing.T) {
 		t.Fatalf("admitted until %s, past the CRL's next update %s", until, next)
 	}
 }
+
+// A member whose clock runs a little ahead of the issuer's (a phone: an
+// Android emulator ran 1 s ahead of its host) signs acts the issuer
+// takes; one ahead by more than ClockSkew, or signed more than OrderLife
+// ago, is void.
+func TestGrantActClockSkew(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	apply := func(id string, signed time.Time) error {
+		r, err := SignGrant(GrantAct{OrgID: o.iss.OrgID(), Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 60}, o.bob.key, o.bob.cert.Raw, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = o.iss.ApplyGrant(r, at)
+		return err
+	}
+	if err := apply("req-00000020", at.Add(time.Second)); err != nil {
+		t.Errorf("signed 1 s ahead of the issuer: %v", err)
+	}
+	if err := apply("req-00000021", at.Add(ClockSkew)); err != nil {
+		t.Errorf("signed ClockSkew ahead: %v", err)
+	}
+	for what, signed := range map[string]time.Time{"ahead by more than ClockSkew": at.Add(ClockSkew + time.Second), "older than OrderLife": at.Add(-OrderLife)} {
+		if err := apply("req-00000022", signed); !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "the act is void") {
+			t.Errorf("%s: %v, want void", what, err)
+		}
+	}
+}
+
+// Clock skew widens no request's life (Fable, r113a): the issuer takes a
+// request signed by a clock ClockSkew behind or ahead of its own and keeps
+// it open OrderLife from its own receipt, never from the act's claimed
+// time.
+func TestGrantActSkewBothWays(t *testing.T) {
+	o := newGrantOrg(t)
+	at := t0.Add(time.Minute)
+	open := func(id string, now time.Time) bool {
+		for _, r := range o.status(t, now).Requests {
+			if r.ID == id {
+				return true
+			}
+		}
+		return false
+	}
+	for id, signed := range map[string]time.Time{"req-00000030": at.Add(-ClockSkew), "req-00000031": at.Add(ClockSkew)} {
+		r, err := SignGrant(GrantAct{OrgID: o.iss.OrgID(), Act: GrantAsk, ID: id, Where: "machine:crm", Service: "web", ForS: 60}, o.bob.key, o.bob.cert.Raw, signed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := o.iss.ApplyGrant(r, at); err != nil {
+			t.Errorf("signed %s from the issuer's now: %v", signed.Sub(at), err)
+		}
+	}
+	if !open("req-00000030", at.Add(OrderLife-time.Second)) {
+		t.Error("a request signed ClockSkew behind ended before OrderLife from its receipt: its expiry is the act's claimed time")
+	}
+	if open("req-00000031", at.Add(OrderLife)) {
+		t.Error("a request signed ClockSkew ahead is open OrderLife after its receipt: its expiry is the act's claimed time")
+	}
+}

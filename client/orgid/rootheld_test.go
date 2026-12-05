@@ -100,6 +100,9 @@ func (l *memberLog) add(leaf *x509.Certificate) {
 	p := PersonOf(leaf)
 	if p == "" {
 		p = "owner@acme.com" // a token-enrolled machine: the log names a person for every machine
+		if l.o.tokenPerson != "" {
+			p = l.o.tokenPerson
+		}
 	}
 	l.addAs(leaf, leaf.Subject.CommonName, p, leaf.Subject.OrganizationalUnit)
 }

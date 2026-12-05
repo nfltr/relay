@@ -5,6 +5,8 @@ package orgpki
 
 import (
 	"bytes"
+	"crypto/rand"
+	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"strings"
@@ -275,4 +277,35 @@ func TestCrossDenialNamesTheVendor(t *testing.T) {
 	if ans, err := o.act(t, &o.alice, GrantAct{Act: GrantDeny, ID: d.ID, Digest: d.Digest}, at); err != nil || ans.VID != "" || !ans.Denied {
 		t.Fatalf("a member's denied request: %+v, %v", ans, err)
 	}
+}
+
+// Clock skew widens no replay (Fable, r113a): another organisation's
+// request signed ClockSkew ahead is open OrderLife from the issuer's
+// receipt, and the same signed request sent again is refused while its act
+// is not void (OrderLife plus ClockSkew from the receipt), the request
+// expired or not. Its certificate is the vendor's to bound: here one
+// outliving both.
+func TestCrossAskSkewWidensNoReplay(t *testing.T) {
+	c := newCrossOrg(t)
+	at := t0.Add(time.Minute)
+	tmpl := *c.eng.cert
+	tmpl.NotAfter = t0.Add(3 * OrderLife)
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, c.vendor.iss.Cert(), c.eng.key.Public(), c.vendor.iss.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := SignGrant(GrantAct{OrgID: c.iss.OrgID(), Act: GrantAsk, ID: "req-00000040", Where: "machine:crm", Service: "web", ForS: 3600, VOrg: c.vendor.vlog.org, Genesis: string(c.genesis)}, c.eng.key, der, at.Add(ClockSkew))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.iss.ApplyGrant(r, at); err != nil {
+		t.Fatalf("signed ClockSkew ahead: %v", err)
+	}
+	for _, q := range c.status(t, at.Add(OrderLife)).Requests {
+		if q.ID == "req-00000040" {
+			t.Error("a request signed ClockSkew ahead is open OrderLife after its receipt: its expiry is the act's claimed time")
+		}
+	}
+	_, err = c.iss.ApplyGrant(r, at.Add(OrderLife+ClockSkew-time.Second))
+	wantRefused(t, err, "the request id is not a new one")
 }

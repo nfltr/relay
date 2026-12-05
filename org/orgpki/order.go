@@ -29,6 +29,22 @@ const orderPrefix = "nfltr-org-order-v1\x00"
 // is void after it.
 const OrderLife = 24 * time.Hour
 
+// ClockSkew is how far a signer's clock may run ahead of the issuer's: an
+// act it signs ends up to ClockSkew past OrderLife from the issuer's now
+// (a phone's clock is set by its network; the relay client's verifier
+// allows the same 5 minutes the other way). A clock behind is taken as
+// well: the act is void only at its end. Skew widens no replay: a
+// request's expiry is OrderLife from the issuer's receipt, never the act's
+// claimed time, and its id stays taken (TestGrantActSkewBothWays,
+// TestCrossAskSkewWidensNoReplay).
+const ClockSkew = 5 * time.Minute
+
+// actVoid reports whether an act or order void at notAfter is void at now:
+// ended, or ending further off than one signed now (ClockSkew allowed).
+func actVoid(notAfter, now time.Time) bool {
+	return !now.Before(notAfter) || notAfter.Sub(now) > OrderLife+ClockSkew
+}
+
 // Acts of an Order.
 const (
 	ActRevokeOrder = "revoke" // revoke Name at Serial
@@ -110,7 +126,7 @@ func (i *Issuer) ApplyOrder(s SignedOrder, now time.Time) (Order, error) {
 		err = fmt.Errorf("%w: the order is of organisation %q, not %s", ErrRefused, o.OrgID, i.orgID)
 	case o.Act != ActRevokeOrder && o.Act != ActMoveOrder:
 		err = fmt.Errorf("%w: the order's act %q is not one this issuer applies", ErrRefused, o.Act)
-	case !now.Before(o.NotAfter) || o.NotAfter.Sub(now) > OrderLife:
+	case actVoid(o.NotAfter, now):
 		err = fmt.Errorf("%w: the order is void (until %s)", ErrRefused, o.NotAfter.UTC().Format(time.RFC3339))
 	case n == nil:
 		err = fmt.Errorf("%w: %s is not enrolled", ErrRefused, o.Name)
