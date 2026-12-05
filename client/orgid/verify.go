@@ -643,9 +643,22 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	if want.Apps != nil && !slices.Contains(want.Apps, app) {
 		return Checked{}, "app", fmt.Errorf("%s: app %q is not admitted", leaf.Subject.CommonName, app)
 	}
-	if iss == nil { // the delegation's CRL and end, checked above
+	if iss == nil { // the delegation's CRL and end, checked above; the issuers' CRLs here
 		if err := v.clockOK(now); err != nil {
 			return Checked{}, "clock", err
+		}
+		// A hosted renewal keeps the serial of the certificate it renews: a
+		// person removed with the root's signature away is revoked by the
+		// issuer's CRL alone, which members enforce, a lapsed one too (a
+		// revocation does not lapse; the relay server's
+		// spec/HostedIssuer/HostedRemove.tla peer-no-crl). Not fail closed
+		// on a lapsed one: a hosted member is admitted with the issuer off
+		// (TestHostedMemberAdmittedWithNoIssuer), bounded by the
+		// delegation and the member log's checkpoint.
+		for _, c := range v.crls {
+			if c.revoked[leaf.SerialNumber.String()] {
+				return Checked{}, "revoked", fmt.Errorf("%s is revoked by the organisation's issuer", leaf.Subject.CommonName)
+			}
 		}
 		until := hostedUntil
 		if !v.foreign && cpUntil.Before(until) {

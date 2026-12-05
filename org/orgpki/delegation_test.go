@@ -271,6 +271,13 @@ func sha(b []byte) []byte {
 // CertLife, ending by until (as the relay server's hosted signer issues).
 func issueHosted(t *testing.T, delegate ed25519.PrivateKey, orgID, name string, groups []string, pub ed25519.PublicKey, salt []byte, n orghosted.Names, now, until time.Time) []byte {
 	t.Helper()
+	return issueHostedSN(t, delegate, orgID, name, groups, pub, salt, n, now, until, big.NewInt(time.Now().UnixNano()))
+}
+
+// issueHostedSN is issueHosted with serial sn (the relay's hosted signer
+// keeps the renewed certificate's).
+func issueHostedSN(t *testing.T, delegate ed25519.PrivateKey, orgID, name string, groups []string, pub ed25519.PublicKey, salt []byte, n orghosted.Names, now, until time.Time, sn *big.Int) []byte {
+	t.Helper()
 	end := now.Add(orghosted.CertLife)
 	if until.Before(end) {
 		end = until
@@ -282,7 +289,7 @@ func issueHosted(t *testing.T, delegate ed25519.PrivateKey, orgID, name string, 
 	if n.App != "" {
 		us = append(us, &url.URL{Scheme: "nfltr", Host: orghosted.Domain(orgID), Path: orghosted.AppURIPath + n.App})
 	}
-	tmpl := &x509.Certificate{SerialNumber: big.NewInt(time.Now().UnixNano()), Subject: pkix.Name{CommonName: name, OrganizationalUnit: groups},
+	tmpl := &x509.Certificate{SerialNumber: sn, Subject: pkix.Name{CommonName: name, OrganizationalUnit: groups},
 		DNSNames: []string{name + "." + orghosted.Domain(orgID)}, NotBefore: now.Add(-time.Minute), NotAfter: end, URIs: us}
 	if n.Person != "" {
 		tmpl.EmailAddresses = []string{n.Person}

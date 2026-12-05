@@ -261,3 +261,6 @@ chain-version-taken | ../../client/orghosted/orghosted.go | 	if old == nil || h.
 verifier-names-unpinned | ../../client/orghosted/orghosted.go | 	field([]byte(n.App)) |  | TestHostedMemberNamesPinned
 stale-delegation-fails-open | ../../client/orgid/verify.go | 	if errors.Is(err, orghosted.ErrDelegation) { | 	if false { | TestHostedMemberStaleDelegationFileDropped
 revoke-undelivered | grant.go | 				q.revoked = true |  | TestDirectGrantRevokedBySerialOnTheList
+# A person removed with the root's signature away (the relay server's spec/HostedIssuer/HostedRemove.tla): members check a hosted leaf's serial against the issuer's CRLs; a hosted issuer's CRL keeps a revoked serial past its certificate's end.
+peer-no-crl | ../../client/orgid/verify.go | 			if c.revoked[leaf.SerialNumber.String()] { | 			if c.revoked[""] { | TestHostedRenewalRevokedByTheIssuersCRL
+crl-drops-expired | issuer.go | 			if !now.Before(i.certs[sn].notAfter) && (!i.hosted || !now.Before(i.certs[sn].notAfter.Add(orghosted.HorizonLife))) { // hosted: a renewal keeps the serial past this certificate's end, under a version ending by its horizon (the relay server's spec/HostedIssuer/HostedRemove.tla crl-drops-expired) | 			if !now.Before(i.certs[sn].notAfter) && orghosted.HorizonLife > 0 { | TestHostedIssuerCRLKeepsARevokedSerial
