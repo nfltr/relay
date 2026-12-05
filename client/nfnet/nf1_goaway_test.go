@@ -15,6 +15,7 @@ import (
 
 	"github.com/nfltr/link"
 	"github.com/nfltr/relay/client/nf1"
+	relayv1 "github.com/nfltr/relay/proto/nfltr/relay/v1"
 	"github.com/nfltr/relay/proto/wire/dataplane"
 )
 
@@ -133,5 +134,45 @@ func TestNF1DialDoesNotRedialOtherErrors(t *testing.T) {
 	}
 	if got := n.Load(); got != 1 {
 		t.Fatalf("%d data connections; want 1 (no redial)", got)
+	}
+}
+
+// TestNF1DialAsksAgainOnDrainingRefusal: an nf1 open the old process
+// refuses as draining (its agent already moved to the new process) is
+// asked again on a new data connection and reaches the new process, with
+// or without direct paths; "not served" is never asked again.
+func TestNF1DialAsksAgainOnDrainingRefusal(t *testing.T) {
+	l, _, err := nf1.Mint("relay.example:443")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, direct := range []DirectMode{DirectOff, DirectOn} {
+		cfg, srvc, _ := nf1Relay(t, l)
+		var n atomic.Int32
+		d := dialer(t, cfg)
+		d.cfg.DialRelay = restartingRelay(refusingNF1Relay(t, relayv1.ErrorReason_ERROR_REASON_RELAY_DRAINING, "the relay is draining").DialRelay, cfg.DialRelay, &n)
+		c, err := dial(t, d, Target{Kind: AddressTarget, Address: l.Address()}, DialOptions{Direct: direct})
+		if err != nil {
+			t.Fatalf("direct %v: dial across the relay's restart: %v", direct, err)
+		}
+		srv := <-srvc
+		echoAndHalfCloseWith(t, c, srv)
+		_ = c.Close()
+		_ = srv.Close()
+		if got := n.Load(); got != 2 {
+			t.Fatalf("direct %v: %d data connections; want 2 (the draining one, then the new process's)", direct, got)
+		}
+	}
+
+	cfg, _, _ := nf1Relay(t, l)
+	var n atomic.Int32
+	d := dialer(t, cfg)
+	d.cfg.DialRelay = restartingRelay(refusingNF1Relay(t, relayv1.ErrorReason_ERROR_REASON_AGENT_OFFLINE, "no nf1 service at this address").DialRelay, cfg.DialRelay, &n)
+	_, err = dial(t, d, Target{Kind: AddressTarget, Address: l.Address()}, DialOptions{})
+	if !errors.Is(err, nf1.ErrNotServed) && CodeOf(err) != CodeNotFound {
+		t.Fatalf("dial of an address not served: %v; want not found", err)
+	}
+	if got := n.Load(); got != 1 {
+		t.Fatalf("%d data connections; want 1 (not asked again)", got)
 	}
 }
