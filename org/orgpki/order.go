@@ -32,7 +32,11 @@ const OrderLife = 24 * time.Hour
 // ClockSkew is how far a signer's clock may run ahead of the issuer's: an
 // act it signs ends up to ClockSkew past OrderLife from the issuer's now
 // (a phone's clock is set by its network; the relay client's verifier
-// allows the same 5 minutes the other way).
+// allows the same 5 minutes the other way). A clock behind is taken as
+// well: the act is void only at its end. Skew widens no replay: a
+// request's expiry is OrderLife from the issuer's receipt, never the act's
+// claimed time, and its id stays taken (TestGrantActSkewBothWays,
+// TestCrossAskSkewWidensNoReplay).
 const ClockSkew = 5 * time.Minute
 
 // actVoid reports whether an act or order void at notAfter is void at now:
