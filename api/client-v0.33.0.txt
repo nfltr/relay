@@ -1,18 +1,12 @@
 Compatible changes:
-- ./mailboxclient.Client.OrgHostedDelegate: added
-- ./mailboxclient.Client.OrgHostedRenew: added
-- ./mailboxclient.Client.OrgHostedVersion: added
-- ./mailboxclient.Client.PutOrgHostedVersion: added
 - ./orglog.Approvers.MaxS: added
 - ./orglog.State.ApproverCaps: added
-- ./orggossip.Gossip.Revokes: added
-- ./orggossip.MaxGossipRevokes: added
-- ./orggossip.RevokeTaker: added
-- ./tlsend.(*Conn).Notified: added
+- ./orgid.(*Identity).RevokesBy: added
 - ./orgid.(*Identity).TakeDirectGrant: added
 - ./orgid.(*Identity).TakeRevokes: added
 - ./orgid.(*Verifier).CheckApprover: added
 - ./orgid.(*Verifier).CheckCrossApprover: added
+- ./orgid.(*Verifier).HeldApprovers: added
 - ./orgid.(*Verifier).HostedSigned: added
 - ./orgid.(*Verifier).TakeDelegation: added
 - ./orgid.(*Verifier).TakeGrantRevoke: added
@@ -28,8 +22,19 @@ Compatible changes:
 - ./orgid.Hosted: added
 - ./orgid.HostedSignerName: added
 - ./orgid.HostedVerifier: added
+- ./orgid.KeepRevokes: added
 - ./orgid.NewHostedVerifier: added
 - ./orgid.NotApproverError: added
 - ./orgid.ParseChain: added
+- ./orgid.RevokeMailbox: added
+- ./orgid.RevokeMessage: added
 - ./orgid.RevokesFile: added
+- ./mailboxclient.Client.OrgHostedDelegate: added
+- ./mailboxclient.Client.OrgHostedRenew: added
+- ./mailboxclient.Client.OrgHostedVersion: added
+- ./mailboxclient.Client.PutOrgHostedVersion: added
+- ./orggossip.Gossip.Revokes: added
+- ./orggossip.MaxGossipRevokes: added
+- ./orggossip.RevokeTaker: added
+- ./tlsend.(*Conn).Notified: added
 - package github.com/nfltr/relay/client/orghosted: added

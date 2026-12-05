@@ -1,6 +1,21 @@
 Incompatible changes:
 - ./orgpki.(*Issuer).Rotate: changed from func(*crypto/x509.Certificate, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error to func(*crypto/x509.Certificate, string, string, crypto.Signer, crypto/ed25519.PrivateKey, []string, time.Time) error
 Compatible changes:
+- ./orgmachine.(*Machine).InstallHosted: added
+- ./orgmachine.(*Machine).TakeDelegation: added
+- ./orgmachine.(*Machine).TakeRevokes: added
+- ./orgmachine.DelegationFile: added
+- ./orgenrol.CrossDirect: added
+- ./orgenrol.CrossRequest: added
+- ./orgenrol.CrossRequests: added
+- ./orgenrol.DirectGrantMailbox: added
+- ./orgenrol.DirectGrants: added
+- ./orgenrol.ErrNoAnswer: added
+- ./orgenrol.HostedRelay: added
+- ./orgenrol.PublishRevokes: added
+- ./orgenrol.RevokeTTL: added
+- ./orgenrol.SendCrossDirect: added
+- ./orgenrol.SendDirectGrant: added
 - ./orgpki.(*Issuer).HostedDelegation: added
 - ./orgpki.(*Issuer).SetHosted: added
 - ./orgpki.Answer.Direct: added
@@ -12,15 +27,3 @@ Compatible changes:
 - ./orgpki.VendorGrantMailbox: added
 - ./orgissuer.RedateKeyFile: added
 - ./orgissuer.VersionFile: added
-- ./orgmachine.(*Machine).InstallHosted: added
-- ./orgmachine.(*Machine).TakeDelegation: added
-- ./orgmachine.DelegationFile: added
-- ./orgenrol.CrossDirect: added
-- ./orgenrol.CrossRequest: added
-- ./orgenrol.CrossRequests: added
-- ./orgenrol.DirectGrantMailbox: added
-- ./orgenrol.DirectGrants: added
-- ./orgenrol.ErrNoAnswer: added
-- ./orgenrol.HostedRelay: added
-- ./orgenrol.SendCrossDirect: added
-- ./orgenrol.SendDirectGrant: added
