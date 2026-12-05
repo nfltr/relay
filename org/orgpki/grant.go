@@ -619,8 +619,7 @@ func (i *Issuer) grantSerials(now time.Time) (sns []string, direct map[string]st
 	for id, r := range i.grants.reqs { // direct grants (spec/proverif/approvedirect.pv): the hosted list is their revocations' fallback
 		if r.revoked && now.Before(r.directEnd()) {
 			sn := hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes())
-			sns = append(sns, sn)
-			direct[sn] = id
+			sns, direct[sn] = append(sns, sn), id
 		}
 	}
 	slices.Sort(sns)

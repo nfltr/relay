@@ -229,7 +229,7 @@ enrol-unauthenticated | wire.go | 	return o.Valid() && hmac.Equal(o.MAC, KeyOffe
 xorg-no-per-org-cap | crossgrant.go | 	case own >= MaxCrossRequestsPerOrg: | 	case false: | TestCrossGrantRefusals
 xorg-deny-no-vendor | grant.go | 		return GrantAnswer{Request: a.ID, VID: req.VID, Denied: true}, nil | 		return GrantAnswer{Request: a.ID, Denied: true}, nil | TestCrossDenialNamesTheVendor
 # Direct grants: a revoked request's direct grants are on the CRL until the last can end (spec/proverif/approvedirect.pv; TLA+ revoke-ignored).
-direct-not-listed | grant.go | 			sns = append(sns, hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes())) | 			_ = id | TestDirectGrantRevokedOnTheList
+direct-not-listed | grant.go | 			sns, direct[sn] = append(sns, sn), id | 			direct[sn] = id | TestDirectGrantRevokedOnTheList
 direct-void-unrevokable | grant.go | 	case req.answered == "" && !now.Before(req.directEnd()): // until then an approver's direct grant of it may run | 	case req.answered == "" && !now.Before(req.void): | TestDirectGrantOfAVoidRequestRevoked
 # The hosted issuer (the relay server's spec/HostedIssuer, README Invariants): the peer's checks (client/orghosted) and the root's (delegation.go); the hosted signer's (renew-ignores-crl, no-delegation-expiry, hosted-rekey-old-key, renew-copies-names) are the relay server's.
 mem-from-cert-version | ../../client/orghosted/orghosted.go | 	held  *Held | 	held  *Held; first *Held | TestHostedMutantMemFromCertVersion
