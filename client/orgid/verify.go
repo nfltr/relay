@@ -559,7 +559,7 @@ func (v *Verifier) Check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 		u = id.Until.Unix()
 	}
 	traceLine(map[string]any{"ev": "check", "v": traceID(v), "k": k, "s": hex.EncodeToString(leaf.SerialNumber.Bytes()),
-		"exp": leaf.NotAfter.Unix(), "t": now.Unix(), "ok": err == nil, "why": why, "is": is, "ie": ie, "u": u})
+		"exp": leaf.NotAfter.Unix(), "t": now.Unix(), "ok": err == nil, "why": why, "is": is, "ie": ie, "u": u, "hosted": h.Delegate != nil})
 	return id, err
 }
 
