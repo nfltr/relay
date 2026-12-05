@@ -13,6 +13,14 @@ package orgid
 // counter is not checked: synced passkeys report 0, and a replayed act
 // changes nothing (a request is answered once, a grant revoked once, and
 // the act is void after its NotAfter).
+//
+// A phone app's approver key (orglog Passkey.App: Android Keystore,
+// StrongBox where present, user authentication per signature; a
+// phone app's Approver screen) signs the same challenge itself: an
+// ECDSA signature (ASN.1) over GrantActPrefix and the body with SHA-256,
+// with no authenticator data or client data. Either kind answers only for
+// the places of its scope, the root's delegation (spec/phoneapprove
+// ScopedOnly).
 
 import (
 	"bytes"
@@ -22,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/nfltr/relay/client/orglog"
 )
@@ -52,6 +61,12 @@ func PasskeyChallenge(body []byte) []byte {
 	return sum[:]
 }
 
+// OutOfScope is the refusal of approver key k's act on the service at
+// where, outside the scope the root delegated it, with the next step.
+func OutOfScope(k orglog.Passkey, where, service string) error {
+	return fmt.Errorf("the root delegated approver key %s for %s only, not %s/%s: on the root's machine run nfltr access approvers --enrol %s --scope %s/%s (a new key on the phone), or approve on a machine of an approver", k.Key[:12], strings.Join(k.Scope, ", "), where, service, k.Person, where, service)
+}
+
 // VerifyPasskeyAct is the approver key of st that signed sa with a
 // passkey: one the log admits (enrolled, neither it nor its person
 // removed), its assertion's type webauthn.get, its challenge the act's
@@ -66,6 +81,22 @@ func VerifyPasskeyAct(st *orglog.State, sa SignedAct) (orglog.Passkey, error) {
 	k, ok := st.ApproverKeyOf(p.Key)
 	if !ok {
 		return orglog.Passkey{}, errors.New("the act's passkey is no approver key the member log admits")
+	}
+	var a GrantAct
+	if err := json.Unmarshal(sa.Body, &a); err != nil {
+		return orglog.Passkey{}, fmt.Errorf("the act: %w", err)
+	}
+	if (a.Where != "" || a.Service != "") && !k.InScope(a.Where, a.Service) { // spec/phoneapprove out-of-scope
+		return orglog.Passkey{}, OutOfScope(k, a.Where, a.Service)
+	}
+	if k.App() {
+		switch {
+		case len(p.AuthData) != 0 || len(p.ClientData) != 0:
+			return orglog.Passkey{}, errors.New("a phone app's key signs the act's challenge, with no WebAuthn assertion")
+		case !ecdsa.VerifyASN1(k.Pub, PasskeyChallenge(sa.Body), p.Sig):
+			return orglog.Passkey{}, errors.New("the phone app key's signature does not verify")
+		}
+		return k, nil
 	}
 	var cd struct {
 		Type        string `json:"type"`

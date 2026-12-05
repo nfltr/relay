@@ -11,6 +11,7 @@ import (
 	"maps"
 	"net/url"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -38,8 +39,32 @@ type Admin struct {
 type Passkey struct {
 	Key          string // KeyID
 	Person       string
-	RPID, Origin string
+	RPID, Origin string   // both empty: a phone app's key (App)
+	Scope        []string // WHERE/SERVICE places; empty: every service of Person
 	Pub          *ecdsa.PublicKey
+}
+
+// App reports whether k is a phone app's key: it signs a grant act's
+// challenge with ECDSA itself, with no WebAuthn assertion around it.
+func (k Passkey) App() bool { return k.RPID == "" && k.Origin == "" }
+
+// InScope reports whether the root's delegation lets k answer for the
+// service at where (spec/phoneapprove ScopedOnly).
+func (k Passkey) InScope(where, service string) bool {
+	return len(k.Scope) == 0 || slices.Contains(k.Scope, where+"/"+service)
+}
+
+// validScope: each place is WHERE/SERVICE, WHERE a machine: or group:
+// name, none twice.
+func validScope(scope []string) bool {
+	for i, p := range scope {
+		w, svc, ok := strings.Cut(p, "/")
+		k, n, kok := strings.Cut(w, ":")
+		if !ok || !kok || n == "" || svc == "" || (k != "machine" && k != "group") || strings.ContainsAny(n+svc, " /:\x00") || slices.Contains(scope[:i], p) {
+			return false
+		}
+	}
+	return true
 }
 
 // Person is a member or a guest.
@@ -464,6 +489,12 @@ func (s *State) apply(e *Entry, parent string, n uint64, verified map[string]boo
 			return nil, authErr(e, "only the root enrols an approver key")
 		case !es:
 			return nil, authErr(e, "an approver key is a P-256 passkey (ES256)")
+		case !validScope(b.Scope):
+			return nil, authErr(e, "a scope of WHERE/SERVICE places (machine:NAME or group:NAME)")
+		case b.RPID == "" && b.Origin == "": // a phone app's key: delegated for named services only
+			if len(b.Scope) == 0 {
+				return nil, authErr(e, "a phone app's approver key needs a scope")
+			}
 		case b.RPID == "" || uerr != nil || u.Scheme != "https" || u.Host == "" || u.Path != "" || u.RawQuery != "" || u.Fragment != "" || u.User != nil:
 			return nil, authErr(e, "an RP id and an https origin")
 		}
@@ -473,7 +504,7 @@ func (s *State) apply(e *Entry, parent string, n uint64, verified map[string]boo
 		if err := s.fresh(id); err != nil {
 			return nil, authErr(e, "%v", err)
 		}
-		s.ApproverKeys[id] = Passkey{Key: id, Person: b.Person, RPID: b.RPID, Origin: b.Origin, Pub: pub}
+		s.ApproverKeys[id] = Passkey{Key: id, Person: b.Person, RPID: b.RPID, Origin: b.Origin, Scope: slices.Clone(b.Scope), Pub: pub}
 		return nil, nil
 
 	case OpApproverKeyRemove:

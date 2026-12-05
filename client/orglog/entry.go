@@ -148,12 +148,17 @@ type (
 		MaxS int64 `json:"max_s,omitempty"`
 	}
 	// ApproverKey: Key (P-256 SPKI, base64) is Person's passkey for the
-	// WebAuthn relying party RPID, used on the page at Origin.
+	// WebAuthn relying party RPID, used on the page at Origin; or, RPID
+	// and Origin empty, a phone app's key (Android Keystore, StrongBox
+	// where present), which signs the act's challenge itself. Scope, the
+	// root's delegation: the WHERE/SERVICE places it answers for (empty:
+	// every service its person approves; a phone app's key needs one).
 	ApproverKey struct {
-		Key    string `json:"key"`
-		Person string `json:"person"`
-		RPID   string `json:"rp_id"`
-		Origin string `json:"origin"`
+		Key    string   `json:"key"`
+		Person string   `json:"person"`
+		RPID   string   `json:"rp_id"`
+		Origin string   `json:"origin"`
+		Scope  []string `json:"scope,omitempty"`
 	}
 	ApproverKeyRemove struct {
 		Key string `json:"key"` // KeyID

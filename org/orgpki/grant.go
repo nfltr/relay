@@ -308,6 +308,11 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	}
 	i.grants.init()
 	if passkey { // an approver key answers as its person, a named approver: no admin, never the owner (nfltr docs/design/phone-approve.md)
+		if where, service, ok := i.grants.placeOf(a); ok {
+			if k, _ := i.mlog.log.State().ApproverKeyOf(r.Passkey.Key); !k.InScope(where, service) { // spec/phoneapprove ScopedOnly
+				return GrantAnswer{}, i.refuse(refusal, orgid.OutOfScope(k, where, service).Error())
+			}
+		}
 		switch a.Act {
 		case GrantApprove, GrantDeny:
 			return i.grantAnswer(a, r, name, person, false, false, now)
@@ -330,6 +335,21 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 		return i.grantRevoke(a, person, cert == nil, anyService, now)
 	}
 	return GrantAnswer{}, i.refuse(refusal, "no grant act "+a.Act)
+}
+
+// placeOf is the place (WHERE, SERVICE) the request or grant a names
+// is of: a request by id, else a grant by serial; ok false for neither
+// (the act is refused on its own then).
+func (g *grants) placeOf(a GrantAct) (where, service string, ok bool) {
+	if r := g.reqs[a.ID]; r != nil {
+		return r.Where, r.Service, true
+	}
+	if a.Act == GrantRevoke {
+		if gr := g.issued[a.ID]; gr != nil {
+			return gr.Where, gr.Service, true
+		}
+	}
+	return "", "", false
 }
 
 // grantAsk logs a request of a member machine (Grant.tla Request): who is

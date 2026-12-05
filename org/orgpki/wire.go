@@ -132,9 +132,10 @@ type KeyOffer struct {
 }
 
 // Valid reports whether o has the shape of an offer: bounded fields and
-// a SHA-256 MAC.
+// a SHA-256 MAC. RPID empty: a phone app's key (orglog Passkey.App),
+// offered through the page's API at Origin.
 func (o KeyOffer) Valid() bool {
-	return o.Key != "" && len(o.Key) <= 256 && o.RPID != "" && len(o.RPID) <= 253 && o.Origin != "" && len(o.Origin) <= 512 && len(o.MAC) == 32 &&
+	return o.Key != "" && len(o.Key) <= 256 && len(o.RPID) <= 253 && o.Origin != "" && len(o.Origin) <= 512 && len(o.MAC) == 32 &&
 		!strings.ContainsRune(o.Key+o.RPID+o.Origin, 0)
 }
 

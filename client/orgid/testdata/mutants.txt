@@ -175,3 +175,6 @@ xdirect-approver-key-dropped | crossgrant.go | 	return person, key, nil | 	retur
 xdirect-crl-ignored | direct.go | 	case crl.revoked[DirectSerial(v.orgID, a.ID).String()]: // the hosted list | 	case false: | TestCrossDirectListed
 xheld-no-direct | crossdial.go | 	for _, a := range m.crossDirect(cert, now) { // the customer's approvers' direct grants (directGrantFor) | 	for _, a := range m.crossDirect(cert, now)[:0] { | TestCrossHeldListsDirectGrants
 xapprover-admin | direct.go | 	return v.checkApprover(cert, where, service, who, false) | 	return v.checkApprover(cert, where, service, who, true) | TestCrossApproverIsNamed
+# A phone app approver key (nfltr spec/phoneapprove ScopedOnly; Fable option C).
+out-of-scope | passkey.go | 	if (a.Where != "" || a.Service != "") && !k.InScope(a.Where, a.Service) { // spec/phoneapprove out-of-scope | 	if false { | TestAppKeyApprovalScoped
+app-key-unsigned | passkey.go | 		case !ecdsa.VerifyASN1(k.Pub, PasskeyChallenge(sa.Body), p.Sig): | 		case false: | TestAppKeyApprovalScoped

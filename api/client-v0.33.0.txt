@@ -1,14 +1,21 @@
+Incompatible changes:
+- ./orglog.ApproverKey: old is comparable, new is not
+- ./orglog.Passkey: old is comparable, new is not
 Compatible changes:
 - ./mailboxclient.Client.OrgHostedDelegate: added
 - ./mailboxclient.Client.OrgHostedRenew: added
 - ./mailboxclient.Client.OrgHostedVersion: added
 - ./mailboxclient.Client.PutOrgHostedVersion: added
-- ./orglog.Approvers.MaxS: added
-- ./orglog.State.ApproverCaps: added
+- ./tlsend.(*Conn).Notified: added
 - ./orggossip.Gossip.Revokes: added
 - ./orggossip.MaxGossipRevokes: added
 - ./orggossip.RevokeTaker: added
-- ./tlsend.(*Conn).Notified: added
+- ./orglog.ApproverKey.Scope: added
+- ./orglog.Approvers.MaxS: added
+- ./orglog.Passkey.App: added
+- ./orglog.Passkey.InScope: added
+- ./orglog.Passkey.Scope: added
+- ./orglog.State.ApproverCaps: added
 - ./orgid.(*Identity).TakeDirectGrant: added
 - ./orgid.(*Identity).TakeRevokes: added
 - ./orgid.(*Verifier).CheckApprover: added
@@ -30,6 +37,7 @@ Compatible changes:
 - ./orgid.HostedVerifier: added
 - ./orgid.NewHostedVerifier: added
 - ./orgid.NotApproverError: added
+- ./orgid.OutOfScope: added
 - ./orgid.ParseChain: added
 - ./orgid.RevokesFile: added
 - package github.com/nfltr/relay/client/orghosted: added

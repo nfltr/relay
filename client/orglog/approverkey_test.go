@@ -98,3 +98,35 @@ func TestApproverKeyRemovedOnABranch(t *testing.T) {
 		t.Error("an approver key removed on a branch still admitted")
 	}
 }
+
+// A phone app's key (RPID and Origin empty) is enrolled only with a scope
+// of WHERE/SERVICE places; a passkey may carry one too.
+func TestApproverKeyAppScope(t *testing.T) {
+	f := newOrg(t)
+	app := func(k crypto.Signer, scope ...string) ApproverKey {
+		return ApproverKey{Key: enc(t, k), Person: "ana@example.com", Scope: scope}
+	}
+	for name, b := range map[string]ApproverKey{
+		"an app key with no scope":   app(p256(50)),
+		"a scope with no service":    app(p256(50), "machine:db"),
+		"a scope of no kind":         app(p256(50), "db/ssh"),
+		"a scope of another kind":    app(p256(50), "person:db/ssh"),
+		"a place twice":              app(p256(50), "machine:db/ssh", "machine:db/ssh"),
+		"an origin and no RP id":     {Key: enc(t, p256(50)), Person: "ana@example.com", Origin: "https://a.example.com", Scope: []string{"machine:db/ssh"}},
+		"a passkey with a bad place": {Key: enc(t, p256(50)), Person: "ana@example.com", RPID: "a.example.com", Origin: "https://a.example.com", Scope: []string{"x"}},
+	} {
+		if err := f.log.Append(f.sign(kRoot, OpApproverKey, b), t0); !errors.Is(err, ErrAuthority) && !errors.Is(err, ErrEntry) {
+			t.Errorf("%s: %v, want a refusal", name, err)
+		}
+	}
+	f.must(kRoot, OpApproverKey, app(p256(51), "machine:db/ssh", "group:web/http"))
+	k, ok := f.log.State().ApproverKeyOf(kid(t, p256(51)))
+	switch {
+	case !ok || !k.App():
+		t.Fatalf("the app key: %+v %v", k, ok)
+	case !k.InScope("machine:db", "ssh") || !k.InScope("group:web", "http"):
+		t.Error("a place of its scope refused")
+	case k.InScope("machine:db", "pg") || k.InScope("machine:web", "http"):
+		t.Error("a place outside its scope taken")
+	}
+}
