@@ -188,6 +188,18 @@ func PrincipalOf(c Checked) string {
 	return KindMachine + ":" + c.Name
 }
 
+// grantPrincipal is whom the issuer makes a grant of client's request out
+// to: its person, else the machine; the owner's own machines (a code from
+// the root's machine: the log names the owner) as no person's, as the
+// issuer does (orgpki grantSigner: a device's person is none for the
+// owner's servers).
+func (v *Verifier) grantPrincipal(client Checked) string {
+	if client.Person == "owner@"+Domain(v.orgID) {
+		client.Person = ""
+	}
+	return PrincipalOf(client)
+}
+
 // CheckGrant admits client (leaf, checked: client) to one of services on
 // self by the grant certificate g it presented, issued by issuer: under
 // the root (BIND:svc.grantsig), for leaf's key and client's principal
@@ -256,8 +268,8 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 		return gr, time.Time{}, "approval", fmt.Errorf("%s is not an approver the root named for %s/%s", person, a.Where, a.Service)
 	case a.Who == KindPerson+":"+person:
 		return gr, time.Time{}, "approval", errors.New("an approver never approves their own request")
-	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), a.Who != PrincipalOf(client): // BIND:rh.grantwho
-		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's", a.Who, PrincipalOf(client))
+	case !bytes.Equal(g.RawSubjectPublicKeyInfo, leaf.RawSubjectPublicKeyInfo), a.Who != v.grantPrincipal(client): // BIND:rh.grantwho
+		return gr, time.Time{}, "who", fmt.Errorf("the grant is %s's, not %s's", a.Who, v.grantPrincipal(client))
 	case !slices.Contains(services, a.Service) || !matches(a.Where, self): // BIND:rh.grantsvc
 		return gr, time.Time{}, "service", fmt.Errorf("the grant is for %s/%s, not %s/%s", a.Where, a.Service, self.Name, strings.Join(services, ","))
 	case !now.Before(a.Until) || !now.Before(g.NotAfter):

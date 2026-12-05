@@ -22,6 +22,12 @@ import (
 // client's status.json (the copy its keeper writes).
 func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, until time.Time) *x509.Certificate {
 	t.Helper()
+	return o.grantForWho(t, dir, client, until, KindPerson+":owner@acme.com") // the log's person of a machine enrolled by a token (memberLog.add)
+}
+
+// grantForWho is grantFor of a grant the issuer made out to who.
+func (o *testOrg) grantForWho(t *testing.T, dir string, client *x509.Certificate, until time.Time, who string) *x509.Certificate {
+	t.Helper()
 	if o.alice == nil {
 		o.alice, o.aliceKey = o.person(t, "alice-1", "alice@acme.com")
 		o.memberLog(t).add(o.alice)
@@ -30,7 +36,6 @@ func (o *testOrg) grantFor(t *testing.T, dir string, client *x509.Certificate, u
 			o.ml.write(d)
 		}
 	}
-	who := KindPerson + ":owner@acme.com" // the log's person of a machine enrolled by a token (memberLog.add)
 	g := mint(t, &x509.Certificate{SerialNumber: serialNumber(t), NotBefore: time.Now().Add(-time.Minute), NotAfter: until,
 		BasicConstraintsValid: true, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth},
 		URIs: []*url.URL{GrantURI(o.orgID, Grant{Request: "r-1", Who: who, Where: "machine:web", Service: "svc", By: "alice@acme.com",
@@ -115,5 +120,34 @@ func TestGrantSessionAdmittedAndCut(t *testing.T) {
 	case <-cutRevoked:
 	case <-time.After(10 * time.Second):
 		t.Fatal("a revoked grant's session was not cut")
+	}
+}
+
+// A machine the owner enrolled (a code from the root's nfltr machines add:
+// the member log names the owner as its person) asks for a service; the
+// issuer makes the grant out to the machine, as it treats the owner's
+// servers as no person's (orgpki grantSigner, memberlog.go "the owner's
+// servers none"); the serving machine admits it by that grant. On two
+// emulators db-1 refused a phone's grant, "the grant is machine:phone-b's,
+// not person:owner@....internal's". Another machine's grant still does not
+// admit it.
+func TestGrantOfAnOwnersMachine(t *testing.T) {
+	now := time.Now()
+	o := newTestOrg(t, now)
+	d := t.TempDir()
+	o.enrolDir(t, filepath.Join(d, "web"), "web", now, "web")
+	o.tokenPerson = "owner@" + Domain(o.orgID) // the owner's: orgpki.OwnerPerson
+	cliCert := o.enrolDir(t, filepath.Join(d, "cli"), "cli", now, "db")
+	web := load(t, filepath.Join(d, "web"))
+	g := o.grantForWho(t, filepath.Join(d, "cli"), cliCert, now.Add(time.Hour), KindMachine+":cli")
+	if _, err := web.TakeGossip(o.ml.lines(), nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.CheckClient([]*x509.Certificate{cliCert, o.iss, g}, []string{"svc"}, time.Now()); err != nil {
+		t.Fatalf("the owner's machine's grant: %v", err)
+	}
+	other := o.grantForWho(t, filepath.Join(d, "cli"), cliCert, now.Add(time.Hour), KindMachine+":other")
+	if _, err := web.CheckClient([]*x509.Certificate{cliCert, o.iss, other}, []string{"svc"}, time.Now()); err == nil {
+		t.Fatal("a grant made out to another machine admitted the owner's machine")
 	}
 }

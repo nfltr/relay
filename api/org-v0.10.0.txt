@@ -25,3 +25,4 @@ Compatible changes:
 - ./orgmachine.(*Machine).InstallHosted: added
 - ./orgmachine.(*Machine).TakeDelegation: added
 - ./orgmachine.DelegationFile: added
+- ./orgpki.ClockSkew: added

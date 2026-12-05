@@ -345,7 +345,7 @@ func (i *Issuer) ApplyPeople(r PeopleRequest, now time.Time) (Removal, error) {
 	case why != "":
 	case a.OrgID != i.orgID:
 		why = fmt.Sprintf("the act is of organisation %q, not %s", a.OrgID, i.orgID)
-	case !now.Before(a.NotAfter) || a.NotAfter.Sub(now) > OrderLife:
+	case actVoid(a.NotAfter, now):
 		why = "the act is void (until " + a.NotAfter.UTC().Format(time.RFC3339) + ")"
 	case i.heads[a.Head] < i.rosterLine || i.heads[a.Head] == 0:
 		why = "the act names a head before the roster's last change (sent again, or signed before another act): sign it again against the current status"

@@ -301,7 +301,7 @@ func (i *Issuer) ApplyGrant(r GrantRequest, now time.Time) (GrantAnswer, error) 
 	case why != "":
 	case a.OrgID != i.orgID:
 		why = fmt.Sprintf("the act is of organisation %q, not %s", a.OrgID, i.orgID)
-	case !now.Before(a.NotAfter) || a.NotAfter.Sub(now) > OrderLife:
+	case actVoid(a.NotAfter, now):
 		why = "the act is void (until " + a.NotAfter.UTC().Format(time.RFC3339) + ")"
 	}
 	refusal := Entry{Time: now, Name: name, Actor: person}

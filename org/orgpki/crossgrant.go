@@ -133,7 +133,7 @@ func CrossAskOf(orgID string, r GrantRequest, now time.Time) (StatusGrantRequest
 		return StatusGrantRequest{}, errors.New(why)
 	case a.OrgID != orgID:
 		return StatusGrantRequest{}, fmt.Errorf("the act is of organisation %q, not %s", a.OrgID, orgID)
-	case !now.Before(a.NotAfter) || a.NotAfter.Sub(now) > OrderLife:
+	case actVoid(a.NotAfter, now):
 		return StatusGrantRequest{}, errors.New("the act is void (until " + a.NotAfter.UTC().Format(time.RFC3339) + ")")
 	}
 	g, err := crossEntry(a, r, name, person)

@@ -178,3 +178,4 @@ xapprover-admin | direct.go | 	return v.checkApprover(cert, where, service, who,
 # A phone app approver key (nfltr spec/phoneapprove ScopedOnly; Fable option C).
 out-of-scope | passkey.go | 	if (a.Where != "" || a.Service != "") && !k.InScope(a.Where, a.Service) { // spec/phoneapprove out-of-scope | 	if false { | TestAppKeyApprovalScoped
 app-key-unsigned | passkey.go | 		case !ecdsa.VerifyASN1(k.Pub, PasskeyChallenge(sa.Body), p.Sig): | 		case false: | TestAppKeyApprovalScoped
+grant-owner-machine-as-owner | grant.go | 	if client.Person == "owner@"+Domain(v.orgID) { | 	if false { | TestGrantOfAnOwnersMachine
