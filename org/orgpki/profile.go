@@ -261,15 +261,24 @@ func NewRecovery(key ed25519.PrivateKey, orgID string, now time.Time) (*x509.Cer
 }
 
 // CrossSign is a rotation: the recovery key certifies a new root primary
-// (Subject the organisation's root name, Issuer the recovery). Verifiers
-// take it as their new root (Verifier.TakeRotation). WithShortName carries
-// the organisation's short name over from the current root (its name URI
-// SAN; none when it has none; not orgid.ShortName, whose fallback is the
-// id).
-func CrossSign(recovery *x509.Certificate, recoveryKey ed25519.PrivateKey, newRoot crypto.PublicKey, orgID string, now time.Time, opts ...RootOption) (*x509.Certificate, error) {
+// (Subject the organisation's root name, Issuer the recovery) to replace
+// current. Verifiers take it as their new root (Verifier.TakeRotation),
+// which must be strictly newer: its NotBefore (whole seconds) is at least
+// one second after current's, as a Lamport clock, so two rotations in one
+// second do not tie. WithShortName carries the organisation's short name
+// over from the current root (its name URI SAN; none when it has none;
+// not orgid.ShortName, whose fallback is the id).
+func CrossSign(recovery *x509.Certificate, recoveryKey ed25519.PrivateKey, newRoot crypto.PublicKey, current *x509.Certificate, now time.Time, opts ...RootOption) (*x509.Certificate, error) {
+	orgID, err := orgid.OrgIDOfRoot(current)
+	if err != nil {
+		return nil, err
+	}
 	t, err := rootTemplate(orgID, shortOf(opts), now)
 	if err != nil {
 		return nil, err
+	}
+	if after := current.NotBefore.Add(time.Second); t.NotBefore.Before(after) {
+		t.NotBefore = after
 	}
 	return create(t, recovery, newRoot, recoveryKey)
 }

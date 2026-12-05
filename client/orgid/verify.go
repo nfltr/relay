@@ -39,7 +39,7 @@ func checkRotation(c, recovery, current *x509.Certificate, orgID string) error {
 		return errors.New("not a CA")
 	}
 	if !c.NotBefore.After(current.NotBefore) {
-		return errors.New("not newer than the current root (a replayed rotation)")
+		return errors.New("not newer than the current root (an older rotation replayed): to rotate, run nfltr org rotate again; it signs a root newer than the current one")
 	}
 	if bytes.Equal(c.RawSubjectPublicKeyInfo, current.RawSubjectPublicKeyInfo) {
 		return errors.New("the same key as the current root")
