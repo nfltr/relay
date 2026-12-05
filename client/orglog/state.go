@@ -74,6 +74,9 @@ type State struct {
 	Admins   map[string]Admin   // by KeyID
 	// Approvers: the persons the root named for a service.
 	Approvers map[Place][]string
+	// ApproverCaps: the longest grant the root lets the approvers of a
+	// service sign (Approvers.MaxS); absent: no cap.
+	ApproverCaps map[Place]time.Duration
 	// ApproverKeys: the passkeys the root enrolled, by KeyID; a removed
 	// one is in Removed.
 	ApproverKeys map[string]Passkey
@@ -92,7 +95,7 @@ type State struct {
 func newState() *State {
 	return &State{
 		Persons: map[string]Person{}, Machines: map[string]Machine{}, Admins: map[string]Admin{},
-		Approvers: map[Place][]string{}, ApproverKeys: map[string]Passkey{}, Removed: map[string]bool{}, Undelegated: map[string]bool{}, RemovedPersons: map[string]bool{},
+		Approvers: map[Place][]string{}, ApproverCaps: map[Place]time.Duration{}, ApproverKeys: map[string]Passkey{}, Removed: map[string]bool{}, Undelegated: map[string]bool{}, RemovedPersons: map[string]bool{},
 		keys: map[string]crypto.PublicKey{}, oneShots: map[string]*oneShot{},
 	}
 }
@@ -101,6 +104,7 @@ func (s *State) clone() *State {
 	c := *s
 	c.Persons, c.Machines, c.Admins = maps.Clone(s.Persons), maps.Clone(s.Machines), maps.Clone(s.Admins)
 	c.Approvers, c.Removed, c.RemovedPersons = maps.Clone(s.Approvers), maps.Clone(s.Removed), maps.Clone(s.RemovedPersons)
+	c.ApproverCaps = maps.Clone(s.ApproverCaps)
 	c.Undelegated, c.ApproverKeys = maps.Clone(s.Undelegated), maps.Clone(s.ApproverKeys)
 	c.keys = maps.Clone(s.keys)
 	c.oneShots = make(map[string]*oneShot, len(s.oneShots))
@@ -438,6 +442,10 @@ func (s *State) apply(e *Entry, parent string, n uint64, verified map[string]boo
 			return nil, authErr(e, "no service")
 		}
 		s.Approvers[Place{b.Service, b.Place}] = slices.Clone(b.Persons)
+		delete(s.ApproverCaps, Place{b.Service, b.Place})
+		if b.MaxS > 0 {
+			s.ApproverCaps[Place{b.Service, b.Place}] = time.Duration(b.MaxS) * time.Second
+		}
 		return nil, nil
 
 	case OpApproverKey:

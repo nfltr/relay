@@ -61,6 +61,19 @@ type Gossip struct {
 	Issuers    []byte `json:"issuers,omitempty"`
 	Checkpoint []byte `json:"checkpoint,omitempty"`
 	Org        string `json:"org,omitempty"`
+	// Revokes: revokes of direct grants the sender holds (an approver's
+	// or the root's SignedAct, JSON), at most MaxGossipRevokes: they
+	// reach serving machines peer to peer, ahead of the hosted list.
+	Revokes [][]byte `json:"revokes,omitempty"`
+}
+
+// MaxGossipRevokes bounds the revokes one Gossip carries.
+const MaxGossipRevokes = 32
+
+// RevokeTaker is a Gossiper that takes a peer's revokes of direct grants
+// (before the server's admit).
+type RevokeTaker interface {
+	TakeRevokes(revokes [][]byte) (changed bool)
 }
 
 // Cross-organisation exchange: a vendor's engineer on a customer's grant. When
@@ -123,8 +136,11 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 	if peer.Org != "" && mine.Org != "" && peer.Org != mine.Org {
 		return false, crossOrg(rw, g, server, peer, admit)
 	}
+	if t, ok := g.(RevokeTaker); ok && len(peer.Revokes) > 0 {
+		changed = t.TakeRevokes(peer.Revokes[:min(len(peer.Revokes), MaxGossipRevokes)])
+	}
 	if peer.Head == mine.Head && peer.N == mine.N && bytes.Equal(peer.Issuers, mine.Issuers) && bytes.Equal(peer.Checkpoint, mine.Checkpoint) {
-		return false, nil
+		return changed, nil
 	}
 	var in gossipEntries
 	if err := exchange(rw, gossipEntries{Entries: g.GossipLines(peer.Head, peer.N)}, &in); err != nil {
@@ -133,7 +149,8 @@ func ExchangeHeads(rw io.ReadWriter, g Gossiper, server bool, admit func() error
 	if len(in.Entries) > MaxGossipEntries {
 		in.Entries = in.Entries[:MaxGossipEntries]
 	}
-	changed, _ = g.TakeGossip(in.Entries, peer.Issuers, peer.Checkpoint) // a peer's bad entry is refused, the rest taken
+	took, _ := g.TakeGossip(in.Entries, peer.Issuers, peer.Checkpoint) // a peer's bad entry is refused, the rest taken
+	changed = changed || took
 	if !server {
 		var v gossipVerdict
 		if err := readFrame(rw, &v); err != nil {

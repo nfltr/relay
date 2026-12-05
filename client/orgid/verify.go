@@ -72,6 +72,10 @@ type Verifier struct {
 	// 2); nil: none taken, no one admitted (the issuer writes the log
 	// at every join).
 	log *orglog.Log
+	// grantRevs: the revokes of direct grants taken (TakeGrantRevoke), by
+	// request id: the signers' KeyIDs, or "root".
+	grantRevs map[string]map[string]bool
+	revLines  map[string][]byte // the revokes taken, as signed, by request id and signer: gossiped
 	// cp: the newest checkpoint of the log this machine took
 	// (TakeCheckpoint, CheckpointFile). Once it has
 	// lapsed, or with none, no one is admitted (MemberLog.tla Fresh).

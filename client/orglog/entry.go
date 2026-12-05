@@ -142,6 +142,10 @@ type (
 		Service string   `json:"service"`
 		Place   string   `json:"place"`
 		Persons []string `json:"persons"`
+		// MaxS: the longest grant, in seconds, an approver of the
+		// service may sign (0: no cap); serving machines refuse a
+		// grant longer than it (spec/ApproveDirect cap).
+		MaxS int64 `json:"max_s,omitempty"`
 	}
 	// ApproverKey: Key (P-256 SPKI, base64) is Person's passkey for the
 	// WebAuthn relying party RPID, used on the page at Origin.

@@ -3,10 +3,14 @@ Incompatible changes:
 Compatible changes:
 - ./orgenrol.CrossDenied: added
 - ./orgenrol.CrossGrants: added
+- ./orgenrol.DirectGrantMailbox: added
+- ./orgenrol.DirectGrants: added
 - ./orgenrol.SendCrossGrant: added
+- ./orgenrol.SendDirectGrant: added
 - ./orgpki.GrantAnswer.Cert: added
 - ./orgpki.GrantAnswer.Denied: added
 - ./orgpki.GrantAnswer.VID: added
 - ./orgpki.MaxCrossRequestsPerOrg: added
 - ./orgpki.OrgSenderPrefix: added
+- ./orgpki.StatusGrantRequest.Req: added
 - ./orgpki.VendorAnswersMailbox: added

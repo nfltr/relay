@@ -110,7 +110,14 @@ type grantReq struct {
 	at, void time.Time
 	answered string // "", "granted", "denied"
 	by       string
+	// revoked: a revoke of the request was logged: its direct grants
+	// (client/orgid DirectSerial) are listed until the latest any can end.
+	revoked bool
 }
+
+// directEnd is the latest end of a direct grant of r: an approval ends
+// within its request's void plus its duration (client/orgid requestOf).
+func (r *grantReq) directEnd() time.Time { return r.void.Add(time.Duration(r.ForS) * time.Second) }
 
 type grantRec struct {
 	GrantEntry
@@ -158,8 +165,11 @@ func (g *grants) apply(e Entry) error {
 			for _, sn := range g.carriers(ge.ID) {
 				g.issued[sn].revoked = true
 			}
-			if r := g.reqs[ge.ID]; r != nil && r.answered == "" {
-				r.answered, r.by = "revoked", e.Actor
+			if r := g.reqs[ge.ID]; r != nil {
+				r.revoked = true
+				if r.answered == "" {
+					r.answered, r.by = "revoked", e.Actor
+				}
 			}
 		} else if r := g.issued[ge.Serial]; r != nil {
 			r.revoked = true
@@ -551,7 +561,7 @@ func (i *Issuer) requestRevoke(req *grantReq, person string, owner, anyService b
 	switch {
 	case req.answered == "revoked" || req.answered == "denied" || req.answered == "void":
 		return GrantAnswer{}, i.refuse(e, "request "+req.ID+" is "+req.answered+" already")
-	case req.answered == "" && !now.Before(req.void):
+	case req.answered == "" && !now.Before(req.directEnd()): // until then an approver's direct grant of it may run
 		return GrantAnswer{}, i.refuse(e, "request "+req.ID+" expired unanswered")
 	case req.answered == "granted" && len(sns) == 0:
 		return GrantAnswer{}, i.refuse(e, "every grant of request "+req.ID+" is revoked already")
@@ -602,6 +612,11 @@ func (i *Issuer) grantSerials(now time.Time) []string {
 			sns = append(sns, sn)
 		}
 	}
+	for id, r := range i.grants.reqs { // direct grants (spec/proverif/approvedirect.pv): the hosted list is their revocations' fallback
+		if r.revoked && now.Before(r.directEnd()) {
+			sns = append(sns, hex.EncodeToString(orgid.DirectSerial(i.orgID, id).Bytes()))
+		}
+	}
 	slices.Sort(sns)
 	return sns
 }
@@ -624,6 +639,10 @@ type StatusGrantRequest struct {
 	VOrg    string `json:"vorg,omitempty"`
 	VID     string `json:"vid,omitempty"`
 	Genesis string `json:"genesis,omitempty"`
+	// Req: the request as its requester signed it (SignedAct JSON): an
+	// approver's machine signs a direct grant to its key (orgid
+	// DirectCarrier), checking it against Digest.
+	Req string `json:"req,omitempty"`
 }
 
 // StatusGrant is a grant in force: its certificate, which its holder
@@ -651,7 +670,7 @@ func (i *Issuer) statusGrants(now time.Time) (reqs []StatusGrantRequest, gs []St
 				truncated = true
 				break
 			}
-			reqs = append(reqs, StatusGrantRequest{ID: r.ID, Who: r.Who, Where: r.Where, Service: r.Service, ForS: r.ForS, Reason: r.Reason, At: r.at, Void: r.void, Digest: r.Digest, VOrg: r.VOrg, VID: r.VID, Genesis: r.Genesis})
+			reqs = append(reqs, StatusGrantRequest{ID: r.ID, Who: r.Who, Where: r.Where, Service: r.Service, ForS: r.ForS, Reason: r.Reason, At: r.at, Void: r.void, Digest: r.Digest, VOrg: r.VOrg, VID: r.VID, Genesis: r.Genesis, Req: r.Req})
 		}
 	}
 	for _, g := range i.grants.issued {

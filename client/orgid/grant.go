@@ -84,6 +84,9 @@ type GrantAct struct {
 	// requester's organisation's genesis entry: the customer's issuer and
 	// approver show the id it names (VendorOrgID).
 	Genesis string `json:"genesis,omitempty"`
+	// Key: a direct grant's requester key (orglog.KeyID), with NB its
+	// start: the requester's own key carries it, no issuer (direct.go).
+	Key string `json:"key,omitempty"`
 }
 
 // SignedAct is a GrantAct's JSON bytes signed over GrantActPrefix and them:
@@ -261,7 +264,13 @@ func (v *Verifier) checkApproval(g *x509.Certificate, gr Grant, issuer, leaf *x5
 	} else if who != "" && who != a.Who {
 		return gr, time.Time{}, "who", fmt.Errorf("the approval names %s, its request %s", a.Who, who)
 	}
-	next, why, err := v.checkCarrier(g, gr, a, issuer, now)
+	var next time.Time
+	var why string
+	if a.Key != "" { // a direct grant: no issuer in the path (direct.go)
+		next, why, err = v.checkDirect(g, gr, a, key, issuer, leaf, now)
+	} else {
+		next, why, err = v.checkCarrier(g, gr, a, issuer, now)
+	}
 	if err != nil {
 		return gr, time.Time{}, why, err
 	}
@@ -480,6 +489,9 @@ func (m *Identity) ClientCertificate(service, where string) func(*tls.Certificat
 			return cert, err
 		}
 		g := m.grantFor(cert.Leaf, service, where, time.Now())
+		if g == nil {
+			g = m.directGrantFor(cert, service, where, time.Now())
+		}
 		if g == nil {
 			return cert, nil
 		}
