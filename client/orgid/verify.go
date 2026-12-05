@@ -12,10 +12,12 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"os"
 	"slices"
 	"sync"
 	"time"
 
+	"github.com/nfltr/relay/client/orghosted"
 	"github.com/nfltr/relay/client/orglog"
 )
 
@@ -91,6 +93,56 @@ type Verifier struct {
 	// foreign: v is another organisation's, as a vendor's machine holds
 	// its customer's (Foreign): it holds no member log.
 	foreign bool
+	// hosted: the delegations of the organisation's hosted issuer this
+	// machine took (UseHosted): a certificate presented with no issuer is
+	// checked against the newest (the relay server's
+	// spec/HostedIssuer/README.md, Chain format). Nil: refused.
+	hosted     *HostedVerifier
+	hostedPath string // its file (UseHosted)
+}
+
+// UseHosted makes v check a certificate presented with no issuer against
+// the newest delegation of its root it holds, persisted at path (none
+// when the file does not exist, or holds no delegation of the root v
+// trusts now: a rotated-out root's is dropped).
+func (v *Verifier) UseHosted(path string) error {
+	v.mu.Lock()
+	defer v.mu.Unlock()
+	v.hostedPath = path
+	return v.openHosted()
+}
+
+// openHosted opens v's delegation file under the root v trusts. Callers
+// hold mu.
+func (v *Verifier) openHosted() error {
+	h, err := NewHostedVerifier(v.root, v.hostedPath)
+	if errors.Is(err, orghosted.ErrDelegation) {
+		if err := os.Remove(v.hostedPath); err != nil {
+			return err
+		}
+		h, err = NewHostedVerifier(v.root, v.hostedPath)
+	}
+	if err != nil {
+		return err
+	}
+	v.hosted = h
+	return nil
+}
+
+// TakeDelegation takes a root-signed delegation (from the relay, or the
+// chain element of a member's certificate file) when it is newer than the
+// one v holds (orghosted.Verifier.Take); never one v does not check
+// against: a hosted certificate is checked against the newest held, not
+// the delegation its chain carries (HostedIssuer.tla
+// peer-uses-chain-version).
+func (v *Verifier) TakeDelegation(sd orghosted.SignedDelegation) (bool, error) {
+	v.mu.Lock()
+	h := v.hosted
+	v.mu.Unlock()
+	if h == nil {
+		return false, errors.New("org: this machine does not check hosted certificates (UseHosted)")
+	}
+	return h.Take(sd)
 }
 
 // NewVerifier pins an organisation from its root's and recovery's
@@ -454,7 +506,10 @@ func (v *Verifier) TakeRotation(der []byte) error {
 	if err := checkRotation(c, v.recovery, v.root, v.orgID); err != nil {
 		return err
 	}
-	v.root, v.crls, v.issuers, v.floorCRL = c, map[string]*crlState{}, nil, 0
+	v.root, v.crls, v.issuers, v.floorCRL, v.hosted = c, map[string]*crlState{}, nil, 0, nil
+	if v.hostedPath != "" { // the old root's delegation is dropped; the new root's is taken from now
+		_ = v.openHosted()
+	}
 	traceLine(map[string]any{"ev": "rotate", "v": traceID(v)})
 	return nil
 }
@@ -514,8 +569,28 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	if want.Name != "" {
 		dnsName = MachineDNS(want.Name, v.orgID)
 	}
-	chains, err := v.verify(leaf, issuer, dnsName, now)
-	if err != nil {
+	// No issuer: root -> delegation -> leaf, the newest delegation v holds
+	// (its delegate key, listed and unrevoked entry, end); with none held,
+	// the chain check below refuses it (fail closed).
+	var hostedUntil time.Time
+	var chains [][]*x509.Certificate
+	var iss *x509.Certificate
+	var err error
+	if issuer == nil && v.hosted != nil {
+		var hc Checked
+		if hc, err = v.hosted.Check(leaf, now); err != nil {
+			if !now.Before(leaf.NotAfter) {
+				return Checked{}, "expired", err
+			}
+			return Checked{}, "chain", err
+		}
+		if dnsName != "" {
+			if err := leaf.VerifyHostname(dnsName); err != nil {
+				return Checked{}, "chain", err
+			}
+		}
+		hostedUntil = hc.Until
+	} else if chains, err = v.verify(leaf, issuer, dnsName, now); err != nil {
 		if !now.Before(leaf.NotAfter) {
 			return Checked{}, "expired", err
 		}
@@ -524,13 +599,14 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	if want.Name != "" && leaf.Subject.CommonName != want.Name {
 		return Checked{}, "name", fmt.Errorf("the certificate names %q, not %q", leaf.Subject.CommonName, want.Name)
 	}
-	iss, err := issuerOf(chains[0])
-	if err != nil {
-		return Checked{}, "chain", err
-	}
 	groups := leaf.Subject.OrganizationalUnit
-	if !subset(groups, iss.Subject.OrganizationalUnit) {
-		return Checked{}, "group", fmt.Errorf("groups %v are outside the issuer's policy %v", groups, iss.Subject.OrganizationalUnit)
+	if chains != nil {
+		if iss, err = issuerOf(chains[0]); err != nil {
+			return Checked{}, "chain", err
+		}
+		if !subset(groups, iss.Subject.OrganizationalUnit) {
+			return Checked{}, "group", fmt.Errorf("groups %v are outside the issuer's policy %v", groups, iss.Subject.OrganizationalUnit)
+		}
 	}
 	if want.Group != "" && !slices.Contains(groups, want.Group) {
 		return Checked{}, "group", fmt.Errorf("%s is not in group %s", leaf.Subject.CommonName, want.Group)
@@ -560,6 +636,16 @@ func (v *Verifier) check(leaf, issuer *x509.Certificate, want Peer, now time.Tim
 	}
 	if want.Apps != nil && !slices.Contains(want.Apps, app) {
 		return Checked{}, "app", fmt.Errorf("%s: app %q is not admitted", leaf.Subject.CommonName, app)
+	}
+	if iss == nil { // the delegation's CRL and end, checked above
+		if err := v.clockOK(now); err != nil {
+			return Checked{}, "clock", err
+		}
+		until := hostedUntil
+		if !v.foreign && cpUntil.Before(until) {
+			until = cpUntil
+		}
+		return Checked{Name: leaf.Subject.CommonName, Groups: slices.Clone(groups), MachineID: MachineID(leaf), Person: person, App: app, Serial: leaf.SerialNumber, Until: until}, "", nil
 	}
 	crl := v.crls[KeyFingerprint(iss.PublicKey)]
 	if crl == nil {
