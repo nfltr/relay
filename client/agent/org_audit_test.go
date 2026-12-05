@@ -277,3 +277,67 @@ func (s *syncBuffer) String() string {
 	defer s.mu.Unlock()
 	return s.b.String()
 }
+
+// TestOrgRelayCutThenRevokeAuditedRevoked: the relay may cut a session
+// before this machine takes the change that revokes it (a session from
+// another relay account: the relay ends it on the organisation's new
+// status, which reaches the machine a moment later; the customer's record
+// said "closed"). The end of a session cut in transit
+// (no close_notify) is recorded once the change comes, within cutSettle:
+// "revoked" when it refuses the client; "closed" when none refuses it
+// (cutSettle is TestMain's 1 s).
+func TestOrgRelayCutThenRevokeAuditedRevoked(t *testing.T) {
+	for _, revoke := range []bool{true, false} {
+		ln, err := net.Listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = ln.Close() })
+		go func() {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			defer c.Close() //nolint:errcheck
+			_, _ = io.ReadFull(c, make([]byte, len("hello")))
+			_, _ = io.WriteString(c, "world!")
+			_, _ = io.Copy(io.Discard, c)
+		}()
+		l, o, cli := orgTunnel(t, ln.Addr().String())
+		a := &auditOrg{fakeOrg: l.targets.org.(*fakeOrg), opened: make(chan string, 1), ended: make(chan orgaudit.End, 1)}
+		l.targets.org = a
+		s, c := sessionPair(t)
+		h, err := dataplane.OpenHeader(&pb.TCPData{TargetAddr: "localhost:1", E2Ee: true, Answer: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		go l.accept("", h, s)
+		if a, err := dataplane.ReadAnswer(c); err != nil || a.GetReason() != 0 {
+			t.Fatalf("answer %v, %v", a, err)
+		}
+		tc := orgClient(c, o, cli, "localhost:1")
+		if _, err := io.WriteString(tc, "hello"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := io.ReadFull(tc, make([]byte, len("world!"))); err != nil {
+			t.Fatal(err)
+		}
+		<-a.opened
+		cut := time.Now()
+		_ = c.Close() // the relay's cut: the transport ends, no close_notify
+		want := orgaudit.ReasonClosed
+		if revoke {
+			want = orgaudit.ReasonRevoked
+			time.Sleep(200 * time.Millisecond) // the change comes after the cut
+			a.change(cli.Leaf)
+		}
+		select {
+		case e := <-a.ended:
+			if e.Reason != want || e.In != 5 || e.Out != 6 || e.Closed.Sub(cut) > 150*time.Millisecond {
+				t.Fatalf("revoke %v: the end %+v (%v after the cut), want reason %s, in 5 out 6, closed at the cut", revoke, e, e.Closed.Sub(cut), want)
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatalf("revoke %v: no audit end", revoke)
+		}
+	}
+}

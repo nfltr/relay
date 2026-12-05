@@ -48,6 +48,7 @@ liveness config, every mutant, every witness, `-coverage 1`.
 | DirectKeyOnly | a direct grant (one naming the engineer's key; no issuer in the path) admits only that key, not another machine of the same person | `direct-any-key` |
 | CapOnly | a direct grant's window is within the root's cap for its service (the approvers rule's `max`) | `direct-no-cap` |
 | HeldCuts, CRevokeCrlBound (direct) | a revoke of a direct grant by the root or its approver, carried machine to machine (`DeliverD`), cuts it when held; the customer's CRL listing its request (the hosted list) when not | `direct-revoke-ignored`, `direct-crl-ignored` |
+| RevokeTold | an end record says how the session ended: none written within the settle bound says `closed` of a session a revocation or removal the agent holds refuses, also when a relay cut the transport before the agent took the change (a session from another relay account) | `close-at-cut` (the code before: `closed` written at the relay's cut) |
 | SessionsEnd (liveness, `CrossGrantLive.cfg`, fair clock) | every session ends by the agent's timer, not the client | `expiry-refuses-only` |
 
 Witnesses (each must be violated): `WitnessFlowed`, `WitnessGroup` (a
@@ -56,14 +57,16 @@ its signing), `WitnessRemovedCut`, `WitnessRevokedCut`,
 `WitnessHostileVendor` (a removed key's session past `CrlLife` under a
 hostile vendor issuer: the 7-day bound is the one that holds),
 `WitnessRefusedRecord`, `WitnessDirect` (a session on a direct grant),
-`WitnessDirectCut` (one cut by a direct revoke the CRL does not list).
+`WitnessDirectCut` (one cut by a direct revoke the CRL does not list),
+`WitnessCutRevoked` and `WitnessCutClosed` (a cut session recorded
+`revoked`, and one recorded `closed`).
 
 `CrossGrant.cfg` (one grant from eleven kinds, each a mutant's target;
 the vendor removes one key; `CrlLife` 1, `CpLife` 2, `MaxLife` 2, `Cap`
-1 for s1 and 2 for s2, 3 ticks): 838,879 distinct states, about 55 s
-with two workers on a loaded Mac; all 23 mutant lines caught; every
-witness reached; `-coverage 1` every action. `CrossGrantLive.cfg` uses
-the two honest grants and the honest direct one (321,881 states).
+1 for s1 and 2 for s2, 3 ticks): STATES distinct states; all 24 mutant
+lines caught; every witness reached; `-coverage 1` every action.
+`CrossGrantLive.cfg` uses the two honest grants and the honest direct
+one (LIVESTATES states).
 
 Why the customer's revocation needs no log entry: a grant lasts at most 7
 days from its signing (`MaxLife`, the agent's check), the checkpoint's
@@ -87,6 +90,7 @@ skew, as `spec/grant/`).
 | a CRL is signed and numbered; the agent takes only a newer one, and refuses all once it lapses | RFC 5280 5.2.3, `spec/enrol/CrlCarriers.tla` |
 | a checkpoint is taken only with the log entries up to its head, so a removal it covers is held | `spec/rootheld/MemberLog.tla` `CpTakes` |
 | the open record is on disk once its write and fsync return | POSIX fsync(2); relay `client/orgaudit` `Log.Audit` |
+| a relay that ends a session on an organisation's new status (another account's session) pushes that status to the organisation's machines as it takes it; they learn it within 30 s (`cutSettle`), well inside a tick | the relay server's cut of another account's sessions on a status put; the bound `nfltr access approvers` prints |
 | a relay may withhold, delay or replay any message; it cannot forge a signature | `spec/proverif/crossgrant.pv` |
 
 ## Code map
@@ -105,7 +109,8 @@ grant check, the audit record); the drift check holds them to this spec.
 | `DeliverD` | `client/orgid/direct.go` `TakeGrantRevoke`, `Identity.TakeRevokes` (the head exchange's revokes: `client/orggossip/orggossip.go`) |
 | `Flow`, `RecordFails` | `client/agent/org.go` `orgServerConfig` (the open record in the handshake, refused when not written: `spec/AuditLog.tla` `FailOpen`) |
 | `DeliverC`, `DeliverV`, `DeliverVCp` | `client/orgid/verify.go` `TakeCRL`, `TakeCheckpoint`, `TakeLog`. The vendor's go to its `Vendor` verifier, carried by every cross-organisation session's head exchange: `client/orggossip/orggossip.go` (`crossOrg`, `ServeVendor`), `client/orgid/crossgrant.go` (`TakeVendor`, only for an organisation a customer-signed grant named). The vendor's CRL mailbox is phase 2 step 3. |
-| `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until) |
+| `Tick` | `client/agent/org.go` `holdAdmission` (the session's end: `CheckCrossGrant`'s until); a cut session's `closed` record once `cutSettle` passed (`serveE2EETCP`) |
+| `RelayCut`, `EndCuts` | `client/agent/org.go` `serveE2EETCP` (a session ended without the client's close_notify, `tlsend` `Conn.Notified`, waits up to `cutSettle` for `holdAdmission` to take the change and record `revoked`) |
 | `Sign`, `CRevoke`, `VRemove` | the CLI and issuers (phase 2 steps 3 and 4) |
 
 ## Traces
@@ -126,7 +131,9 @@ each trace. It fails when no admission was recorded. The fixtures in
 `accept-honest` is accepted, and each `<Property>-<mutant>` (one per
 model mutant the check could let through) is rejected by its property.
 
-Not traced: the clock and the deliveries (`Tick`, `Deliver*`) as steps.
+Not traced: the clock and the deliveries (`Tick`, `Deliver*`) as steps,
+and the relay's cut and the end records (`RelayCut`, `EndCuts`: the test
+`TestOrgRelayCutThenRevokeAuditedRevoked` in `client/agent`).
 Each line carries what the verifier held at its check instead, so a
 line is checked alone, as `spec/grant/TraceGrant.tla` checks its
 `admit` lines.

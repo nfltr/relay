@@ -193,6 +193,10 @@ func (c *Conn) Read(p []byte) (int, error) {
 	return n, err
 }
 
+// Notified: the peer's close_notify was read (the peer ended the stream,
+// not the transport's carrier).
+func (c *Conn) Notified() bool { return c.raw.notified.Load() }
+
 // Write is the TLS connection's, counted (Bytes).
 func (c *Conn) Write(p []byte) (int, error) {
 	n, err := c.Conn.Write(p)
