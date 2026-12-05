@@ -35,6 +35,7 @@ type signInOrg struct {
 	idp     *idptest.IdP
 	now     time.Time
 	invites map[string]string // by email: the owner's invite (people.go), made at the person's first sign-in
+	signer  *ecdsa.PrivateKey // the IdP's signing key after a rotation; nil: idp's own
 }
 
 func newSignInOrg(t *testing.T, email string) *signInOrg {
@@ -85,6 +86,9 @@ func (s *signInOrg) token(t *testing.T, d device, edit func(map[string]any)) str
 	c := s.idp.Claims(client, nonce)
 	if edit != nil {
 		edit(c)
+	}
+	if s.signer != nil {
+		return idptest.SignWith(s.signer, c)
 	}
 	return s.idp.Token(c)
 }
