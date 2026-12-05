@@ -3,6 +3,14 @@ Incompatible changes:
 Compatible changes:
 - ./orglog.Approvers.MaxS: added
 - ./orglog.State.ApproverCaps: added
+- ./mailboxclient.Client.OrgHostedDelegate: added
+- ./mailboxclient.Client.OrgHostedRenew: added
+- ./mailboxclient.Client.OrgHostedVersion: added
+- ./mailboxclient.Client.PutOrgHostedVersion: added
+- ./mailboxclient.MaxOrgHosted: added
+- ./mailboxclient.OrgHostedCert: added
+- ./mailboxclient.OrgHostedKey: added
+- ./mailboxclient.OrgHostedPath: added
 - ./orgid.(*Identity).CrossHeld: added
 - ./orgid.(*Identity).TakeDirectGrant: added
 - ./orgid.(*Identity).TakeRevokes: added
@@ -19,3 +27,21 @@ Compatible changes:
 - ./orggossip.Gossip.Revokes: added
 - ./orggossip.MaxGossipRevokes: added
 - ./orggossip.RevokeTaker: added
+- ./orgid.Delegation: added
+- ./orgid.DelegationLife: added
+- ./orgid.DelegationPrefix: added
+- ./orgid.EntryHash: added
+- ./orgid.ErrDelegation: added
+- ./orgid.HeldDelegation: added
+- ./orgid.HorizonLife: added
+- ./orgid.HostedCertLife: added
+- ./orgid.HostedRenew: added
+- ./orgid.HostedVerifier: added
+- ./orgid.IssueHosted: added
+- ./orgid.NewHostedVerifier: added
+- ./orgid.RedateMessage: added
+- ./orgid.Redating: added
+- ./orgid.SaltLen: added
+- ./orgid.SaltURI: added
+- ./orgid.SignedDelegation: added
+- ./orgid.VerifyDelegation: added

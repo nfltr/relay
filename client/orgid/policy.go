@@ -13,9 +13,7 @@ package orgid
 // certified principal against the rules: no expression language.
 
 import (
-	"crypto/ecdsa"
 	"crypto/ed25519"
-	"crypto/sha256"
 	"crypto/x509"
 	"encoding/json"
 	"errors"
@@ -145,14 +143,7 @@ func serviceName(s string) bool { return s != "" && !strings.ContainsAny(s, " /:
 // RootSigned reports whether sig is root's key's signature of msg (an
 // ECDSA root signs its SHA-256, an Ed25519 root the message).
 func RootSigned(root *x509.Certificate, msg, sig []byte) bool {
-	switch pub := root.PublicKey.(type) {
-	case *ecdsa.PublicKey:
-		sum := sha256.Sum256(msg)
-		return ecdsa.VerifyASN1(pub, sum[:], sig)
-	case ed25519.PublicKey:
-		return ed25519.Verify(pub, msg, sig)
-	}
-	return false
+	return keySigned(root.PublicKey, msg, sig)
 }
 
 // VerifyPolicy is the policy sp carries when root signed it, of the
