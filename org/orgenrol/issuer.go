@@ -78,15 +78,31 @@ var sinkClient = &http.Client{Timeout: 30 * time.Second}
 // serveLock: the file a Service holds while it serves its directory.
 const serveLock = "serve.lock"
 
+// serveGuard: held across every try of serveLock, so that a try never
+// meets Serving's probe of it (an instant's hold) and takes it for a
+// Service (TestServingProbeNeverStopsAStartingIssuer).
+const serveGuard = "serve.guard.lock"
+
+// tryServeLock is orgfiles.TryLock of dir's serve lock under serveGuard;
+// a probe gives the serve lock back before the guard (Serving).
+func tryServeLock(dir string, probe bool) (unlock func(), err error) {
+	guard, err := orgfiles.Lock(filepath.Join(dir, serveGuard))
+	if err != nil {
+		return nil, err
+	}
+	defer guard()
+	unlock, err = orgfiles.TryLock(filepath.Join(dir, serveLock))
+	if probe && err == nil {
+		unlock()
+	}
+	return unlock, err
+}
+
 // Serving is whether a process serves the issuer directory dir now (a
 // Service holds its lock): nfltr org status.
 func Serving(dir string) bool {
-	unlock, err := orgfiles.TryLock(filepath.Join(dir, serveLock))
-	if err != nil {
-		return errors.Is(err, orgfiles.ErrLocked)
-	}
-	unlock()
-	return false
+	_, err := tryServeLock(dir, true)
+	return errors.Is(err, orgfiles.ErrLocked)
 }
 
 // ErrServing: another process serves this issuer directory already.
@@ -106,7 +122,7 @@ const ShareRelease = "release"
 // ends first.
 func HoldServeLock(ctx context.Context, dir string) (unlock func(), err error) {
 	for {
-		unlock, err := orgfiles.TryLock(filepath.Join(dir, serveLock))
+		unlock, err := tryServeLock(dir, false)
 		if !errors.Is(err, orgfiles.ErrLocked) {
 			if err == nil {
 				traceHold("lock", "", dir)
@@ -204,7 +220,7 @@ func (c Service) Run(ctx context.Context) (err error) {
 		c.Wait = serveWait
 	}
 	mb, logger := c.Mailbox, c.Logger
-	unlock, err := orgfiles.TryLock(filepath.Join(c.Dir, serveLock))
+	unlock, err := tryServeLock(c.Dir, false)
 	if errors.Is(err, orgfiles.ErrLocked) {
 		return ErrServing
 	}

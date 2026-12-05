@@ -457,11 +457,16 @@ func TestAdminMachineRenewsTheCheckpoint(t *testing.T) {
 	if got, _, _ := m.Verifier().CheckpointTime(); !got.Equal(later) {
 		t.Fatalf("the machine holds a checkpoint of %s, want %s", got, later)
 	}
-	_, cp, err := ReadLogCheckpoint(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), hang)
-	check(t, err)
-	if p, err := orglog.ParseCheckpoint(cp); err != nil || !p.Time().Equal(later) {
-		t.Fatalf("the issuer carries %v %v, want the admin's renewal", p, err)
-	}
+	// The issuer answers before it publishes the log's mailbox (its next
+	// round's maintain): the renewal is there once that round has run.
+	eventually(t, "the issuer carries the admin's renewal", func() bool {
+		_, cp, err := ReadLogCheckpoint(f.ctx, f.relay, f.org.id, f.org.rootKey.Public(), hang)
+		if err != nil {
+			return false
+		}
+		p, err := orglog.ParseCheckpoint(cp)
+		return err == nil && p.Time().Equal(later)
+	})
 }
 
 // TestCheckpointWarning: from 5 days the keeper and nfltr org status warn
