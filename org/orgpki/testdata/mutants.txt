@@ -68,7 +68,7 @@ no-aud-check | signin.go | 	case client == "" || c.AZP != "" && !slices.Contains
 no-token-exp | signin.go | 	cfg := &oidc.Config{SkipClientIDCheck: true, Now: func() time.Time { return now }} | 	cfg := &oidc.Config{SkipClientIDCheck: true, SkipExpiryCheck: true, Now: func() time.Time { return now }} | TestAppEnrolSignInModelBindings
 email-unverified | signin.go | 	case !c.Verified: | 	case false: | TestAppEnrolSignInModelBindings
 signin-skips-deny | signin.go | 	if i.deniedDev(dev) { // AppEnrol.tla EnrolSSO, Reauth: the deny lists | 	if false { | TestSignInOnlyForItsPersonNotRevoked
-reauth-any-user | signin.go | 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user) | 		case false: | TestSignInOnlyForItsPersonNotRevoked
+reauth-any-user | signin.go | 		case n.dev != dev: // AppEnrol.tla Reauth (mutant reauth-any-user) | 		case false: | TestSignInAgainSameAccountOtherAddress
 signin-takes-code-key | signin.go | 		case n.authUntil.IsZero(): | 		case false: | TestSignInOnlyForItsPersonNotRevoked
 renew-ignores-auth | issuer.go | 	if !n.authUntil.IsZero() && now.After(n.authUntil) { // AppEnrol.tla Renew (mutant renew-ignores-auth) | 	if false { | TestSignInRenewalEndsWithAuthLife
 # A rebind (spec/enrol/Enrol.tla Rebind):

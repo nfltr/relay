@@ -84,3 +84,18 @@ func TestSignInRuleKeyPin(t *testing.T) {
 		t.Fatal("an empty key set gave a pin")
 	}
 }
+
+// The same account at the IdP under another address signs in as no member
+// either (AppEnrol.tla Reauth, mutant reauth-any-user): the certificate
+// names the address it joined with; a new address joins by a new invite.
+func TestSignInAgainSameAccountOtherAddress(t *testing.T) {
+	s := newSignInOrg(t, "alice@example.com")
+	d := newDevice(t)
+	if _, err := s.enrol(t, d, nil); err != nil {
+		t.Fatal(err)
+	}
+	_, err := s.enrol(t, d, func(c map[string]any) { c["email"] = "alice@elsewhere.example" })
+	if !errors.Is(err, ErrRefused) || !strings.Contains(err.Error(), "another person's") {
+		t.Fatalf("alice's account under another address on her device: %v, want refused", err)
+	}
+}
